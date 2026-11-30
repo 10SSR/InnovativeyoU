@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Profiles & Addresses
+    match /profiles/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && request.resource.data.role == 'customer';
+      allow update: if (isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /addresses/{addressId} {
+      allow read, update, delete: if isOwner(resource.data.user_id) || isAdmin();
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    // Catalogue (public read active, admin write)
+    match /categories/{catId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if resource.data.is_active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /kits/{kitId} {
+      allow read: if resource.data.is_active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if resource.data.is_active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /search_synonyms/{synId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /site_config/{key} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Carts (per-user persisted cart)
+    match /carts/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Orders (owner read only; writes happen via Firebase Admin SDK after signature verification)
+    match /orders/{orderId} {
+      allow read: if isOwner(resource.data.user_id) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Wishlists & Reviews
+    match /wishlists/{wishId} {
+      allow read, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if resource.data.is_approved == true || isOwner(resource.data.user_id) || isAdmin();
+      allow create: if isOwner(request.resource.data.user_id);
+      allow update, delete: if isOwner(resource.data.user_id) || isAdmin();
+    }
+
+    // Project Workspace
+    match /projects/{projectId} {
+      allow read, update, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /project_items/{itemId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /project_notes/{noteId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /project_files/{fileId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // AI & Ops (server-only via Admin SDK)
+    match /ai_conversations/{convId} {
+      allow read, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /ai_usage/{docId} { allow read, write: if false; }
+    match /rate_limits/{docId} { allow read, write: if false; }
+    match /audit_log/{docId} { allow read: if isAdmin(); allow write: if false; }
+    match /search_logs/{docId} { allow create: if true; allow read: if isAdmin(); }
+    match /contact_messages/{docId} { allow create: if true; allow read, update: if isAdmin(); }
+    match /newsletter_subscribers/{docId} { allow create: if true; allow read: if isAdmin(); }
+  }
+}

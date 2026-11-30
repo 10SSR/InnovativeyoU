@@ -1,0 +1,203 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Mail, Lock, User, ArrowRight, CheckCircle2 } from "lucide-react";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  signInWithPopup,
+  updateProfile,
+} from "firebase/auth";
+import { getFirebaseAuth, googleProvider } from "@/lib/firebase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
+
+export default function SignUpPage() {
+  const router = useRouter();
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) {
+      toast("Password too short", {
+        description: "Please use at least 8 characters.",
+        type: "warning",
+      });
+      return;
+    }
+    setLoading(true);
+    try {
+      const auth = getFirebaseAuth();
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: fullName });
+      await sendEmailVerification(cred.user);
+      const idToken = await cred.user.getIdToken();
+      await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      setSubmitted(true);
+    } catch (err) {
+      toast("Sign up failed", {
+        description: err instanceof Error ? err.message : "Could not create account",
+        type: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    setLoading(true);
+    try {
+      const auth = getFirebaseAuth();
+      const cred = await signInWithPopup(auth, googleProvider);
+      const idToken = await cred.user.getIdToken();
+      await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      router.push("/");
+      router.refresh();
+    } catch (err) {
+      toast("Google sign-in failed", {
+        description: err instanceof Error ? err.message : "Could not start Google sign-in",
+        type: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <div className="mx-auto flex min-h-[75vh] max-w-7xl items-center justify-center px-4 py-12">
+        <Card className="w-full max-w-md text-center">
+          <CardHeader>
+            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-success/10 text-success">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <CardTitle>Verify your email</CardTitle>
+            <CardDescription>
+              We sent a verification link to <span className="font-medium text-text">{email}</span>.
+              Your account is ready to use!
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href="/account">
+              <Button className="w-full">Go to Account</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex min-h-[75vh] max-w-7xl items-center justify-center px-4 py-12">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle className="text-2xl">Create your account</CardTitle>
+          <CardDescription>
+            Save hardware projects, check compatibility, and track orders.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={loading}
+            onClick={handleGoogleSignUp}
+          >
+            Continue with Google
+          </Button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink text-xs uppercase text-muted">or</span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
+          <form onSubmit={handleSignUp} className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="fullName" className="text-xs font-medium text-muted">
+                Full name
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
+                <Input
+                  id="fullName"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Aarav Sharma"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="email" className="text-xs font-medium text-muted">
+                Email address
+              </label>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="password" className="text-xs font-medium text-muted">
+                Password (min 8 characters)
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted" />
+                <Input
+                  id="password"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? "Creating account..." : "Create Account"}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </form>
+
+          <p className="text-center text-xs text-muted">
+            Already have an account?{" "}
+            <Link href="/sign-in" className="font-medium text-primary hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

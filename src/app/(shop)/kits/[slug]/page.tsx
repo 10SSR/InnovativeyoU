@@ -1,0 +1,30 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { notFound } from "next/navigation";
+import { getActiveKits, getFilteredProducts } from "@/lib/catalogue/queries";
+import { KitDetailClient } from "@/components/shop/kit-detail-client";
+
+async function KitContent({ params }: { params: Promise<{ slug: string }> }) {
+  await connection();
+  const { slug } = await params;
+
+  const [kits, { products }] = await Promise.all([
+    getActiveKits(),
+    getFilteredProducts({ pageSize: 48 }),
+  ]);
+
+  const kit = kits.find((k) => k.slug === slug);
+  if (!kit) notFound();
+
+  return <KitDetailClient kit={kit} items={kit.kit_items} swapCandidates={products} />;
+}
+
+export default function KitDetailPage(props: { params: Promise<{ slug: string }> }) {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <Suspense fallback={<div className="h-96 rounded-2xl bg-surface animate-pulse" />}>
+        <KitContent params={props.params} />
+      </Suspense>
+    </div>
+  );
+}
