@@ -1,7 +1,13 @@
 "use client";
 
 import type MiniSearch from "minisearch";
-import { createSearchEngine, type SearchIndexItem, type SearchIndexPayload } from "./engine";
+import {
+  createSearchEngine,
+  getOrBuildVocabulary,
+  type SearchIndexItem,
+  type SearchIndexPayload,
+} from "./engine";
+import type { SearchVocabulary } from "./typo";
 
 const DB_NAME = "iyou-search-cache";
 const STORE_NAME = "index";
@@ -10,6 +16,7 @@ const CACHE_KEY = "catalogue-v2";
 interface ClientIndexState {
   payload: SearchIndexPayload;
   engine: MiniSearch<SearchIndexItem>;
+  vocabulary: SearchVocabulary;
   loadedAt: number;
 }
 
@@ -91,6 +98,7 @@ export async function loadSearchIndex(): Promise<ClientIndexState> {
         memoryState = {
           payload: idbPayload,
           engine: createSearchEngine(idbPayload.items),
+          vocabulary: getOrBuildVocabulary(idbPayload.items, idbPayload.categories, idbPayload.synonyms),
           loadedAt: Date.now() - 1000 * 60 * 2, // check version in background
         };
         // Background version check
@@ -107,6 +115,7 @@ export async function loadSearchIndex(): Promise<ClientIndexState> {
               memoryState = {
                 payload: fresh,
                 engine: createSearchEngine(fresh.items),
+                vocabulary: getOrBuildVocabulary(fresh.items, fresh.categories, fresh.synonyms),
                 loadedAt: Date.now(),
               };
               void writeToIdb(fresh);
@@ -125,6 +134,7 @@ export async function loadSearchIndex(): Promise<ClientIndexState> {
       const state: ClientIndexState = {
         payload,
         engine: createSearchEngine(payload.items),
+        vocabulary: getOrBuildVocabulary(payload.items, payload.categories, payload.synonyms),
         loadedAt: Date.now(),
       };
       memoryState = state;

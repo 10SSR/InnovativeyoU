@@ -18,6 +18,8 @@ import {
 import type { Product } from "@/types/domain";
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import { formatINR } from "@/lib/utils/format";
+import { getCachedSearchState } from "@/lib/search/client-cache";
+import { matchesTypoTolerantText } from "@/lib/search/typo";
 import { useCartStore } from "@/stores/cart-store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -120,7 +122,15 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
       const matchesRole = activeSlot.roles ? activeSlot.roles.includes(role) : false;
       if (!matchesCat && !matchesRole) return false;
 
-      if (q && !`${p.name} ${p.brand} ${p.sku} ${(p.tags ?? []).join(" ")}`.toLowerCase().includes(q)) {
+      const vocab = getCachedSearchState()?.vocabulary;
+      if (
+        q &&
+        !matchesTypoTolerantText(
+          `${p.name} ${p.brand} ${p.sku} ${(p.tags ?? []).join(" ")}`,
+          q,
+          vocab
+        )
+      ) {
         return false;
       }
 

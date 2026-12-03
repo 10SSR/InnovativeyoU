@@ -4,15 +4,19 @@ import type { Category, Kit, KitAvailability, KitItem, Product } from "@/types/d
 import { computeProjectTypeBadges } from "@/lib/kits/badges";
 import {
   createSearchEngine,
+  getOrBuildVocabulary,
+  type SearchFallbackConfig,
   type SearchIndexItem,
   type SearchIndexPayload,
   type SearchKitItemSummary,
 } from "./engine";
+import type { SearchVocabulary } from "./typo";
 import type MiniSearch from "minisearch";
 
 interface CachedServerIndex {
   payload: SearchIndexPayload;
   engine: MiniSearch<SearchIndexItem>;
+  vocabulary: SearchVocabulary;
   builtAt: number;
 }
 
@@ -32,9 +36,11 @@ export async function getServerSearchIndex(): Promise<CachedServerIndex> {
 
   const payload = await buildSearchIndexPayload();
   const engine = createSearchEngine(payload.items);
+  const vocabulary = getOrBuildVocabulary(payload.items, payload.categories, payload.synonyms);
   serverIndexCache = {
     payload,
     engine,
+    vocabulary,
     builtAt: Date.now(),
   };
   return serverIndexCache;
@@ -52,11 +58,12 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
   }
 
   const db = getAdminDb();
-  const [catSnap, prodSnap, kitSnap, synSnap] = await Promise.all([
+  const [catSnap, prodSnap, kitSnap, synSnap, fallbackSnap] = await Promise.all([
     db.collection("categories").orderBy("sort_order", "asc").get(),
     db.collection("products").where("is_active", "==", true).get(),
     db.collection("kits").where("is_active", "==", true).get(),
     db.collection("search_synonyms").get(),
+    db.collection("site_config").doc("search_fallback").get(),
   ]);
 
   const categories = catSnap.docs.map((d) => ({
@@ -286,11 +293,21 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
 
   items.push(...kitItemsList);
 
+  const fallbackRaw = fallbackSnap.exists ? (fallbackSnap.data() as Partial<SearchFallbackConfig>) : undefined;
+  const fallbackConfig: SearchFallbackConfig | undefined =
+    fallbackRaw && (Array.isArray(fallbackRaw.kitIds) || Array.isArray(fallbackRaw.productIds))
+      ? {
+          kitIds: Array.isArray(fallbackRaw.kitIds) ? fallbackRaw.kitIds : [],
+          productIds: Array.isArray(fallbackRaw.productIds) ? fallbackRaw.productIds : [],
+        }
+      : undefined;
+
   return {
     version: `v${cacheVersionCounter}-${items.length}-${Date.now().toString(36)}`,
     generatedAt: new Date().toISOString(),
     items,
     categories,
     synonyms,
+    fallbackConfig,
   };
 }

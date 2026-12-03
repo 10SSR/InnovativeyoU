@@ -11,6 +11,8 @@ import {
   type FilterState,
 } from "@/lib/search/filters";
 import { cn } from "@/lib/utils/cn";
+import { getCachedSearchState } from "@/lib/search/client-cache";
+import { matchesTypoTolerantText } from "@/lib/search/typo";
 
 function FilterSection({
   title,
@@ -65,6 +67,9 @@ export function AmazonFilterSidebar({
   const [maxPriceInr, setMaxPriceInr] = useState(
     filters.maxPricePaise !== undefined ? String(Math.round(filters.maxPricePaise / 100)) : ""
   );
+  const [compatSearch, setCompatSearch] = useState("");
+  const [brandSearch, setBrandSearch] = useState("");
+  const vocab = getCachedSearchState()?.vocabulary;
 
   const applyPriceInputs = (minStr: string, maxStr: string) => {
     const minN = minStr.trim() ? Number(minStr) : undefined;
@@ -223,8 +228,18 @@ export function AmazonFilterSidebar({
 
       {/* Compatible With */}
       <FilterSection title="Compatible With" defaultOpen={true}>
+        <input
+          type="search"
+          value={compatSearch}
+          onChange={(e) => setCompatSearch(e.target.value)}
+          placeholder="Filter boards (e.g. arduno)..."
+          aria-label="Filter compatible boards"
+          className="mb-2 h-7 w-full rounded-md border border-border bg-surface-2 px-2 text-xs text-text placeholder:text-muted focus:border-primary focus:outline-none"
+        />
         <div className="space-y-1">
-          {COMPAT_BOARDS.map((board) => {
+          {COMPAT_BOARDS.filter((board) =>
+            matchesTypoTolerantText(`${board.label} ${board.id}`, compatSearch, vocab)
+          ).map((board) => {
             const facet = facets.compatBoards.find((f) => f.value === board.id);
             const count = facet?.count ?? 0;
             const active = filters.compatibleWith === board.id;
@@ -262,8 +277,18 @@ export function AmazonFilterSidebar({
       {/* Brand */}
       {facets.brands.length > 0 && (
         <FilterSection title="Brand" defaultOpen={false}>
+          <input
+            type="search"
+            value={brandSearch}
+            onChange={(e) => setBrandSearch(e.target.value)}
+            placeholder="Filter brands..."
+            aria-label="Filter brands"
+            className="mb-2 h-7 w-full rounded-md border border-border bg-surface-2 px-2 text-xs text-text placeholder:text-muted focus:border-primary focus:outline-none"
+          />
           <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-            {facets.brands.map((b) => {
+            {facets.brands
+              .filter((b) => matchesTypoTolerantText(b.label, brandSearch, vocab))
+              .map((b) => {
               const checked = filters.brands.includes(b.value);
               const disabled = b.count === 0 && !checked;
               return (

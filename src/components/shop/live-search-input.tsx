@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { SEARCH_CONFIG, sanitizeSearchQuery } from "@/lib/search/config";
 import {
+  EMPTY_SEARCH_RESULTS,
   getHighlightSegments,
   runLocalSearch,
   type SearchIndexItem,
@@ -90,14 +91,7 @@ export function LiveSearchInput({
   const [open, setOpen] = useState(variant === "mobile-overlay");
   const [loadingIndex, setLoadingIndex] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [results, setResults] = useState<SearchResults>({
-    kits: [],
-    products: [],
-    suggestions: [],
-    totalKits: 0,
-    totalProducts: 0,
-    matchedIntentLabel: null,
-  });
+  const [results, setResults] = useState<SearchResults>(EMPTY_SEARCH_RESULTS);
 
   const recent = useSyncExternalStore(
     subscribeRecentSearches,
@@ -128,13 +122,24 @@ export function LiveSearchInput({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [variant]);
 
-  const logSearchAnalytics = (q: string, count: number, action: string) => {
+  const logSearchAnalytics = (
+    q: string,
+    count: number,
+    action: string,
+    extra?: { correctedQuery?: string | null; stepUsed?: number }
+  ) => {
     const cleaned = sanitizeSearchQuery(q);
     if (!cleaned) return;
     fetch("/api/search/log", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: cleaned, resultsCount: count, action }),
+      body: JSON.stringify({
+        query: cleaned,
+        correctedQuery: extra?.correctedQuery ?? null,
+        stepUsed: extra?.stepUsed ?? 1,
+        resultsCount: count,
+        action,
+      }),
     }).catch(() => {});
   };
 
@@ -145,14 +150,7 @@ export function LiveSearchInput({
 
     const cleaned = sanitizeSearchQuery(val);
     if (!cleaned) {
-      setResults({
-        kits: [],
-        products: [],
-        suggestions: [],
-        totalKits: 0,
-        totalProducts: 0,
-        matchedIntentLabel: null,
-      });
+      setResults(EMPTY_SEARCH_RESULTS);
       return;
     }
 
@@ -163,6 +161,8 @@ export function LiveSearchInput({
       const localRes = runLocalSearch(cached.engine, cached.payload.items, cleaned, {
         categories: cached.payload.categories,
         synonyms: cached.payload.synonyms,
+        vocabulary: cached.vocabulary,
+        fallbackConfig: cached.payload.fallbackConfig,
         kitLimit: SEARCH_CONFIG.dropdownLimits.kits,
         productLimit: SEARCH_CONFIG.dropdownLimits.products,
       });
@@ -177,6 +177,8 @@ export function LiveSearchInput({
         const localRes = runLocalSearch(state.engine, state.payload.items, cleaned, {
           categories: state.payload.categories,
           synonyms: state.payload.synonyms,
+          vocabulary: state.vocabulary,
+          fallbackConfig: state.payload.fallbackConfig,
           kitLimit: SEARCH_CONFIG.dropdownLimits.kits,
           productLimit: SEARCH_CONFIG.dropdownLimits.products,
         });
@@ -189,10 +191,15 @@ export function LiveSearchInput({
       });
   };
 
-  // Async server fallback (Gemini intent) when 3+ chars and local index returns 0
+  // Step 2: Async Gemini interpretation ONLY when Step 1 is below low confidence,
+  // debounced ~600ms with >= 4 characters
   useEffect(() => {
     const cleaned = sanitizeSearchQuery(query);
-    if (cleaned.length < 3 || results.totalKits + results.totalProducts > 0 || loadingIndex) {
+    if (
+      !results.needsStep2 ||
+      cleaned.length < SEARCH_CONFIG.aiInterpretMinChars ||
+      loadingIndex
+    ) {
       return;
     }
     const seq = seqRef.current;
@@ -200,25 +207,28 @@ export function LiveSearchInput({
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      fetch(`/api/search?q=${encodeURIComponent(cleaned)}&suggest=1`, {
+      fetch("/api/search/interpret", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: cleaned,
+          kitLimit: SEARCH_CONFIG.dropdownLimits.kits,
+          productLimit: SEARCH_CONFIG.dropdownLimits.products,
+        }),
         signal: controller.signal,
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (!data || seq !== seqRef.current) return;
+          if (!data || seq !== seqRef.current || !data.results) return;
           setResults({
-            kits: data.kits ?? [],
-            products: data.products ?? [],
-            suggestions: data.suggestions ?? [],
-            totalKits: data.totalKits ?? 0,
-            totalProducts: data.totalProducts ?? 0,
-            matchedIntentLabel: data.matchedIntentLabel ?? null,
+            ...EMPTY_SEARCH_RESULTS,
+            ...data.results,
           });
         })
         .catch(() => {});
-    }, SEARCH_CONFIG.serverFallbackDebounceMs);
+    }, SEARCH_CONFIG.aiInterpretDebounceMs);
     return () => clearTimeout(timer);
-  }, [query, results.totalKits, results.totalProducts, loadingIndex]);
+  }, [query, results.needsStep2, loadingIndex]);
 
   // Analytics: log settled queries after 800ms pause
   useEffect(() => {
@@ -226,10 +236,13 @@ export function LiveSearchInput({
     if (!cleaned || !open) return;
     const total = results.totalKits + results.totalProducts;
     const timer = setTimeout(() => {
-      logSearchAnalytics(cleaned, total, "settle");
+      logSearchAnalytics(cleaned, total, "settle", {
+        correctedQuery: results.correctedQuery,
+        stepUsed: results.stepUsed,
+      });
     }, SEARCH_CONFIG.analyticsSettleMs);
     return () => clearTimeout(timer);
-  }, [query, open, results.totalKits, results.totalProducts]);
+  }, [query, open, results.totalKits, results.totalProducts, results.correctedQuery, results.stepUsed]);
 
   const cleanedQuery = sanitizeSearchQuery(query);
   const showDropdown = open || variant === "mobile-overlay";
@@ -508,6 +521,57 @@ export function LiveSearchInput({
           {/* Results */}
           {cleanedQuery && hasResults && (
             <div className="divide-y divide-border/70">
+              {/* Honest message banner */}
+              {(results.wasCorrected || results.stepUsed === 3 || results.stepUsed === 4) && (
+                <div
+                  aria-live="polite"
+                  className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/60 px-3.5 py-2 text-xs"
+                >
+                  {results.stepUsed === 1 && results.wasCorrected && results.correctedQuery && (
+                    <>
+                      <span>
+                        {results.confidenceLevel === "medium" ? "Did you mean " : "Showing results for "}
+                        <strong className="font-semibold text-primary">{results.correctedQuery}</strong>
+                        {results.confidenceLevel === "medium" ? "?" : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo(`/search?q=${encodeURIComponent(cleanedQuery)}&exact=1`, cleanedQuery)}
+                        className="text-[11px] text-muted underline hover:text-text"
+                      >
+                        Search instead for &apos;{cleanedQuery}&apos;
+                      </button>
+                    </>
+                  )}
+                  {results.stepUsed === 2 && results.correctedQuery && (
+                    <>
+                      <span>
+                        Showing results for{" "}
+                        <strong className="font-semibold text-primary">{results.correctedQuery}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo(`/search?q=${encodeURIComponent(cleanedQuery)}&exact=1`, cleanedQuery)}
+                        className="text-[11px] text-muted underline hover:text-text"
+                      >
+                        Search instead for &apos;{cleanedQuery}&apos;
+                      </button>
+                    </>
+                  )}
+                  {results.stepUsed === 3 && results.prefixUsed && (
+                    <span>
+                      No exact match. Showing results that start with{" "}
+                      <strong className="font-semibold text-primary">{results.prefixUsed}</strong>.
+                    </span>
+                  )}
+                  {results.stepUsed === 4 && (
+                    <span>
+                      We couldn&apos;t find a match, but these kits are a great place to start.
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Section 1: Complete Kits */}
               {results.kits.length > 0 && (
                 <div className="p-2.5">

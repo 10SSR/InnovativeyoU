@@ -1,21 +1,48 @@
 import "server-only";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import { sanitizeSearchQuery } from "./config";
-import { runLocalSearch, type SearchIndexItem, type SearchSuggestion } from "./engine";
+import { SEARCH_CONFIG, sanitizeSearchQuery } from "./config";
+import {
+  getStep4FallbackResults,
+  runLocalSearch,
+  type SearchIndexItem,
+  type SearchResults,
+  type SearchSuggestion,
+} from "./engine";
 import { getServerSearchIndex } from "./index-builder";
-import { interpretSearchIntent, type SearchIntent } from "./intent";
+import {
+  interpretSearchWithGemini,
+  type SearchInterpretation,
+} from "./intent";
 
 export function normalizeSearchQuery(raw: string): string {
   return sanitizeSearchQuery(raw).toLowerCase();
+}
+
+export interface SmartSearchResponse {
+  kits: SearchIndexItem[];
+  products: SearchIndexItem[];
+  suggestions: SearchSuggestion[];
+  totalKits: number;
+  totalProducts: number;
+  intent: SearchInterpretation | null;
+  didYouMean: string | null;
+  matchedIntentLabel: string | null;
+  stepUsed: 1 | 2 | 3 | 4;
+  correctedQuery: string | null;
+  wasCorrected: boolean;
+  confidenceLevel: "exact" | "high" | "medium" | "low";
+  prefixUsed: string | null;
+  isFallback: boolean;
 }
 
 export async function runSmartSearch({
   query,
   categorySlug,
   inStockOnly = false,
-  kitLimit = 24,
-  productLimit = 24,
+  kitLimit = SEARCH_CONFIG.pageLimits.kits,
+  productLimit = SEARCH_CONFIG.pageLimits.products,
   logSearch = true,
+  bypassTypoCorrection = false,
 }: {
   query: string;
   categorySlug?: string;
@@ -23,18 +50,10 @@ export async function runSmartSearch({
   kitLimit?: number;
   productLimit?: number;
   logSearch?: boolean;
-}): Promise<{
-  kits: SearchIndexItem[];
-  products: SearchIndexItem[];
-  suggestions: SearchSuggestion[];
-  totalKits: number;
-  totalProducts: number;
-  intent: SearchIntent | null;
-  didYouMean: string | null;
-  matchedIntentLabel: string | null;
-}> {
+  bypassTypoCorrection?: boolean;
+}): Promise<SmartSearchResponse> {
   const normalized = normalizeSearchQuery(query);
-  if (!normalized || !isFirebaseAdminConfigured()) {
+  if (!isFirebaseAdminConfigured()) {
     return {
       kits: [],
       products: [],
@@ -44,47 +63,130 @@ export async function runSmartSearch({
       intent: null,
       didYouMean: null,
       matchedIntentLabel: null,
+      stepUsed: 4,
+      correctedQuery: null,
+      wasCorrected: false,
+      confidenceLevel: "low",
+      prefixUsed: null,
+      isFallback: true,
     };
   }
 
-  const { payload, engine } = await getServerSearchIndex();
-  const baseResults = runLocalSearch(engine, payload.items, normalized, {
+  const { payload, engine, vocabulary } = await getServerSearchIndex();
+
+  if (!normalized) {
+    const fallback = getStep4FallbackResults(
+      payload.items,
+      payload.categories,
+      payload.fallbackConfig,
+      kitLimit,
+      productLimit,
+      false
+    );
+    return {
+      kits: fallback.kits,
+      products: fallback.products,
+      suggestions: fallback.suggestions,
+      totalKits: fallback.totalKits,
+      totalProducts: fallback.totalProducts,
+      intent: null,
+      didYouMean: null,
+      matchedIntentLabel: null,
+      stepUsed: 4,
+      correctedQuery: null,
+      wasCorrected: false,
+      confidenceLevel: "low",
+      prefixUsed: null,
+      isFallback: true,
+    };
+  }
+
+  // Step 1 (with built-in Step 3 / Step 4 fallback)
+  let current: SearchResults = runLocalSearch(engine, payload.items, normalized, {
     categories: payload.categories,
     synonyms: payload.synonyms,
+    vocabulary,
+    fallbackConfig: payload.fallbackConfig,
     kitLimit,
     productLimit,
+    bypassTypoCorrection,
+    fallbackOnEmpty: true,
   });
 
-  let kits = baseResults.kits;
-  let products = baseResults.products;
-  let suggestions = baseResults.suggestions;
-  let totalKits = baseResults.totalKits;
-  let totalProducts = baseResults.totalProducts;
-  const matchedIntentLabel = baseResults.matchedIntentLabel;
+  // Step 2: Gemini interpretation only if Step 1 was below low confidence threshold
+  let intent: SearchInterpretation | null = null;
+  if (
+    !bypassTypoCorrection &&
+    current.needsStep2 &&
+    normalized.length >= SEARCH_CONFIG.aiInterpretMinChars
+  ) {
+    const categories = payload.categories.map((c) => c.slug || c.name).filter(Boolean);
+    const projectTypes = Array.from(
+      new Set(
+        payload.items
+          .map((i) => i.projectType)
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+    const brands = Array.from(
+      new Set(payload.items.map((i) => i.brand).filter((v): v is string => Boolean(v)))
+    );
 
-  let intent: SearchIntent | null = null;
-  if (kits.length + products.length < 2 && normalized.length >= 3) {
-    intent = await interpretSearchIntent(normalized);
-    if (intent && intent.keywords.length > 0) {
-      const intentRes = runLocalSearch(engine, payload.items, intent.keywords.join(" "), {
+    intent = await interpretSearchWithGemini(normalized, {
+      categories,
+      projectTypes,
+      brands,
+    });
+
+    if (intent && intent.intent !== "unknown" && intent.confidence >= 0.35) {
+      let aiRes = runLocalSearch(engine, payload.items, intent.correctedQuery, {
         categories: payload.categories,
         synonyms: payload.synonyms,
+        vocabulary,
+        fallbackConfig: payload.fallbackConfig,
         kitLimit,
         productLimit,
       });
-      if (intentRes.kits.length > 0) {
-        kits = intentRes.kits;
-        totalKits = intentRes.totalKits;
+
+      if (
+        (aiRes.stepUsed !== 1 || aiRes.totalKits + aiRes.totalProducts === 0) &&
+        intent.keywords.length > 0
+      ) {
+        const kwRes = runLocalSearch(
+          engine,
+          payload.items,
+          intent.keywords.join(" "),
+          {
+            categories: payload.categories,
+            synonyms: payload.synonyms,
+            vocabulary,
+            fallbackConfig: payload.fallbackConfig,
+            kitLimit,
+            productLimit,
+          }
+        );
+        if (kwRes.stepUsed === 1 && kwRes.totalKits + kwRes.totalProducts > 0) {
+          aiRes = kwRes;
+        }
       }
-      if (intentRes.products.length > 0) {
-        products = intentRes.products;
-        totalProducts = intentRes.totalProducts;
-      }
-      if (intentRes.suggestions.length > 0) {
-        suggestions = intentRes.suggestions;
+
+      if (aiRes.stepUsed === 1 && aiRes.totalKits + aiRes.totalProducts > 0) {
+        current = {
+          ...aiRes,
+          stepUsed: 2,
+          correctedQuery: intent.correctedQuery,
+          wasCorrected: intent.correctedQuery.toLowerCase() !== normalized,
+          confidence: intent.confidence,
+          confidenceLevel: "high",
+          needsStep2: false,
+          isFallback: false,
+        };
       }
     }
   }
+
+  let kits = current.kits;
+  let products = current.products;
 
   if (categorySlug) {
     products = products.filter((p) => p.categorySlug === categorySlug);
@@ -99,7 +201,9 @@ export async function runSmartSearch({
       const db = getAdminDb();
       await db.collection("search_logs").add({
         query: sanitizeSearchQuery(query),
-        results_count: totalKits + totalProducts,
+        corrected_query: current.correctedQuery ?? null,
+        step_used: current.stepUsed,
+        results_count: current.totalKits + current.totalProducts,
         action: "server_search",
         created_at: new Date().toISOString(),
       });
@@ -108,14 +212,27 @@ export async function runSmartSearch({
     }
   }
 
+  const didYouMean =
+    current.stepUsed === 1 &&
+    current.confidenceLevel === "medium" &&
+    current.correctedQuery
+      ? current.correctedQuery
+      : null;
+
   return {
     kits,
     products,
-    suggestions,
-    totalKits,
-    totalProducts,
+    suggestions: current.suggestions,
+    totalKits: current.totalKits,
+    totalProducts: current.totalProducts,
     intent,
-    didYouMean: null,
-    matchedIntentLabel,
+    didYouMean,
+    matchedIntentLabel: current.matchedIntentLabel,
+    stepUsed: current.stepUsed,
+    correctedQuery: current.correctedQuery,
+    wasCorrected: current.wasCorrected,
+    confidenceLevel: current.confidenceLevel,
+    prefixUsed: current.prefixUsed,
+    isFallback: current.isFallback,
   };
 }

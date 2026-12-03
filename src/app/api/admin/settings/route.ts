@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminUser } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { invalidateSearchIndexCache } from "@/lib/search/index-builder";
 
 const configSchema = z.object({
   key: z.string().min(1).max(80),
@@ -30,6 +31,7 @@ export async function PATCH(request: Request) {
   const db = getAdminDb();
   const nowIso = new Date().toISOString();
   await db.collection("site_config").doc(parsed.data.key).set(parsed.data.value);
+  invalidateSearchIndexCache();
 
   await db.collection("audit_log").add({
     actor_id: adminUser.user.id,

@@ -18,6 +18,12 @@ import {
   escapeRegex,
   sanitizeSearchQuery,
 } from "./config";
+import {
+  buildSearchVocabulary,
+  correctSearchQuery,
+  findLongestMatchingPrefix,
+  type SearchVocabulary,
+} from "./typo";
 
 export interface SearchKitItemSummary {
   productId: string;
@@ -95,12 +101,18 @@ export interface SearchIndexItem {
   attributes?: ProductAttributes | null;
 }
 
+export interface SearchFallbackConfig {
+  kitIds: string[];
+  productIds: string[];
+}
+
 export interface SearchIndexPayload {
   version: string;
   generatedAt: string;
   items: SearchIndexItem[];
   categories: { id: string; name: string; slug: string }[];
   synonyms: Record<string, string[]>;
+  fallbackConfig?: SearchFallbackConfig;
 }
 
 export interface SearchSuggestion {
@@ -117,6 +129,14 @@ export interface SearchResults {
   totalProducts: number;
   matchedIntentLabel: string | null;
   matchedSuperlativeBadge?: KitBadgeKey | null;
+  stepUsed: 1 | 2 | 3 | 4;
+  correctedQuery: string | null;
+  wasCorrected: boolean;
+  confidence: number;
+  confidenceLevel: "exact" | "high" | "medium" | "low";
+  prefixUsed: string | null;
+  needsStep2: boolean;
+  isFallback: boolean;
 }
 
 export function createSearchEngine(items: SearchIndexItem[]): MiniSearch<SearchIndexItem> {
@@ -186,51 +206,118 @@ function prefixMatches1or2Chars(items: SearchIndexItem[], qLower: string): Searc
   return scored.map((s) => s.item);
 }
 
-export function runLocalSearch(
-  engine: MiniSearch<SearchIndexItem>,
+const vocabularyCache = new WeakMap<SearchIndexItem[], SearchVocabulary>();
+
+export function getOrBuildVocabulary(
   items: SearchIndexItem[],
-  rawQuery: string,
+  categories?: { id: string; name: string; slug: string }[],
+  synonyms?: Record<string, string[]>
+): SearchVocabulary {
+  const cached = vocabularyCache.get(items);
+  if (cached) return cached;
+  const vocab = buildSearchVocabulary(items, categories ?? [], synonyms);
+  vocabularyCache.set(items, vocab);
+  return vocab;
+}
+
+export const EMPTY_SEARCH_RESULTS: SearchResults = {
+  kits: [],
+  products: [],
+  suggestions: [],
+  totalKits: 0,
+  totalProducts: 0,
+  matchedIntentLabel: null,
+  matchedSuperlativeBadge: null,
+  stepUsed: 1,
+  correctedQuery: null,
+  wasCorrected: false,
+  confidence: 0,
+  confidenceLevel: "exact",
+  prefixUsed: null,
+  needsStep2: false,
+  isFallback: false,
+};
+
+export function getStep4FallbackResults(
+  items: SearchIndexItem[],
+  categories: { id: string; name: string; slug: string }[] = [],
+  fallbackConfig?: SearchFallbackConfig,
+  kitLimit: number = SEARCH_CONFIG.pageLimits.kits,
+  productLimit: number = SEARCH_CONFIG.pageLimits.products,
+  needsStep2 = false
+): SearchResults {
+  const curatedKitSet = new Set(fallbackConfig?.kitIds ?? []);
+  const curatedProdSet = new Set(fallbackConfig?.productIds ?? []);
+
+  const allKits = items
+    .filter((i) => i.type === "kit")
+    .sort((a, b) => {
+      const aCurated = curatedKitSet.has(a.entityId) || curatedKitSet.has(a.slug) ? 1 : 0;
+      const bCurated = curatedKitSet.has(b.entityId) || curatedKitSet.has(b.slug) ? 1 : 0;
+      if (aCurated !== bCurated) return bCurated - aCurated;
+
+      const aBeg = a.level === "beginner" ? 1 : 0;
+      const bBeg = b.level === "beginner" ? 1 : 0;
+      const aScore = a.popularityScore * (a.inStock ? 1.2 : 0.7) + aBeg * 120;
+      const bScore = b.popularityScore * (b.inStock ? 1.2 : 0.7) + bBeg * 120;
+      if (aScore !== bScore) return bScore - aScore;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+    });
+
+  const allProducts = items
+    .filter((i) => i.type === "product")
+    .sort((a, b) => {
+      const aCurated = curatedProdSet.has(a.entityId) || curatedProdSet.has(a.slug) ? 1 : 0;
+      const bCurated = curatedProdSet.has(b.entityId) || curatedProdSet.has(b.slug) ? 1 : 0;
+      if (aCurated !== bCurated) return bCurated - aCurated;
+
+      const aScore = a.popularityScore * (a.inStock ? 1.2 : 0.7);
+      const bScore = b.popularityScore * (b.inStock ? 1.2 : 0.7);
+      if (aScore !== bScore) return bScore - aScore;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+    });
+
+  const suggestions: SearchSuggestion[] = categories.slice(0, 3).map((cat) => ({
+    label: `Browse ${cat.name}`,
+    query: cat.name,
+    categorySlug: cat.slug,
+  }));
+
+  return {
+    kits: allKits.slice(0, kitLimit),
+    products: allProducts.slice(0, productLimit),
+    suggestions,
+    totalKits: allKits.length,
+    totalProducts: allProducts.length,
+    matchedIntentLabel: null,
+    matchedSuperlativeBadge: null,
+    stepUsed: 4,
+    correctedQuery: null,
+    wasCorrected: false,
+    confidence: 0,
+    confidenceLevel: "low",
+    prefixUsed: null,
+    needsStep2,
+    isFallback: true,
+  };
+}
+
+function executeMiniSearchQuery(
+  engine: MiniSearch<SearchIndexItem>,
+  itemById: Map<string, SearchIndexItem>,
+  qLower: string,
   options?: {
     categories?: { id: string; name: string; slug: string }[];
     synonyms?: Record<string, string[]>;
-    kitLimit?: number;
-    productLimit?: number;
+    fuzzy?: boolean | number;
+    allowOrFallback?: boolean;
   }
-): SearchResults {
-  const cleaned = sanitizeSearchQuery(rawQuery);
-  const qLower = cleaned.toLowerCase();
-
-  if (!qLower) {
-    return {
-      kits: [],
-      products: [],
-      suggestions: [],
-      totalKits: 0,
-      totalProducts: 0,
-      matchedIntentLabel: null,
-    };
-  }
-
-  const itemById = new Map(items.map((i) => [i.id, i]));
-
-  // 1-2 character rule: prefix matching only (unless exact synonym key like "f1"), NO fuzzy matching
-  const hasExactSynonym = Boolean(BUILTIN_SYNONYMS[qLower] || options?.synonyms?.[qLower]);
-  if (qLower.length < SEARCH_CONFIG.minFuzzyLength && !hasExactSynonym) {
-    const matched = prefixMatches1or2Chars(items, qLower);
-    const allKits = matched.filter((i) => i.type === "kit");
-    const allProducts = matched.filter((i) => i.type === "product");
-    const suggestions = buildSuggestions(qLower, options?.categories ?? [], matched);
-    return {
-      kits: allKits.slice(0, options?.kitLimit ?? SEARCH_CONFIG.pageLimits.kits),
-      products: allProducts.slice(0, options?.productLimit ?? SEARCH_CONFIG.pageLimits.products),
-      suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
-      totalKits: allKits.length,
-      totalProducts: allProducts.length,
-      matchedIntentLabel: null,
-    };
-  }
-
-  // 3+ character rule: relevance + typo tolerance + synonyms + intent
+): {
+  ranked: SearchIndexItem[];
+  intentLabel: string | null;
+  suggestedCategory?: string;
+  matchedSuperlativeBadge: KitBadgeKey | null;
+} {
   const { terms, intentLabel, suggestedCategory } = expandSynonymsAndIntent(
     qLower,
     options?.synonyms
@@ -244,13 +331,14 @@ export function runLocalSearch(
     }
   }
 
+  const fuzzyOpt = options?.fuzzy ?? SEARCH_CONFIG.fuzzyTolerance;
   const scoreMap = new Map<string, number>();
 
   terms.forEach((term, idx) => {
     const isPrimary = idx === 0;
     const hits = engine.search(term, {
       prefix: true,
-      fuzzy: SEARCH_CONFIG.fuzzyTolerance,
+      fuzzy: fuzzyOpt,
       combineWith: isPrimary ? "AND" : "OR",
       boost: SEARCH_CONFIG.weights,
     });
@@ -260,11 +348,10 @@ export function runLocalSearch(
       scoreMap.set(hit.id, Math.max(prev, hit.score * weight));
     }
 
-    // Also run OR query for multi-word primary queries if AND yields few results
-    if (isPrimary && term.includes(" ")) {
+    if ((options?.allowOrFallback ?? true) && isPrimary && term.includes(" ")) {
       const orHits = engine.search(term, {
         prefix: true,
-        fuzzy: SEARCH_CONFIG.fuzzyTolerance,
+        fuzzy: fuzzyOpt,
         combineWith: "OR",
         boost: SEARCH_CONFIG.weights,
       });
@@ -293,25 +380,239 @@ export function runLocalSearch(
     .sort((a, b) => b.finalScore - a.finalScore || b.item.popularityScore - a.item.popularityScore)
     .map((x) => x.item);
 
-  const allKits = ranked.filter((i) => i.type === "kit");
-  const allProducts = ranked.filter((i) => i.type === "product");
-  const suggestions = buildSuggestions(
-    qLower,
-    options?.categories ?? [],
-    ranked,
-    suggestedCategory,
-    intentLabel
-  );
+  return { ranked, intentLabel, suggestedCategory, matchedSuperlativeBadge };
+}
 
-  return {
-    kits: allKits.slice(0, options?.kitLimit ?? SEARCH_CONFIG.pageLimits.kits),
-    products: allProducts.slice(0, options?.productLimit ?? SEARCH_CONFIG.pageLimits.products),
-    suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
-    totalKits: allKits.length,
-    totalProducts: allProducts.length,
-    matchedIntentLabel: intentLabel,
-    matchedSuperlativeBadge,
-  };
+export function runLocalSearch(
+  engine: MiniSearch<SearchIndexItem>,
+  items: SearchIndexItem[],
+  rawQuery: string,
+  options?: {
+    categories?: { id: string; name: string; slug: string }[];
+    synonyms?: Record<string, string[]>;
+    vocabulary?: SearchVocabulary;
+    fallbackConfig?: SearchFallbackConfig;
+    kitLimit?: number;
+    productLimit?: number;
+    bypassTypoCorrection?: boolean;
+    fallbackOnEmpty?: boolean;
+  }
+): SearchResults {
+  const cleaned = sanitizeSearchQuery(rawQuery);
+  const qLower = cleaned.toLowerCase();
+  const kitLimit: number = options?.kitLimit ?? SEARCH_CONFIG.pageLimits.kits;
+  const productLimit: number = options?.productLimit ?? SEARCH_CONFIG.pageLimits.products;
+
+  if (!qLower) {
+    if (options?.fallbackOnEmpty) {
+      return getStep4FallbackResults(
+        items,
+        options?.categories,
+        options?.fallbackConfig,
+        kitLimit,
+        productLimit,
+        false
+      );
+    }
+    return {
+      kits: [],
+      products: [],
+      suggestions: [],
+      totalKits: 0,
+      totalProducts: 0,
+      matchedIntentLabel: null,
+      matchedSuperlativeBadge: null,
+      stepUsed: 1,
+      correctedQuery: null,
+      wasCorrected: false,
+      confidence: 0,
+      confidenceLevel: "exact",
+      prefixUsed: null,
+      needsStep2: false,
+      isFallback: false,
+    };
+  }
+
+  // Symbol-only / non-alphanumeric queries (e.g. "???") -> Step 4 immediately
+  if (!/[a-z0-9]/i.test(qLower)) {
+    return getStep4FallbackResults(
+      items,
+      options?.categories,
+      options?.fallbackConfig,
+      kitLimit,
+      productLimit,
+      false
+    );
+  }
+
+  const itemById = new Map(items.map((i) => [i.id, i]));
+
+  // 1-2 character rule: prefix matching only (unless exact synonym key like "f1"), NO fuzzy matching
+  const hasExactSynonym = Boolean(BUILTIN_SYNONYMS[qLower] || options?.synonyms?.[qLower]);
+  if (qLower.length < SEARCH_CONFIG.minFuzzyLength && !hasExactSynonym) {
+    const matched = prefixMatches1or2Chars(items, qLower);
+    if (matched.length === 0 && options?.fallbackOnEmpty) {
+      return getStep4FallbackResults(
+        items,
+        options?.categories,
+        options?.fallbackConfig,
+        kitLimit,
+        productLimit,
+        false
+      );
+    }
+    const allKits = matched.filter((i) => i.type === "kit");
+    const allProducts = matched.filter((i) => i.type === "product");
+    const suggestions = buildSuggestions(qLower, options?.categories ?? [], matched);
+    return {
+      kits: allKits.slice(0, kitLimit),
+      products: allProducts.slice(0, productLimit),
+      suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+      totalKits: allKits.length,
+      totalProducts: allProducts.length,
+      matchedIntentLabel: null,
+      matchedSuperlativeBadge: null,
+      stepUsed: 1,
+      correctedQuery: null,
+      wasCorrected: false,
+      confidence: 1,
+      confidenceLevel: "exact",
+      prefixUsed: null,
+      needsStep2: false,
+      isFallback: false,
+    };
+  }
+
+  const vocab =
+    options?.vocabulary ??
+    getOrBuildVocabulary(items, options?.categories, options?.synonyms);
+
+  // Bypass typo correction ("Search instead for '<original>'")
+  if (options?.bypassTypoCorrection) {
+    const literal = executeMiniSearchQuery(engine, itemById, qLower, {
+      categories: options?.categories,
+      synonyms: options?.synonyms,
+      fuzzy: false,
+      allowOrFallback: true,
+    });
+    if (literal.ranked.length > 0) {
+      const allKits = literal.ranked.filter((i) => i.type === "kit");
+      const allProducts = literal.ranked.filter((i) => i.type === "product");
+      const suggestions = buildSuggestions(
+        qLower,
+        options?.categories ?? [],
+        literal.ranked,
+        literal.suggestedCategory,
+        literal.intentLabel
+      );
+      return {
+        kits: allKits.slice(0, kitLimit),
+        products: allProducts.slice(0, productLimit),
+        suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+        totalKits: allKits.length,
+        totalProducts: allProducts.length,
+        matchedIntentLabel: literal.intentLabel,
+        matchedSuperlativeBadge: literal.matchedSuperlativeBadge,
+        stepUsed: 1,
+        correctedQuery: null,
+        wasCorrected: false,
+        confidence: 1,
+        confidenceLevel: "exact",
+        prefixUsed: null,
+        needsStep2: false,
+        isFallback: false,
+      };
+    }
+  } else {
+    // STEP 1: Local typo correction + vocabulary + synonyms + intent
+    const correction = correctSearchQuery(qLower, vocab);
+    const searchQuery = correction.correctedQuery || qLower;
+
+    if (correction.confidenceLevel !== "low") {
+      const step1 = executeMiniSearchQuery(engine, itemById, searchQuery, {
+        categories: options?.categories,
+        synonyms: options?.synonyms,
+      });
+
+      if (step1.ranked.length > 0) {
+        const allKits = step1.ranked.filter((i) => i.type === "kit");
+        const allProducts = step1.ranked.filter((i) => i.type === "product");
+        const suggestions = buildSuggestions(
+          searchQuery,
+          options?.categories ?? [],
+          step1.ranked,
+          step1.suggestedCategory,
+          step1.intentLabel
+        );
+        return {
+          kits: allKits.slice(0, kitLimit),
+          products: allProducts.slice(0, productLimit),
+          suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+          totalKits: allKits.length,
+          totalProducts: allProducts.length,
+          matchedIntentLabel: step1.intentLabel,
+          matchedSuperlativeBadge: step1.matchedSuperlativeBadge,
+          stepUsed: 1,
+          correctedQuery: correction.wasCorrected ? correction.correctedQuery : null,
+          wasCorrected: correction.wasCorrected,
+          confidence: correction.confidence,
+          confidenceLevel: correction.confidenceLevel,
+          prefixUsed: null,
+          needsStep2: false,
+          isFallback: false,
+        };
+      }
+    }
+  }
+
+  // STEP 3: Real first letters (longest prefix >= 3 chars matching real vocabulary words)
+  // Note: needsStep2 is set to true so callers know Step 1 was not confident / had no match
+  const prefix = findLongestMatchingPrefix(qLower, vocab, SEARCH_CONFIG.step3MinPrefixLength);
+  if (prefix) {
+    const step3 = executeMiniSearchQuery(engine, itemById, prefix, {
+      categories: options?.categories,
+      synonyms: options?.synonyms,
+      fuzzy: false,
+    });
+    if (step3.ranked.length > 0) {
+      const allKits = step3.ranked.filter((i) => i.type === "kit");
+      const allProducts = step3.ranked.filter((i) => i.type === "product");
+      const suggestions = buildSuggestions(
+        prefix,
+        options?.categories ?? [],
+        step3.ranked,
+        step3.suggestedCategory,
+        step3.intentLabel
+      );
+      return {
+        kits: allKits.slice(0, kitLimit),
+        products: allProducts.slice(0, productLimit),
+        suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+        totalKits: allKits.length,
+        totalProducts: allProducts.length,
+        matchedIntentLabel: step3.intentLabel,
+        matchedSuperlativeBadge: step3.matchedSuperlativeBadge,
+        stepUsed: 3,
+        correctedQuery: null,
+        wasCorrected: false,
+        confidence: 0.3,
+        confidenceLevel: "low",
+        prefixUsed: prefix,
+        needsStep2: true,
+        isFallback: false,
+      };
+    }
+  }
+
+  // STEP 4: Kits as the last resort (never empty!)
+  return getStep4FallbackResults(
+    items,
+    options?.categories,
+    options?.fallbackConfig,
+    kitLimit,
+    productLimit,
+    true
+  );
 }
 
 function buildSuggestions(

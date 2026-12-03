@@ -13,6 +13,7 @@ import {
   Trash2,
   FileDown,
   Layers,
+  Activity,
 } from "lucide-react";
 import type { Category, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -22,8 +23,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { AdminKitsPanel } from "./admin-kits-panel";
+import { AdminSearchHealthPanel } from "./admin-search-health-panel";
 
-type AdminTab = "overview" | "products" | "kits" | "orders" | "coupons" | "synonyms" | "settings" | "audit";
+type AdminTab = "overview" | "products" | "kits" | "orders" | "coupons" | "synonyms" | "search-health" | "settings" | "audit";
 
 export function AdminDashboardClient({
   initialProducts,
@@ -271,6 +273,7 @@ export function AdminDashboardClient({
     { key: "orders", label: `Orders (${orders.length})`, Icon: ShoppingBag },
     { key: "coupons", label: "Coupons", Icon: Tag },
     { key: "synonyms", label: "Synonyms", Icon: Search },
+    { key: "search-health", label: "Search Health", Icon: Activity },
     { key: "settings", label: "Settings", Icon: Settings },
     { key: "audit", label: "Audit Log", Icon: History },
   ];
@@ -662,6 +665,15 @@ export function AdminDashboardClient({
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {tab === "search-health" && (
+        <AdminSearchHealthPanel
+          synonyms={synonyms}
+          onSynonymAdded={(syn) =>
+            setSynonyms((prev) => [syn, ...prev.filter((x) => x.id !== syn.id)])
+          }
+        />
       )}
 
       {tab === "settings" && (

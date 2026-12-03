@@ -15,6 +15,7 @@ export async function GET(request: Request) {
   const suggest = searchParams.get("suggest") === "1";
   const categorySlug = searchParams.get("category") ?? undefined;
   const inStockOnly = searchParams.get("inStock") === "1";
+  const bypassTypoCorrection = searchParams.get("exact") === "1";
 
   const result = await runSmartSearch({
     query: q,
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
     kitLimit: suggest ? SEARCH_CONFIG.dropdownLimits.kits : SEARCH_CONFIG.pageLimits.kits,
     productLimit: suggest ? SEARCH_CONFIG.dropdownLimits.products : SEARCH_CONFIG.pageLimits.products,
     logSearch: !suggest,
+    bypassTypoCorrection,
   });
 
   return NextResponse.json(result);

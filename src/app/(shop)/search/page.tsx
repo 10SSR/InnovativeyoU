@@ -12,36 +12,38 @@ export const metadata: Metadata = {
 async function SearchContent({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; exact?: string }>;
 }) {
   await connection();
-  const { q = "" } = await searchParams;
-  const result = q.trim()
-    ? await runSmartSearch({ query: q })
-    : {
-        kits: [],
-        products: [],
-        suggestions: [],
-        totalKits: 0,
-        totalProducts: 0,
-        intent: null,
-        didYouMean: null,
-        matchedIntentLabel: null,
-      };
+  const { q = "", exact } = await searchParams;
+  const bypassTypoCorrection = exact === "1";
+  const result = await runSmartSearch({
+    query: q,
+    bypassTypoCorrection,
+  });
 
   return (
     <SearchClient
-      key={q}
+      key={`${q}-${exact ?? ""}`}
       initialQuery={q}
+      initialExact={bypassTypoCorrection}
       initialKits={result.kits}
       initialProducts={result.products}
       initialIntent={result.intent}
       matchedIntentLabel={result.matchedIntentLabel}
+      initialStepUsed={result.stepUsed}
+      initialCorrectedQuery={result.correctedQuery}
+      initialWasCorrected={result.wasCorrected}
+      initialConfidenceLevel={result.confidenceLevel}
+      initialPrefixUsed={result.prefixUsed}
+      initialIsFallback={result.isFallback}
     />
   );
 }
 
-export default function SearchPage(props: { searchParams: Promise<{ q?: string }> }) {
+export default function SearchPage(props: {
+  searchParams: Promise<{ q?: string; exact?: string }>;
+}) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <div className="mb-6">

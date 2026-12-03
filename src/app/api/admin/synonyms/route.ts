@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminUser } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { invalidateSearchIndexCache } from "@/lib/search/index-builder";
 
 const synonymSchema = z.object({
   term: z.string().min(1).max(80),
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     created_at: new Date().toISOString(),
   };
   await db.collection("search_synonyms").doc(term).set(synonym);
+  invalidateSearchIndexCache();
   return NextResponse.json({ synonym }, { status: 201 });
 }
 
@@ -46,5 +48,6 @@ export async function DELETE(request: Request) {
 
   const db = getAdminDb();
   await db.collection("search_synonyms").doc(id).delete();
+  invalidateSearchIndexCache();
   return NextResponse.json({ deleted: true });
 }
