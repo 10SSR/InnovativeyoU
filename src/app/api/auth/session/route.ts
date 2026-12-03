@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { isAdminEmail } from "@/lib/env";
+import { GUEST_COOKIE_NAME, getGuestIdFromCookies } from "@/lib/ai/guest-identity";
+import { migrateGuestConversationsToUser } from "@/lib/ai/conversations";
 
 const sessionSchema = z.object({
   idToken: z.string().min(10),
@@ -57,6 +59,19 @@ export async function POST(request: Request) {
       path: "/",
       maxAge: FIVE_DAYS_MS / 1000,
     });
+
+    const guestId = await getGuestIdFromCookies();
+    if (guestId) {
+      try {
+        await migrateGuestConversationsToUser(guestId, decoded.uid);
+      } catch (err) {
+        console.error(
+          "Guest conversation migration failed:",
+          err instanceof Error ? err.message : "unknown"
+        );
+      }
+      cookieStore.delete(GUEST_COOKIE_NAME);
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {

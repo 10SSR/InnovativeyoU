@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,11 +13,16 @@ import {
   Cpu,
   BookmarkPlus,
   Trash2,
+  History,
+  Plus,
+  Search,
+  Pencil,
+  X,
+  MessageSquare,
 } from "lucide-react";
 import type { Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 
@@ -26,6 +31,29 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   products?: Product[];
+  isError?: boolean;
+  isGuestGate?: boolean;
+}
+
+interface ConversationItem {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messageCount: number;
+}
+
+function formatRelativeDate(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
 function CodeBlock({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -83,15 +111,148 @@ export function AssistantPanel({
   const [input, setInput] = useState(initialPrompt);
   const [streaming, setStreaming] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [quota, setQuota] = useState<{ remaining: number; limit: number; tier: string } | null>(
-    null
-  );
+  const [guestGateReached, setGuestGateReached] = useState(false);
+
+  // History sidebar / drawer state
+  const [historyOpen, setHistoryOpen] = useState(!compact);
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   const endRef = useRef<HTMLDivElement>(null);
   const msgCounter = useRef(0);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const fetchConversations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/ai/conversations");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        conversations?: ConversationItem[];
+        isAuthenticated?: boolean;
+      };
+      setConversations(data.conversations ?? []);
+      setIsAuthenticated(Boolean(data.isAuthenticated));
+    } catch {
+      // ignore
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ai/conversations")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            conversations?: ConversationItem[];
+            isAuthenticated?: boolean;
+          } | null
+        ) => {
+          if (!active || !data) return;
+          setConversations(data.conversations ?? []);
+          setIsAuthenticated(Boolean(data.isAuthenticated));
+        }
+      )
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingHistory(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const startNewChat = () => {
+    if (streaming) return;
+    setMessages([]);
+    setConversationId(null);
+    setGuestGateReached(false);
+    if (compact) setHistoryOpen(false);
+  };
+
+  const openConversation = async (id: string) => {
+    if (streaming) return;
+    try {
+      const res = await fetch(`/api/ai/conversations/${encodeURIComponent(id)}`);
+      if (!res.ok) {
+        toast("Could not load conversation", { type: "error" });
+        return;
+      }
+      const data = (await res.json()) as {
+        conversation: ConversationItem;
+        messages: Array<{
+          id: string;
+          role: "user" | "model";
+          content: string;
+          productCards?: Product[];
+        }>;
+      };
+      setConversationId(data.conversation.id);
+      setGuestGateReached(false);
+      setMessages(
+        data.messages.map((m) => ({
+          id: m.id,
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.content,
+          products: m.productCards,
+        }))
+      );
+      if (compact) setHistoryOpen(false);
+    } catch {
+      toast("Could not load conversation", { type: "error" });
+    }
+  };
+
+  const handleRenameConversation = async (id: string) => {
+    const trimmed = editingTitle.trim();
+    if (!trimmed) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      if (res.ok) {
+        setConversations((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, title: trimmed } : c))
+        );
+      }
+    } finally {
+      setEditingId(null);
+    }
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    try {
+      const res = await fetch(`/api/ai/conversations/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+        if (conversationId === id) {
+          setMessages([]);
+          setConversationId(null);
+        }
+      }
+    } catch {
+      toast("Failed to delete chat", { type: "error" });
+    } finally {
+      setConfirmDeleteId(null);
+    }
+  };
 
   const sendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
@@ -104,7 +265,9 @@ export function AssistantPanel({
       content: text,
     };
     const assistantId = `a-${seq}`;
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
+    const history = messages
+      .filter((m) => !m.isError && !m.isGuestGate && m.content.trim().length > 0)
+      .map((m) => ({ role: m.role, content: m.content }));
 
     setMessages((prev) => [
       ...prev,
@@ -128,13 +291,22 @@ export function AssistantPanel({
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "AI request failed" }));
+        const err = await res.json().catch(() => ({
+          error: "We're getting a lot of requests right now. Please try again in a moment.",
+        }));
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === assistantId ? { ...m, content: `**Error:** ${err.error}` } : m
+            m.id === assistantId
+              ? {
+                  ...m,
+                  content:
+                    err.error ??
+                    "We're getting a lot of requests right now. Please try again in a moment.",
+                  isError: true,
+                }
+              : m
           )
         );
-        if (err.quota) setQuota(err.quota);
         return;
       }
 
@@ -157,13 +329,26 @@ export function AssistantPanel({
             type: string;
             content?: string;
             items?: Product[];
-            quota?: { remaining: number; limit: number; tier: string };
             conversationId?: string;
+            message?: string;
             error?: string;
           };
 
-          if (event.type === "quota" && event.quota) {
-            setQuota(event.quota);
+          if (event.type === "guest_gate") {
+            setGuestGateReached(true);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      content:
+                        event.message ??
+                        "Create a free account to keep building. Your conversation and ideas will be saved.",
+                      isGuestGate: true,
+                    }
+                  : m
+              )
+            );
           } else if (event.type === "text" && event.content) {
             setMessages((prev) =>
               prev.map((m) =>
@@ -176,9 +361,12 @@ export function AssistantPanel({
             );
           } else if (event.type === "conversation" && event.conversationId) {
             setConversationId(event.conversationId);
+            void fetchConversations();
           } else if (event.type === "error" && event.error) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, content: event.error! } : m))
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, content: event.error!, isError: true } : m
+              )
             );
           }
         }
@@ -217,220 +405,447 @@ export function AssistantPanel({
     }
   };
 
+  const filteredConversations = conversations.filter((c) =>
+    historySearch.trim()
+      ? c.title.toLowerCase().includes(historySearch.trim().toLowerCase())
+      : true
+  );
+
   const starters = [
     "Build an obstacle-avoiding robot with ESP32 under ₹2,000",
     "Can I connect HC-SR04 directly to ESP32? Show wiring table",
     "Write Arduino code for L298N + 2 DC motors with safety checks",
   ];
 
+  const historySidebarContent = (
+    <div className="flex h-full flex-col bg-surface-2/60">
+      <div className="flex items-center justify-between gap-2 border-b border-border p-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={startNewChat}
+          className="flex-1 justify-start gap-2"
+        >
+          <Plus className="h-4 w-4" />
+          New chat
+        </Button>
+        {compact && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setHistoryOpen(false)}
+            aria-label="Close history"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      <div className="p-2.5 border-b border-border">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
+          <input
+            type="search"
+            value={historySearch}
+            onChange={(e) => setHistorySearch(e.target.value)}
+            placeholder="Search chats..."
+            aria-label="Search chat history"
+            className="h-8 w-full rounded-lg border border-border bg-bg pl-8 pr-2.5 text-xs text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ai"
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {loadingHistory && conversations.length === 0 ? (
+          <p className="px-2 py-4 text-center text-xs text-muted">Loading history...</p>
+        ) : filteredConversations.length === 0 ? (
+          <p className="px-2 py-4 text-center text-xs text-muted">
+            {historySearch ? "No matching chats" : "No saved chats yet"}
+          </p>
+        ) : (
+          filteredConversations.map((conv) => {
+            const isActive = conversationId === conv.id;
+            const isEditing = editingId === conv.id;
+            const isConfirmingDelete = confirmDeleteId === conv.id;
+
+            return (
+              <div
+                key={conv.id}
+                className={`group rounded-xl border px-2.5 py-2 text-xs transition-colors ${
+                  isActive
+                    ? "border-ai/40 bg-ai/10 text-text"
+                    : "border-transparent hover:bg-bg/70 text-text"
+                }`}
+              >
+                {isEditing ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleRenameConversation(conv.id);
+                    }}
+                    className="flex items-center gap-1"
+                  >
+                    <input
+                      type="text"
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      autoFocus
+                      maxLength={100}
+                      className="h-7 flex-1 rounded border border-border bg-bg px-2 text-xs text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ai"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Save title"
+                      className="rounded p-1 text-success hover:bg-surface-2"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      aria-label="Cancel rename"
+                      className="rounded p-1 text-muted hover:bg-surface-2"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </form>
+                ) : isConfirmingDelete ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-danger font-medium">Delete chat?</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteConversation(conv.id)}
+                        className="rounded bg-danger/15 px-2 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/25"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-surface-2"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void openConversation(conv.id)}
+                      className="flex-1 min-w-0 text-left"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted" />
+                        <span className="truncate font-medium">{conv.title}</span>
+                      </div>
+                      <p className="mt-0.5 pl-5 text-[10px] text-muted">
+                        {formatRelativeDate(conv.updatedAt)}
+                      </p>
+                    </button>
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(conv.id);
+                          setEditingTitle(conv.title);
+                          setConfirmDeleteId(null);
+                        }}
+                        aria-label="Rename chat"
+                        className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteId(conv.id);
+                          setEditingId(null);
+                        }}
+                        aria-label="Delete chat"
+                        className="rounded p-1 text-muted hover:bg-surface-2 hover:text-danger"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {!isAuthenticated && (
+        <div className="border-t border-border px-3 py-2 text-[11px] text-muted">
+          <Link href="/sign-up" className="text-ai hover:underline">
+            Sign up
+          </Link>{" "}
+          to save your chats permanently.
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div
-      className={`flex flex-col rounded-2xl border border-border bg-surface ${
+      className={`relative flex overflow-hidden rounded-2xl border border-border bg-surface ${
         compact ? "h-[520px]" : "h-[72vh] min-h-[540px]"
       }`}
     >
-      {/* Top bar */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ai/15 text-ai">
-            <Sparkles className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="font-heading text-sm font-semibold">Ask InnovativeyoU AI</p>
-            <p className="text-[11px] text-muted">
-              Grounded in real catalogue &amp; compatibility rules
-            </p>
-          </div>
+      {/* Desktop collapsible sidebar on /assistant */}
+      {!compact && historyOpen && (
+        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-border">
+          {historySidebarContent}
+        </aside>
+      )}
+
+      {/* Drawer overlay for compact widget or mobile */}
+      {historyOpen && (
+        <div
+          className={`${
+            compact ? "flex" : "flex md:hidden"
+          } absolute inset-y-0 left-0 z-20 w-64 flex-col border-r border-border bg-surface shadow-xl`}
+        >
+          {historySidebarContent}
         </div>
-        <div className="flex items-center gap-2">
-          {quota && (
-            <Badge variant="ai">
-              {quota.remaining}/{quota.limit} left ({quota.tier})
-            </Badge>
-          )}
-          {messages.length > 0 && (
+      )}
+
+      {/* Main Chat Column */}
+      <div className="flex flex-1 flex-col min-w-0">
+        {/* Top bar */}
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => {
-                setMessages([]);
-                setConversationId(null);
-              }}
-              title="Clear conversation"
-              aria-label="Clear conversation"
+              onClick={() => setHistoryOpen((o) => !o)}
+              title="Toggle chat history"
+              aria-label="Toggle chat history"
             >
-              <Trash2 className="h-4 w-4 text-muted" />
+              <History className="h-4 w-4 text-muted" />
             </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4">
-            <Sparkles className="h-10 w-10 text-ai/70" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ai/15 text-ai">
+              <Sparkles className="h-4 w-4" />
+            </span>
             <div>
-              <h3 className="font-heading text-lg font-semibold">
-                Your Hardware &amp; Embedded Co-Engineer
-              </h3>
-              <p className="mt-1 text-xs text-muted">
-                Ask for BOMs in INR, wiring pin tables, Arduino/ESP32 code, or safety checks.
+              <p className="font-heading text-sm font-semibold">Ask InnovativeyoU AI</p>
+              <p className="text-[11px] text-muted">
+                Grounded in real catalogue &amp; compatibility rules
               </p>
             </div>
-            <div className="flex flex-col gap-2 w-full">
-              {starters.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => sendMessage(s)}
-                  className="rounded-xl border border-border bg-bg px-3.5 py-2.5 text-left text-xs text-text hover:border-ai transition-colors"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
           </div>
-        ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex flex-col gap-2 ${
-                msg.role === "user" ? "items-end" : "items-start"
-              }`}
-            >
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={startNewChat}
+                title="New chat"
+                aria-label="New chat"
+              >
+                <Plus className="h-4 w-4 text-muted" />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4">
+              <Sparkles className="h-10 w-10 text-ai/70" />
+              <div>
+                <h3 className="font-heading text-lg font-semibold">
+                  Your Hardware &amp; Embedded Co-Engineer
+                </h3>
+                <p className="mt-1 text-xs text-muted">
+                  Ask for BOMs in INR, wiring pin tables, Arduino/ESP32 code, or safety checks.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 w-full">
+                {starters.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => sendMessage(s)}
+                    className="rounded-xl border border-border bg-bg px-3.5 py-2.5 text-left text-xs text-text hover:border-ai transition-colors"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
               <div
-                className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm ${
-                  msg.role === "user"
-                    ? "bg-primary/15 border border-primary/30 text-text"
-                    : "bg-bg border border-border text-text w-full"
+                key={msg.id}
+                className={`flex flex-col gap-2 ${
+                  msg.role === "user" ? "items-end" : "items-start"
                 }`}
               >
-                {msg.role === "user" ? (
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                {msg.isGuestGate ? (
+                  <div className="w-full rounded-2xl border border-ai/30 bg-ai/10 p-4 space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <Sparkles className="h-5 w-5 text-ai shrink-0 mt-0.5" />
+                      <p className="text-sm font-medium text-text">{msg.content}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pl-7">
+                      <Link href="/sign-up">
+                        <Button type="button" variant="ai" size="sm">
+                          Sign up
+                        </Button>
+                      </Link>
+                      <Link href="/sign-in?next=/assistant">
+                        <Button type="button" variant="outline" size="sm">
+                          Sign in
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
                 ) : (
-                  <div className="prose prose-sm dark:prose-invert max-w-none space-y-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-2 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs">
-                    <ReactMarkdown
-                      remarkPlugins={[remarkGfm]}
-                      components={{
-                        code: ({ className, children }) => (
-                          <CodeBlock className={className}>{children}</CodeBlock>
-                        ),
-                      }}
-                    >
-                      {msg.content || (streaming ? "Thinking & checking catalogue..." : "")}
-                    </ReactMarkdown>
+                  <div
+                    className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm ${
+                      msg.role === "user"
+                        ? "bg-primary/15 border border-primary/30 text-text"
+                        : "bg-bg border border-border text-text w-full"
+                    }`}
+                  >
+                    {msg.role === "user" ? (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    ) : (
+                      <div className="prose prose-sm dark:prose-invert max-w-none space-y-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-2 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            code: ({ className, children }) => (
+                              <CodeBlock className={className}>{children}</CodeBlock>
+                            ),
+                          }}
+                        >
+                          {msg.content || (streaming ? "Thinking & checking catalogue..." : "")}
+                        </ReactMarkdown>
+                      </div>
+                    )}
+
+                    {msg.role === "assistant" && msg.content && !streaming && !msg.isError && (
+                      <div className="mt-3 flex justify-end border-t border-border/60 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveToProject(msg.content)}
+                          className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-primary"
+                        >
+                          <BookmarkPlus className="h-3.5 w-3.5" />
+                          Save to Project
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {msg.role === "assistant" && msg.content && !streaming && (
-                  <div className="mt-3 flex justify-end border-t border-border/60 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSaveToProject(msg.content)}
-                      className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-primary"
-                    >
-                      <BookmarkPlus className="h-3.5 w-3.5" />
-                      Save to Project
-                    </button>
+                {/* Catalogue Product Cards inside chat */}
+                {msg.products && msg.products.length > 0 && (
+                  <div className="grid w-full gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {msg.products.map((prod) => (
+                      <div
+                        key={prod.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 p-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-bg overflow-hidden">
+                            {prod.product_images?.[0] ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={prod.product_images[0].url}
+                                alt={prod.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <Cpu className="h-4 w-4 text-muted" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <Link
+                              href={`/products/${prod.slug}`}
+                              className="font-medium truncate block hover:text-primary"
+                            >
+                              {prod.name}
+                            </Link>
+                            <div className="flex items-center gap-2 text-[11px] text-muted">
+                              <span className="font-mono text-text">
+                                {formatINR(prod.price_paise)}
+                              </span>
+                              <span>&bull;</span>
+                              <span>{prod.stock_qty > 0 ? "In Stock" : "Out of Stock"}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          disabled={prod.stock_qty <= 0}
+                          onClick={() => {
+                            addItem({
+                              productId: prod.id,
+                              slug: prod.slug,
+                              name: prod.name,
+                              sku: prod.sku,
+                              pricePaise: prod.price_paise,
+                              mrpPaise: prod.mrp_paise,
+                              gstRate: Number(prod.gst_rate ?? 18),
+                              imageUrl: prod.product_images?.[0]?.url ?? null,
+                              stockQty: prod.stock_qty,
+                            });
+                            toast("Added to cart", { description: prod.name, type: "success" });
+                            setDrawerOpen(true);
+                          }}
+                          aria-label={`Add ${prod.name} to cart`}
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
+            ))
+          )}
+          <div ref={endRef} />
+        </div>
 
-              {/* Catalogue Product Cards inside chat */}
-              {msg.products && msg.products.length > 0 && (
-                <div className="grid w-full gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {msg.products.map((prod) => (
-                    <div
-                      key={prod.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 p-2.5 text-xs"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-bg overflow-hidden">
-                          {prod.product_images?.[0] ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={prod.product_images[0].url}
-                              alt={prod.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <Cpu className="h-4 w-4 text-muted" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <Link
-                            href={`/products/${prod.slug}`}
-                            className="font-medium truncate block hover:text-primary"
-                          >
-                            {prod.name}
-                          </Link>
-                          <div className="flex items-center gap-2 text-[11px] text-muted">
-                            <span className="font-mono text-text">
-                              {formatINR(prod.price_paise)}
-                            </span>
-                            <span>&bull;</span>
-                            <span>{prod.stock_qty > 0 ? "In Stock" : "Out of Stock"}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        disabled={prod.stock_qty <= 0}
-                        onClick={() => {
-                          addItem({
-                            productId: prod.id,
-                            slug: prod.slug,
-                            name: prod.name,
-                            sku: prod.sku,
-                            pricePaise: prod.price_paise,
-                            mrpPaise: prod.mrp_paise,
-                            gstRate: Number(prod.gst_rate ?? 18),
-                            imageUrl: prod.product_images?.[0]?.url ?? null,
-                            stockQty: prod.stock_qty,
-                          });
-                          toast("Added to cart", { description: prod.name, type: "success" });
-                          setDrawerOpen(true);
-                        }}
-                        aria-label={`Add ${prod.name} to cart`}
-                      >
-                        <ShoppingCart className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-        <div ref={endRef} />
+        {/* Input */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage();
+          }}
+          className="flex items-center gap-2 border-t border-border p-3"
+        >
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask about wiring, BOMs, code, or compatibility..."
+            maxLength={2000}
+            disabled={streaming || guestGateReached}
+            className="h-10 flex-1 rounded-xl border border-border bg-bg px-3.5 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai disabled:opacity-60"
+          />
+          <Button
+            type="submit"
+            variant="ai"
+            disabled={streaming || guestGateReached || !input.trim()}
+          >
+            <Send className="h-4 w-4" />
+            {streaming ? "..." : "Send"}
+          </Button>
+        </form>
       </div>
-
-      {/* Input */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          sendMessage();
-        }}
-        className="flex items-center gap-2 border-t border-border p-3"
-      >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about wiring, BOMs, code, or compatibility..."
-          maxLength={2000}
-          disabled={streaming}
-          className="h-10 flex-1 rounded-xl border border-border bg-bg px-3.5 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai"
-        />
-        <Button type="submit" variant="ai" disabled={streaming || !input.trim()}>
-          <Send className="h-4 w-4" />
-          {streaming ? "..." : "Send"}
-        </Button>
-      </form>
     </div>
   );
 }

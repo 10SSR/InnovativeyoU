@@ -4,7 +4,7 @@ import { getAdminAuth, getAdminDb, isFirebaseAdminConfigured } from "@/lib/fireb
 import { isAdminEmail } from "@/lib/env";
 import type { Profile } from "@/types/domain";
 
-export async function getCurrentUserAndProfile(): Promise<{
+export async function getCurrentUserAndProfile(request?: Request): Promise<{
   user: { id: string; email: string | undefined } | null;
   profile: Profile | null;
 }> {
@@ -12,15 +12,23 @@ export async function getCurrentUserAndProfile(): Promise<{
     return { user: null, profile: null };
   }
 
+  const authHeader = request?.headers.get("authorization");
+  const bearerToken =
+    authHeader && authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : null;
+
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get("__session")?.value;
-  if (!sessionCookie) {
+  if (!bearerToken && !sessionCookie) {
     return { user: null, profile: null };
   }
 
   try {
     const adminAuth = getAdminAuth();
-    const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+    const decoded = bearerToken
+      ? await adminAuth.verifyIdToken(bearerToken, true)
+      : await adminAuth.verifySessionCookie(sessionCookie!, true);
     const adminDb = getAdminDb();
     const profileRef = adminDb.collection("profiles").doc(decoded.uid);
     const snap = await profileRef.get();

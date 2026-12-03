@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminAuth, getAdminDb, getAdminStorage } from "@/lib/firebase/admin";
+import { deleteAllUserConversations } from "@/lib/ai/conversations";
 
 const updateProfileSchema = z.object({
   full_name: z.string().min(1).max(120).optional(),
@@ -61,6 +62,9 @@ export async function DELETE() {
     // Remove user's avatars & project-files from Firebase Storage
     await bucket.deleteFiles({ prefix: `avatars/${user.id}/` }).catch(() => {});
     await bucket.deleteFiles({ prefix: `project-files/${user.id}/` }).catch(() => {});
+
+    // Remove all AI chat conversations & messages for this user
+    await deleteAllUserConversations(user.id).catch(() => {});
 
     // Check if user has orders (preserve statutory GST invoice records anonymized)
     const ordersSnap = await db

@@ -1,94 +1,219 @@
 import "server-only";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import { checkRateLimit } from "@/lib/security/rate-limit";
+import { getAiLimitsConfig } from "@/lib/ai/limits.config";
+import { hashClientIp } from "@/lib/ai/guest-identity";
 
-export interface QuotaStatus {
+export type QuotaFailureReason =
+  | "guest_quota_exhausted"
+  | "safety_throttled"
+  | "guest_check_failed";
+
+export interface AiAccessDecision {
   allowed: boolean;
-  used: number;
-  limit: number;
-  remaining: number;
-  tier: "guest" | "free" | "premium";
+  reason?: QuotaFailureReason;
+  degraded: boolean;
 }
 
-export async function checkAndIncrementAiQuota({
+function getTodayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function isGlobalBudgetExceeded(db: Firestore, budget: number): Promise<boolean> {
+  try {
+    const today = getTodayKey();
+    const snap = await db.collection("ai_usage").doc(`global_${today}`).get();
+    if (!snap.exists) return false;
+    const estimated = Number(snap.data()?.estimated_tokens ?? 0);
+    return estimated >= budget;
+  } catch (err) {
+    console.error("Global AI budget check failed:", err instanceof Error ? err.message : "unknown");
+    return false;
+  }
+}
+
+export async function checkAiAccessAndIncrement({
   userId,
-  tier,
+  guestId,
   ip,
+  dbOverride,
 }: {
   userId: string | null;
-  tier: "free" | "premium" | null;
+  guestId: string | null;
   ip: string;
-}): Promise<QuotaStatus> {
-  const effectiveTier: "guest" | "free" | "premium" = !userId
-    ? "guest"
-    : tier === "premium"
-      ? "premium"
-      : "free";
+  dbOverride?: Firestore;
+}): Promise<AiAccessDecision> {
+  const cfg = getAiLimitsConfig();
+  const db = dbOverride ?? (isFirebaseAdminConfigured() ? getAdminDb() : null);
 
-  const defaults = { guest_daily: 5, free_daily: 25, premium_daily: 150 };
-
-  if (!isFirebaseAdminConfigured()) {
-    return {
-      allowed: true,
-      used: 1,
-      limit: defaults.guest_daily,
-      remaining: defaults.guest_daily - 1,
-      tier: effectiveTier,
-    };
+  // Per-minute burst limiter (applies to both signed-in users and guests)
+  const burstActor = userId ? `user:${userId}` : `guest:${guestId ?? hashClientIp(ip)}`;
+  if (dbOverride == null) {
+    const burstOk = await checkRateLimit(
+      `ai_burst:${burstActor}`,
+      cfg.BURST_LIMIT_PER_MINUTE,
+      cfg.BURST_WINDOW_SECONDS
+    );
+    if (!burstOk) {
+      return { allowed: false, reason: "safety_throttled", degraded: false };
+    }
   }
 
+  if (!db) {
+    return { allowed: true, degraded: false };
+  }
+
+  const degraded = await isGlobalBudgetExceeded(db, cfg.GLOBAL_DAILY_TOKEN_BUDGET);
+
+  // Signed-up users: no guest quota, only hidden daily safety cap (log & continue on tracking failure)
+  if (userId) {
+    const today = getTodayKey();
+    const docRef = db.collection("ai_usage").doc(`user_${userId}_${today}`);
+    try {
+      const allowed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(docRef);
+        const current = snap.exists ? Number(snap.data()?.request_count ?? 0) : 0;
+        if (current >= cfg.USER_DAILY_SAFETY_CAP) {
+          return false;
+        }
+        tx.set(
+          docRef,
+          {
+            actor_key: `user_${userId}`,
+            owner_type: "user",
+            day: today,
+            request_count: current + 1,
+            updated_at: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+        return true;
+      });
+      if (!allowed) {
+        return { allowed: false, reason: "safety_throttled", degraded };
+      }
+    } catch (err) {
+      console.error("User AI usage tracking failed:", err instanceof Error ? err.message : "unknown");
+    }
+    return { allowed: true, degraded };
+  }
+
+  // Guests: lifetime quota per guest cookie + generous salted-SHA256 IP secondary counter
+  // Guest hard quota MUST fail safe on DB errors.
+  if (!guestId) {
+    return { allowed: false, reason: "guest_check_failed", degraded: false };
+  }
+
+  const guestDocRef = db.collection("ai_usage").doc(`guest_${guestId}`);
+  const hasIp = Boolean(ip && ip !== "unknown");
+  const ipHash = hasIp ? hashClientIp(ip) : null;
+  const ipDocRef = ipHash ? db.collection("ai_usage").doc(`guest_ip_${ipHash}`) : null;
+
   try {
-    const db = getAdminDb();
-    const cfgSnap = await db.collection("site_config").doc("ai_quotas").get();
-    const quotas = {
-      ...defaults,
-      ...((cfgSnap.exists ? (cfgSnap.data() as Partial<typeof defaults>) : {})),
-    };
-    const limit =
-      effectiveTier === "premium"
-        ? quotas.premium_daily
-        : effectiveTier === "free"
-          ? quotas.free_daily
-          : quotas.guest_daily;
-
-    const actorKey = userId ? `user_${userId}` : `guest_${ip.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-    const today = new Date().toISOString().slice(0, 10);
-    const docRef = db.collection("ai_usage").doc(`${actorKey}_${today}`);
-
-    return await db.runTransaction(async (tx) => {
-      const snap = await tx.get(docRef);
-      const current = snap.exists ? Number(snap.data()?.request_count ?? 0) : 0;
-
-      if (current >= limit) {
-        return {
-          allowed: false,
-          used: current,
-          limit,
-          remaining: 0,
-          tier: effectiveTier,
-        };
+    const allowed = await db.runTransaction(async (tx) => {
+      const guestSnap = await tx.get(guestDocRef);
+      const guestCount = guestSnap.exists ? Number(guestSnap.data()?.request_count ?? 0) : 0;
+      if (guestCount >= cfg.GUEST_MESSAGE_LIMIT) {
+        return false;
       }
 
-      const nextUsed = current + 1;
+      let ipCount = 0;
+      if (ipDocRef) {
+        const ipSnap = await tx.get(ipDocRef);
+        ipCount = ipSnap.exists ? Number(ipSnap.data()?.request_count ?? 0) : 0;
+        if (ipCount >= cfg.GUEST_IP_MESSAGE_LIMIT) {
+          return false;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
       tx.set(
-        docRef,
-        { actor_key: actorKey, day: today, request_count: nextUsed },
+        guestDocRef,
+        {
+          actor_key: `guest_${guestId}`,
+          owner_type: "guest",
+          request_count: guestCount + 1,
+          updated_at: nowIso,
+        },
         { merge: true }
       );
-      return {
-        allowed: true,
-        used: nextUsed,
-        limit,
-        remaining: Math.max(0, limit - nextUsed),
-        tier: effectiveTier,
-      };
+
+      if (ipDocRef) {
+        tx.set(
+          ipDocRef,
+          {
+            actor_key: `guest_ip_${ipHash}`,
+            owner_type: "guest_ip",
+            request_count: ipCount + 1,
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      }
+
+      return true;
     });
-  } catch {
-    return {
-      allowed: true,
-      used: 1,
-      limit: defaults.guest_daily,
-      remaining: defaults.guest_daily - 1,
-      tier: effectiveTier,
-    };
+
+    if (!allowed) {
+      return { allowed: false, reason: "guest_quota_exhausted", degraded };
+    }
+    return { allowed: true, degraded };
+  } catch (err) {
+    console.error("Guest AI quota check failed:", err instanceof Error ? err.message : "unknown");
+    return { allowed: false, reason: "guest_check_failed", degraded: false };
+  }
+}
+
+export function estimateTokenCount(inputChars: number, outputChars: number): number {
+  return Math.max(1, Math.ceil((inputChars + outputChars) / 4));
+}
+
+export async function recordEstimatedTokenUsage({
+  userId,
+  estimatedTokens,
+  dbOverride,
+}: {
+  userId: string | null;
+  estimatedTokens: number;
+  dbOverride?: Firestore;
+}): Promise<void> {
+  if (estimatedTokens <= 0) return;
+  const db = dbOverride ?? (isFirebaseAdminConfigured() ? getAdminDb() : null);
+  if (!db) return;
+
+  const today = getTodayKey();
+  const nowIso = new Date().toISOString();
+
+  try {
+    await db
+      .collection("ai_usage")
+      .doc(`global_${today}`)
+      .set(
+        {
+          actor_key: "global",
+          day: today,
+          estimated_tokens: FieldValue.increment(estimatedTokens),
+          updated_at: nowIso,
+        },
+        { merge: true }
+      );
+
+    if (userId) {
+      await db
+        .collection("ai_usage")
+        .doc(`user_${userId}_${today}`)
+        .set(
+          {
+            actor_key: `user_${userId}`,
+            day: today,
+            estimated_tokens: FieldValue.increment(estimatedTokens),
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+    }
+  } catch (err) {
+    console.error("Token usage recording failed:", err instanceof Error ? err.message : "unknown");
   }
 }

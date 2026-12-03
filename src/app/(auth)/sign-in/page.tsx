@@ -92,7 +92,7 @@ function SignInForm() {
       <CardHeader>
         <CardTitle className="text-2xl">Sign in to InnovativeyoU</CardTitle>
         <CardDescription>
-          Access your saved projects, order history, and higher AI assistant limits.
+          Access your saved projects, AI chat history, and order history.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

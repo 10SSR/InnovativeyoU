@@ -98,12 +98,23 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
-    // AI & Ops (server-only via Admin SDK)
+    // AI & Ops (Guest conversations are server-only via Admin SDK)
     match /ai_conversations/{convId} {
-      allow read, delete: if isOwner(resource.data.user_id);
-      allow create: if isOwner(request.resource.data.user_id);
+      allow read, update, delete: if isSignedIn()
+        && resource.data.ownerType == 'user'
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.ownerType == 'user'
+        && request.resource.data.ownerId == request.auth.uid;
+
+      match /messages/{msgId} {
+        allow read, write: if isSignedIn()
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerType == 'user'
+          && get(/databases/$(database)/documents/ai_conversations/$(convId)).data.ownerId == request.auth.uid;
+      }
     }
 
+    match /ai_guest_migrations/{docId} { allow read, write: if false; }
     match /ai_usage/{docId} { allow read, write: if false; }
     match /rate_limits/{docId} { allow read, write: if false; }
     match /audit_log/{docId} { allow read: if isAdmin(); allow write: if false; }
