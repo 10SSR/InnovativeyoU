@@ -151,18 +151,32 @@ export async function listConversations(
   const nowMs = options?.nowMs ?? Date.now();
   const limit = options?.limit ?? 50;
 
-  const snap = await db
-    .collection("ai_conversations")
-    .where("ownerType", "==", owner.ownerType)
-    .where("ownerId", "==", owner.ownerId)
-    .orderBy("updatedAt", "desc")
-    .limit(limit)
-    .get();
+  let docs: FirebaseFirestore.QueryDocumentSnapshot[];
+  try {
+    const snap = await db
+      .collection("ai_conversations")
+      .where("ownerType", "==", owner.ownerType)
+      .where("ownerId", "==", owner.ownerId)
+      .orderBy("updatedAt", "desc")
+      .limit(limit)
+      .get();
+    docs = snap.docs;
+  } catch {
+    // Fallback when composite index is not yet deployed: query by single-field ownerId
+    const fallbackSnap = await db
+      .collection("ai_conversations")
+      .where("ownerId", "==", owner.ownerId)
+      .get();
+    docs = fallbackSnap.docs
+      .filter((d) => d.data().ownerType === owner.ownerType)
+      .sort((a, b) => (toMillis(b.data().updatedAt) ?? 0) - (toMillis(a.data().updatedAt) ?? 0))
+      .slice(0, limit);
+  }
 
   const q = options?.query?.trim().toLowerCase();
   const results: ConversationSummary[] = [];
 
-  for (const doc of snap.docs) {
+  for (const doc of docs) {
     const data = doc.data();
     if (isExpiredTimestamp(data.expiresAt, nowMs)) {
       continue;
