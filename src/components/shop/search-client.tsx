@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Search,
   Sparkles,
   History,
   ArrowRight,
-  Layers,
   Cpu,
   ShoppingCart,
   Trash2,
 } from "lucide-react";
+import type { KitBadgeKey } from "@/types/domain";
 import { SEARCH_CONFIG, sanitizeSearchQuery } from "@/lib/search/config";
 import { runLocalSearch, type SearchIndexItem } from "@/lib/search/engine";
 import { getCachedSearchState, loadSearchIndex } from "@/lib/search/client-cache";
@@ -27,20 +27,7 @@ import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-
-const SIZE_ORDER: Record<string, number> = {
-  micro: 1,
-  small: 2,
-  medium: 3,
-  large: 4,
-  any: 5,
-};
-
-const TIER_ORDER: Record<string, number> = {
-  basic: 1,
-  standard: 2,
-  pro: 3,
-};
+import { KitsSection } from "./kits-section";
 
 export function SearchClient({
   initialQuery,
@@ -64,8 +51,7 @@ export function SearchClient({
   const [kits, setKits] = useState<SearchIndexItem[]>(initialKits);
   const [products, setProducts] = useState<SearchIndexItem[]>(initialProducts);
   const [intentLabel, setIntentLabel] = useState<string | null>(matchedIntentLabel);
-  const [kitSizeFilter, setKitSizeFilter] = useState<string>("all");
-  const [kitTierFilter, setKitTierFilter] = useState<string>("all");
+  const [matchedSuperlativeBadge, setMatchedSuperlativeBadge] = useState<KitBadgeKey | null>(null);
 
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
@@ -121,6 +107,7 @@ export function SearchClient({
       setKits(res.kits);
       setProducts(res.products);
       setIntentLabel(res.matchedIntentLabel);
+      setMatchedSuperlativeBadge(res.matchedSuperlativeBadge ?? null);
 
       if (cleaned.length >= 3 && res.totalKits + res.totalProducts === 0) {
         abortRef.current?.abort();
@@ -153,6 +140,7 @@ export function SearchClient({
         setKits(res.kits);
         setProducts(res.products);
         setIntentLabel(res.matchedIntentLabel);
+        setMatchedSuperlativeBadge(res.matchedSuperlativeBadge ?? null);
       })
       .catch(() => {});
   };
@@ -174,38 +162,6 @@ export function SearchClient({
     }, SEARCH_CONFIG.analyticsSettleMs);
     return () => clearTimeout(timer);
   }, [input, kits.length, products.length]);
-
-  const sortedAndFilteredKits = useMemo(() => {
-    return kits
-      .filter((k) => (kitSizeFilter === "all" ? true : k.sizeClass === kitSizeFilter))
-      .filter((k) => (kitTierFilter === "all" ? true : k.performanceTier === kitTierFilter))
-      .slice()
-      .sort((a, b) => {
-        const sA = SIZE_ORDER[a.sizeClass ?? "any"] ?? 9;
-        const sB = SIZE_ORDER[b.sizeClass ?? "any"] ?? 9;
-        if (sA !== sB) return sA - sB;
-        const tA = TIER_ORDER[a.performanceTier ?? "standard"] ?? 9;
-        const tB = TIER_ORDER[b.performanceTier ?? "standard"] ?? 9;
-        if (tA !== tB) return tA - tB;
-        return a.pricePaise - b.pricePaise;
-      });
-  }, [kits, kitSizeFilter, kitTierFilter]);
-
-  const availableSizes = useMemo(() => {
-    const set = new Set<string>();
-    kits.forEach((k) => {
-      if (k.sizeClass && k.sizeClass !== "any") set.add(k.sizeClass);
-    });
-    return Array.from(set).sort((a, b) => (SIZE_ORDER[a] ?? 9) - (SIZE_ORDER[b] ?? 9));
-  }, [kits]);
-
-  const availableTiers = useMemo(() => {
-    const set = new Set<string>();
-    kits.forEach((k) => {
-      if (k.performanceTier) set.add(k.performanceTier);
-    });
-    return Array.from(set).sort((a, b) => (TIER_ORDER[a] ?? 9) - (TIER_ORDER[b] ?? 9));
-  }, [kits]);
 
   const cleanedInput = sanitizeSearchQuery(input);
 
@@ -283,119 +239,17 @@ export function SearchClient({
       )}
 
       {/* Section 1: Complete Kits FIRST */}
-      {cleanedInput && (kits.length > 0 || sortedAndFilteredKits.length > 0) && (
-        <section aria-labelledby="search-kits-heading" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 id="search-kits-heading" className="font-heading text-xl font-bold flex items-center gap-2">
-                <Layers className="h-5 w-5 text-primary" />
-                Complete kits for &quot;{cleanedInput}&quot;
-              </h2>
-              <p className="text-xs text-muted mt-0.5">
-                Ready-to-build bundles with real catalogue parts. Sorted by size, tier &amp; price.
-              </p>
-            </div>
-
-            {(availableSizes.length > 1 || availableTiers.length > 1) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {availableSizes.length > 0 && (
-                  <select
-                    aria-label="Filter kits by size"
-                    value={kitSizeFilter}
-                    onChange={(e) => setKitSizeFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-text"
-                  >
-                    <option value="all">All Sizes</option>
-                    {availableSizes.map((s) => (
-                      <option key={s} value={s} className="capitalize">
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {availableTiers.length > 0 && (
-                  <select
-                    aria-label="Filter kits by performance tier"
-                    value={kitTierFilter}
-                    onChange={(e) => setKitTierFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-text"
-                  >
-                    <option value="all">All Tiers</option>
-                    {availableTiers.map((t) => (
-                      <option key={t} value={t} className="capitalize">
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Horizontal scroll on mobile, grid on desktop */}
-          <div className="flex gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible">
-            {sortedAndFilteredKits.map((kit) => (
-              <Link
-                key={kit.id}
-                href={`/kits/${kit.slug}`}
-                className="min-w-[270px] sm:min-w-0 group flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition-all hover:border-primary/60 hover:shadow-md"
-              >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {kit.level && (
-                      <Badge variant="primary" className="capitalize">
-                        {kit.level}
-                      </Badge>
-                    )}
-                    {kit.sizeClass && kit.sizeClass !== "any" && (
-                      <Badge variant="muted" className="capitalize">
-                        {kit.sizeClass}
-                      </Badge>
-                    )}
-                    {kit.performanceTier && (
-                      <Badge variant="accent" className="capitalize">
-                        {kit.performanceTier}
-                      </Badge>
-                    )}
-                    {kit.discountPercent ? (
-                      <Badge variant="success">Save {kit.discountPercent}%</Badge>
-                    ) : null}
-                  </div>
-
-                  <div>
-                    <h3 className="font-heading text-base font-semibold text-text group-hover:text-primary transition-colors">
-                      {kit.name}
-                    </h3>
-                    <p className="mt-1 text-xs text-muted line-clamp-2">
-                      {kit.shortDescription}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
-                  <div>
-                    <span className="font-heading text-lg font-bold text-text">
-                      {formatINR(kit.pricePaise)}
-                    </span>
-                    {kit.mrpPaise > kit.pricePaise && (
-                      <span className="ml-2 text-xs text-muted line-through">
-                        {formatINR(kit.mrpPaise)}
-                      </span>
-                    )}
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
-                    View Kit <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
+      {cleanedInput && kits.length > 0 && (
+        <KitsSection
+          heading={`Complete ${cleanedInput} kits`}
+          kits={kits}
+          matchedSuperlativeBadge={matchedSuperlativeBadge}
+        />
       )}
 
       {/* Section 2: Components and Parts */}
       {cleanedInput && products.length > 0 && (
-        <section aria-labelledby="search-products-heading" className="space-y-4">
+        <section aria-labelledby="search-products-heading" className="space-y-4 border-t border-border pt-6">
           <div className="flex items-center justify-between">
             <h2 id="search-products-heading" className="font-heading text-xl font-bold">
               Components and parts ({products.length})

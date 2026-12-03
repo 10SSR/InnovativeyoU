@@ -133,6 +133,8 @@ export interface ProductAttributes {
   source?: string | null;
 }
 
+export type ProductAvailability = "in_stock" | "out_of_stock" | "coming_soon";
+
 export interface Product {
   id: string;
   sku: string;
@@ -147,6 +149,14 @@ export interface Product {
   gst_rate: number;
   stock_qty: number;
   is_active: boolean;
+  availability?: ProductAvailability;
+  is_placeholder?: boolean;
+  supplier_note?: string | null;
+  bis_crs_number?: string | null;
+  bis_verified?: boolean;
+  origin_country?: string | null;
+  wpc_eta_number?: string | null;
+  wireless_bands?: string[];
   tags: string[];
   applications: string[];
   rating_avg?: number;
@@ -164,6 +174,64 @@ export interface Product {
 export type KitSizeClass = "micro" | "small" | "medium" | "large" | "any";
 export type KitPerformanceTier = "basic" | "standard" | "pro";
 export type KitStatus = "draft" | "published" | "archived";
+export type KitAvailability = "in_stock" | "partial" | "coming_soon";
+export type KitBuildType = "diy" | "no-soldering" | "plug-and-play-parts";
+export type KitCompatibilityStatus = "verified" | "possible" | "needs_checking" | "incompatible";
+export type ComplianceStatus = "pending_review" | "needs_review" | "cleared" | "rejected";
+
+export type KitBadgeKey =
+  | "lightest"
+  | "smallest"
+  | "fastest"
+  | "longest_runtime"
+  | "most_efficient"
+  | "most_powerful"
+  | "best_value"
+  | "easiest_first_build"
+  | "most_durable"
+  | "best_for_camera";
+
+export interface KitBadge {
+  key: KitBadgeKey;
+  label: string;
+  valueLabel?: string;
+  verified: boolean;
+}
+
+export interface VerifiedMetric {
+  value: number | string;
+  unit?: string;
+  source?: string;
+}
+
+export interface SolarCompliance {
+  panelRatedW?: number | null;
+  panelRatedV?: number | null;
+  bisRegistrationNumber?: string | null;
+  scopeConfirmedBy?: string | null;
+  scopeNotes?: string | null;
+  status: "needs_review" | "cleared" | "rejected";
+}
+
+export interface WirelessCompliance {
+  hasRadio: boolean;
+  bands: string[];
+  etaNumber?: string | null;
+  supplierDeclaration?: string | null;
+  reviewedBy?: string | null;
+  status: "not_applicable" | "needs_review" | "cleared" | "rejected";
+}
+
+export interface KitComplianceFlags {
+  isToyRisk?: boolean;
+  lithiumUnverified?: boolean;
+  droneImportRestricted?: boolean;
+  solarNeedsReview?: boolean;
+  wirelessNeedsReview?: boolean;
+  mains230VRisk?: boolean;
+  regulatedFinishedProduct?: boolean;
+  healthClaimRisk?: boolean;
+}
 
 export interface Kit {
   id: string;
@@ -173,12 +241,23 @@ export interface Kit {
   difficulty: string;
   level: "beginner" | "intermediate" | "advanced";
   discount_percent: number;
+  bundleDiscountPercent?: number;
   image_url: string | null;
   is_active: boolean;
   projectType?: string;
+  family?: string | null;
   ageRange?: string;
+  intendedAgeMin?: number;
   sizeClass?: KitSizeClass;
   performanceTier?: KitPerformanceTier;
+  tier?: KitPerformanceTier;
+  buildType?: KitBuildType;
+  purposeTags?: string[];
+  suitabilityTags?: string[];
+  branchTags?: string[];
+  platform?: string | null;
+  powerSource?: string | null;
+  connectivity?: string[];
   solderingRequired?: boolean;
   tutorialUrl?: string | null;
   guideContent?: string | null;
@@ -189,7 +268,40 @@ export interface Kit {
   status?: KitStatus;
   createdBy?: "admin" | "ai";
   safetyNotes?: string | null;
+  safetyNotesList?: string[];
+  legalNotes?: string[];
+  includedChecklist?: string[];
+  notIncludedChecklist?: string[];
   familySlug?: string | null;
+  totalWeightG?: number | null;
+  weightVerified?: boolean;
+  verifiedMetrics?: Record<string, VerifiedMetric>;
+  designGoals?: string[];
+  badges?: KitBadge[];
+  availability?: KitAvailability;
+  compatibilityStatus?: KitCompatibilityStatus;
+  compatibilityNotes?: string[];
+  complianceStatus?: ComplianceStatus;
+  complianceFlags?: KitComplianceFlags;
+  ipCheck?: { passed: boolean; violations: string[] };
+  importForm?: "components" | "assembled/CKD/SKD";
+  solarCompliance?: SolarCompliance;
+  wirelessCompliance?: WirelessCompliance;
+  isToyRisk?: boolean;
+  toyRiskCleared?: boolean;
+  toyBisLicence?: string | null;
+  toyDecisionNote?: string | null;
+  hasMains230V?: boolean;
+  hasHealthClaimRisk?: boolean;
+  isRegulatedFinishedProduct?: boolean;
+  projectReportStarter?: string | null;
+  vivaQuestions?: { q: string; a: string }[];
+  buildableModels?: string[];
+  // RC Car specific attributes
+  scaleClass?: string | null;
+  driveType?: "2WD" | "4WD" | null;
+  terrain?: string | null;
+  completionLevel?: string | null;
   createdAt?: string;
   updatedAt?: string;
   kit_items?: KitItem[];

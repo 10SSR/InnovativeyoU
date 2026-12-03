@@ -3,12 +3,15 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { evaluateCompatibility } from "@/lib/compat/engine";
+import { checkIpAndNaming } from "@/lib/kits/ip-guard";
+import { evaluateKitCompliance } from "@/lib/kits/compliance";
 import type { KitPerformanceTier, KitSizeClass, Product } from "@/types/domain";
 import { slugify } from "@/lib/utils/format";
 
 export const generateKitInputSchema = z.object({
   projectIdea: z.string().min(3).max(300),
-  ageRange: z.string().max(20).default("12+"),
+  ageRange: z.string().max(20).default("14+"),
+  intendedAgeMin: z.number().int().min(14).max(99).default(14),
   experienceLevel: z.enum(["beginner", "intermediate", "advanced"]).default("beginner"),
   sizeClass: z.enum(["micro", "small", "medium", "large", "any"]).default("small"),
   budgetInr: z.number().min(200).max(100000).optional(),
@@ -198,22 +201,46 @@ Return ONLY valid JSON matching:
   const discountPercent = tier === "pro" ? 15 : tier === "standard" ? 12 : 10;
   const kitPricePaise = Math.round(separatePaise * (1 - discountPercent / 100));
   const nowIso = new Date().toISOString();
-  const baseName = parsedAi?.name || `${input.projectIdea} (${tier})`;
+  const baseName = parsedAi?.name || `InnovativeyoU ${input.projectIdea} (${tier})`;
   const slug = `${slugify(baseName)}-${Date.now().toString(36).slice(-4)}`;
+  const description =
+    parsedAi?.description ||
+    `AI-assembled draft kit for ${input.projectIdea} (${tier} tier). Admin review required before publishing.`;
+  const projectType = input.projectIdea.toLowerCase().includes("drone")
+    ? "drone"
+    : input.projectIdea.toLowerCase().includes("solar")
+      ? "solar"
+      : input.projectIdea.toLowerCase().includes("iot")
+        ? "iot"
+        : "robot";
+
+  const ipCheck = checkIpAndNaming({ name: baseName, slug, description });
+  if (!ipCheck.passed) {
+    throw new Error(`IP/Naming guard rejected AI kit output: ${ipCheck.violations.join("; ")}`);
+  }
+
+  const resolvedProducts = realItems
+    .map((ri) => prodById.get(ri.product_id))
+    .filter((p): p is Product => Boolean(p));
+  const compliance = evaluateKitCompliance(
+    {
+      name: baseName,
+      description,
+      projectType,
+      intendedAgeMin: input.intendedAgeMin ?? 14,
+      safetyNotes: parsedAi?.safetyNotes,
+    },
+    resolvedProducts
+  );
 
   return {
     id: slug,
     name: baseName,
     slug,
-    description:
-      parsedAi?.description ||
-      `AI-assembled draft kit for ${input.projectIdea} (${tier} tier). Admin review required before publishing.`,
-    projectType: input.projectIdea.toLowerCase().includes("drone")
-      ? "drone"
-      : input.projectIdea.toLowerCase().includes("iot")
-        ? "iot"
-        : "robot",
-    ageRange: input.ageRange,
+    description,
+    projectType,
+    ageRange: input.ageRange || "14+",
+    intendedAgeMin: input.intendedAgeMin ?? 14,
     difficulty:
       input.experienceLevel === "beginner"
         ? "1/5"
@@ -241,7 +268,10 @@ Return ONLY valid JSON matching:
     computed_weight_g: weightG,
     compat_verdict: compatReport.overallVerdict,
     compat_summary: compatReport.summary,
+    ipCheck,
+    complianceStatus: compliance.complianceStatus,
+    complianceFlags: compliance.flags,
     createdAt: nowIso,
     updatedAt: nowIso,
-  };
+  } as GeneratedDraftKit;
 }

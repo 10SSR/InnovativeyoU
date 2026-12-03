@@ -702,13 +702,18 @@ function DropdownKitRow({
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-text">
             <HighlightedText text={kit.name} query={query} />
           </span>
-          {kit.level && (
+          {kit.badges?.[0] && (
+            <Badge variant="accent" className="text-[10px] px-1.5 py-0">
+              {kit.badges[0].label}
+            </Badge>
+          )}
+          {kit.performanceTier && (
             <Badge variant="primary" className="text-[10px] px-1.5 py-0 capitalize">
-              {kit.level}
+              {kit.performanceTier}
             </Badge>
           )}
           {kit.sizeClass && kit.sizeClass !== "any" && (
@@ -718,18 +723,29 @@ function DropdownKitRow({
           )}
         </div>
         <p className="truncate text-xs text-muted">
-          {kit.itemCount ?? 0} parts &bull; {kit.inStock ? "Ready to ship" : "Check stock"}
+          {kit.itemCount ?? 0} parts &bull;{" "}
+          {kit.availability === "coming_soon" || kit.pricePaise <= 0
+            ? "Coming soon"
+            : kit.availability === "partial"
+              ? "Partial stock"
+              : "Ready to ship"}
         </p>
       </div>
       <div className="text-right shrink-0">
-        <div className="font-mono text-sm font-bold text-text">
-          {formatINR(kit.pricePaise)}
-        </div>
-        {kit.discountPercent ? (
-          <div className="text-[10px] font-medium text-accent">
-            Save {kit.discountPercent}%
-          </div>
-        ) : null}
+        {kit.availability === "coming_soon" || kit.pricePaise <= 0 ? (
+          <div className="text-xs font-semibold text-warning">Coming soon</div>
+        ) : (
+          <>
+            <div className="font-mono text-sm font-bold text-text">
+              {formatINR(kit.pricePaise)}
+            </div>
+            {kit.discountPercent ? (
+              <div className="text-[10px] font-medium text-accent">
+                Save {kit.discountPercent}%
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
     </button>
   );

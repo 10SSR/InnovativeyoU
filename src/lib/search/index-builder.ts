@@ -1,7 +1,13 @@
 import "server-only";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import type { Category, Kit, KitItem, Product } from "@/types/domain";
-import { createSearchEngine, type SearchIndexItem, type SearchIndexPayload } from "./engine";
+import type { Category, Kit, KitAvailability, KitItem, Product } from "@/types/domain";
+import { computeProjectTypeBadges } from "@/lib/kits/badges";
+import {
+  createSearchEngine,
+  type SearchIndexItem,
+  type SearchIndexPayload,
+  type SearchKitItemSummary,
+} from "./engine";
 import type MiniSearch from "minisearch";
 
 interface CachedServerIndex {
@@ -116,6 +122,8 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
     });
   }
 
+  const kitItemsList: SearchIndexItem[] = [];
+
   for (const kDoc of kitSnap.docs) {
     const raw = kDoc.data() as Kit & { items?: KitItem[] };
     // Only include published kits (or legacy kits without status field that have is_active=true)
@@ -124,30 +132,91 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
     const kitItems = raw.items ?? raw.kit_items ?? [];
     let separatePaise = 0;
     let totalWeightG = 0;
-    let allRequiredInStock = true;
+    let allPartsHaveWeight = kitItems.length > 0;
+    let allRequiredBuyable = kitItems.length > 0;
+    let somePartsInStock = false;
+    let hasPlaceholderPart = false;
+    const itemsSummary: SearchKitItemSummary[] = [];
+
     const tagSet = new Set<string>(raw.tags ?? []);
     if (raw.projectType) tagSet.add(raw.projectType);
+    if (raw.family) tagSet.add(raw.family);
     if (raw.sizeClass) tagSet.add(raw.sizeClass);
-    if (raw.performanceTier) tagSet.add(raw.performanceTier);
+    if (raw.performanceTier || raw.tier) tagSet.add(raw.performanceTier ?? raw.tier!);
+    for (const st of raw.suitabilityTags ?? []) tagSet.add(st);
+    for (const bt of raw.branchTags ?? []) tagSet.add(bt);
+    if (raw.platform) tagSet.add(raw.platform);
 
     for (const ki of kitItems) {
       const prod = prodById.get(ki.product_id);
       if (!prod) {
-        if (!ki.is_optional) allRequiredInStock = false;
+        if (!ki.is_optional) {
+          allRequiredBuyable = false;
+          hasPlaceholderPart = true;
+        }
+        allPartsHaveWeight = false;
         continue;
       }
-      separatePaise += prod.price_paise * ki.quantity;
-      totalWeightG += (prod.attributes?.weight_g ?? 0) * ki.quantity;
-      if (!ki.is_optional && prod.stock_qty < ki.quantity) {
-        allRequiredInStock = false;
+
+      const isPlaceholder =
+        Boolean(prod.is_placeholder) ||
+        prod.availability === "coming_soon" ||
+        !Number.isFinite(prod.price_paise) ||
+        prod.price_paise <= 0;
+
+      if (isPlaceholder) {
+        if (!ki.is_optional) {
+          hasPlaceholderPart = true;
+          allRequiredBuyable = false;
+        }
+      } else {
+        separatePaise += prod.price_paise * ki.quantity;
+        if (prod.stock_qty >= ki.quantity) {
+          somePartsInStock = true;
+        } else if (!ki.is_optional) {
+          allRequiredBuyable = false;
+        }
       }
+
+      const w = prod.attributes?.weight_g;
+      if (typeof w === "number" && w > 0 && prod.attributes?.verification_status === "verified") {
+        totalWeightG += w * ki.quantity;
+      } else {
+        allPartsHaveWeight = false;
+      }
+
       for (const t of prod.tags ?? []) tagSet.add(t);
+
+      itemsSummary.push({
+        productId: prod.id,
+        slug: prod.slug,
+        name: prod.name,
+        sku: prod.sku,
+        pricePaise: prod.price_paise ?? 0,
+        mrpPaise: prod.mrp_paise ?? 0,
+        gstRate: prod.gst_rate ?? 18,
+        imageUrl: prod.product_images?.[0]?.url ?? null,
+        stockQty: prod.stock_qty ?? 0,
+        quantity: ki.quantity,
+        isRequired: !ki.is_optional,
+      });
     }
 
-    const discount = Number(raw.discount_percent ?? 0);
-    const kitPricePaise = Math.round(separatePaise * (1 - discount / 100));
+    let availability: KitAvailability = "coming_soon";
+    if (allRequiredBuyable && !hasPlaceholderPart) {
+      availability = "in_stock";
+    } else if (!hasPlaceholderPart && somePartsInStock) {
+      availability = "partial";
+    } else {
+      availability = "coming_soon";
+    }
 
-    items.push({
+    const discount = Number(raw.bundleDiscountPercent ?? raw.discount_percent ?? 0);
+    const kitPricePaise = hasPlaceholderPart ? 0 : Math.round(separatePaise * (1 - discount / 100));
+    const weightVerified = Boolean(raw.weightVerified) || (allPartsHaveWeight && totalWeightG > 0);
+    const computedWeight = raw.totalWeightG ?? (totalWeightG > 0 ? totalWeightG : null);
+
+    kitItemsList.push({
       id: `kit:${kDoc.id}`,
       entityId: kDoc.id,
       type: "kit",
@@ -161,28 +230,61 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
       tagsText: Array.from(tagSet).join(" "),
       shortDescription: raw.description ?? "",
       pricePaise: kitPricePaise,
-      mrpPaise: separatePaise,
-      stockQty: allRequiredInStock ? 10 : 0,
-      inStock: allRequiredInStock,
+      mrpPaise: hasPlaceholderPart ? 0 : separatePaise,
+      stockQty: availability === "in_stock" ? 10 : 0,
+      inStock: availability === "in_stock",
+      availability,
       imageUrl: raw.image_url ?? raw.images?.[0] ?? null,
       ratingAvg: 4.8,
       ratingCount: 0,
-      popularityScore: 1000,
+      popularityScore: availability === "in_stock" ? 1000 : 800,
       createdAt: raw.createdAt ?? "",
       level: raw.level,
       difficulty: raw.difficulty,
-      ageRange: raw.ageRange,
+      ageRange: raw.ageRange ?? `Ages ${raw.intendedAgeMin ?? 14}+`,
       sizeClass: raw.sizeClass ?? "any",
-      performanceTier: raw.performanceTier ?? "standard",
+      performanceTier: raw.tier ?? raw.performanceTier ?? "standard",
       projectType: raw.projectType ?? "robotics",
+      family: raw.family ?? raw.familySlug ?? null,
+      buildType: raw.buildType,
+      suitabilityTags: raw.suitabilityTags ?? [],
+      branchTags: raw.branchTags ?? [],
+      platform: raw.platform ?? null,
+      powerSource: raw.powerSource ?? null,
+      connectivity: raw.connectivity ?? [],
+      weightVerified,
+      verifiedMetrics: raw.verifiedMetrics,
+      designGoals: raw.designGoals ?? [],
+      scaleClass: raw.scaleClass ?? null,
+      driveType: raw.driveType ?? null,
+      terrain: raw.terrain ?? null,
+      completionLevel: raw.completionLevel ?? null,
       solderingRequired: raw.solderingRequired ?? false,
       discountPercent: discount,
       itemCount: kitItems.length,
       estimatedBuildTime: raw.estimatedBuildTime ?? null,
       hasTutorial: Boolean(raw.tutorialUrl || raw.guideContent),
-      weightG: totalWeightG > 0 ? totalWeightG : null,
+      weightG: computedWeight,
+      itemsSummary,
     });
   }
+
+  // Compute verified badges per projectType
+  const kitsByProjectType = new Map<string, SearchIndexItem[]>();
+  for (const k of kitItemsList) {
+    const pt = (k.projectType ?? "other").toLowerCase();
+    const arr = kitsByProjectType.get(pt) ?? [];
+    arr.push(k);
+    kitsByProjectType.set(pt, arr);
+  }
+  for (const group of kitsByProjectType.values()) {
+    const { badgesByKitId } = computeProjectTypeBadges(group);
+    for (const k of group) {
+      k.badges = badgesByKitId.get(k.id) ?? [];
+    }
+  }
+
+  items.push(...kitItemsList);
 
   return {
     version: `v${cacheVersionCounter}-${items.length}-${Date.now().toString(36)}`,

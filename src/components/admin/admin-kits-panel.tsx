@@ -21,6 +21,28 @@ interface AdminKitRow {
   items?: { product_id: string; quantity: number }[];
   missing_parts?: string[];
   compat_verdict?: string;
+  availability?: string;
+  complianceStatus?: string;
+}
+
+interface ComplianceQueueItem {
+  id: string;
+  name: string;
+  slug: string;
+  projectType?: string;
+  status: string;
+  complianceStatus: string;
+  blockingReasons: string[];
+  ipCheck: { passed: boolean; violations: string[] };
+}
+
+interface PlaceholderRow {
+  id: string;
+  sku: string;
+  name: string;
+  supplierNote: string;
+  pricePaise: number;
+  stockQty: number;
 }
 
 interface MissingDataReport {
@@ -42,6 +64,8 @@ interface MissingDataReport {
 export function AdminKitsPanel() {
   const [kits, setKits] = useState<AdminKitRow[]>([]);
   const [report, setReport] = useState<MissingDataReport | null>(null);
+  const [complianceQueue, setComplianceQueue] = useState<ComplianceQueueItem[]>([]);
+  const [placeholders, setPlaceholders] = useState<PlaceholderRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [idea, setIdea] = useState("");
@@ -53,9 +77,11 @@ export function AdminKitsPanel() {
   const [generating, setGenerating] = useState(false);
 
   const refreshData = async () => {
-    const [kitsRes, repRes] = await Promise.all([
+    const [kitsRes, repRes, compRes, healthRes] = await Promise.all([
       fetch("/api/admin/kits"),
       fetch("/api/admin/reports/missing-data"),
+      fetch("/api/admin/compliance"),
+      fetch("/api/admin/kits/health"),
     ]);
     if (kitsRes.ok) {
       const kd = await kitsRes.json();
@@ -64,12 +90,25 @@ export function AdminKitsPanel() {
     if (repRes.ok) {
       setReport(await repRes.json());
     }
+    if (compRes.ok) {
+      const cd = await compRes.json();
+      setComplianceQueue(cd.queue ?? []);
+    }
+    if (healthRes.ok) {
+      const hd = await healthRes.json();
+      setPlaceholders(hd.placeholders ?? []);
+    }
   };
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetch("/api/admin/kits"), fetch("/api/admin/reports/missing-data")])
-      .then(async ([kitsRes, repRes]) => {
+    Promise.all([
+      fetch("/api/admin/kits"),
+      fetch("/api/admin/reports/missing-data"),
+      fetch("/api/admin/compliance"),
+      fetch("/api/admin/kits/health"),
+    ])
+      .then(async ([kitsRes, repRes, compRes, healthRes]) => {
         if (!active) return;
         if (kitsRes.ok) {
           const kd = await kitsRes.json();
@@ -77,6 +116,14 @@ export function AdminKitsPanel() {
         }
         if (repRes.ok) {
           setReport(await repRes.json());
+        }
+        if (compRes.ok) {
+          const cd = await compRes.json();
+          setComplianceQueue(cd.queue ?? []);
+        }
+        if (healthRes.ok) {
+          const hd = await healthRes.json();
+          setPlaceholders(hd.placeholders ?? []);
         }
       })
       .finally(() => {
@@ -86,6 +133,34 @@ export function AdminKitsPanel() {
       active = false;
     };
   }, []);
+
+  const handleComplianceAction = async (kitId: string, action: "approve" | "reject") => {
+    const res = await fetch("/api/admin/compliance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kitId, action }),
+    });
+    if (res.ok) {
+      toast(`Compliance ${action}d`, { type: "success" });
+      await refreshData();
+    } else {
+      toast("Compliance action failed", { type: "error" });
+    }
+  };
+
+  const handleHealthAction = async (action: "rebuild_index" | "recompute_all") => {
+    const res = await fetch("/api/admin/kits/health", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      toast(action === "rebuild_index" ? "Search index rebuilt" : "All kits recomputed", {
+        type: "success",
+      });
+      await refreshData();
+    }
+  };
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -303,6 +378,87 @@ export function AdminKitsPanel() {
           )}
         </CardContent>
       </Card>
+
+      {/* Compliance Review Queue */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <AlertTriangle className="h-4 w-4 text-warning" />
+            Compliance Review Queue ({complianceQueue.length})
+          </CardTitle>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => void handleHealthAction("rebuild_index")}>
+              Rebuild Search Index
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void handleHealthAction("recompute_all")}>
+              Recompute Kits &amp; Badges
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-2 text-xs">
+          {complianceQueue.length === 0 ? (
+            <p className="text-muted">All kits passed compliance &amp; IP checks.</p>
+          ) : (
+            complianceQueue.slice(0, 20).map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg p-3"
+              >
+                <div className="space-y-1 max-w-2xl">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-text">{item.name}</span>
+                    <Badge variant="warning">{item.complianceStatus}</Badge>
+                    {!item.ipCheck.passed && <Badge variant="danger">IP Flag</Badge>}
+                  </div>
+                  <p className="text-muted">
+                    {[...item.blockingReasons, ...item.ipCheck.violations].join(" • ")}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleComplianceAction(item.id, "approve")}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void handleComplianceAction(item.id, "reject")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Part Sourcing Placeholders */}
+      {placeholders.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Part-Sourcing Queue ({placeholders.length} placeholders)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {placeholders.slice(0, 25).map((p) => (
+              <div key={p.id} className="flex items-center justify-between rounded-lg border border-border bg-bg px-3 py-2">
+                <div>
+                  <span className="font-semibold text-text">{p.name}</span>{" "}
+                  <span className="font-mono text-muted">({p.sku})</span>
+                  <p className="text-muted">{p.supplierNote}</p>
+                </div>
+                <Badge variant="warning">Coming soon</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Missing Filter Data Report */}
       {report && (

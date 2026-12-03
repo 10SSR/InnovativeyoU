@@ -4,6 +4,8 @@ import { requireAdminUser } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { slugify } from "@/lib/utils/format";
 import { invalidateSearchIndexCache } from "@/lib/search/index-builder";
+import { checkIpAndNaming } from "@/lib/kits/ip-guard";
+import { getAdminIpBlocklist, recomputeKitsUsingProduct } from "@/lib/kits/recompute";
 
 const productSchema = z.object({
   sku: z.string().min(2).max(60),
@@ -40,6 +42,23 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid product data" },
+      { status: 400 }
+    );
+  }
+
+  const extraIp = await getAdminIpBlocklist();
+  const ipResult = checkIpAndNaming(
+    {
+      name: parsed.data.name,
+      slug: parsed.data.slug,
+      description: parsed.data.short_description + " " + parsed.data.description,
+      tags: parsed.data.tags,
+    },
+    extraIp
+  );
+  if (!ipResult.passed) {
+    return NextResponse.json(
+      { error: `IP/Naming guard rejected product: ${ipResult.violations.join("; ")}` },
       { status: 400 }
     );
   }
@@ -93,7 +112,13 @@ export async function PATCH(request: Request) {
   const db = getAdminDb();
   const ref = db.collection("products").doc(id);
   const nowIso = new Date().toISOString();
-  await ref.update({ ...parsed.data, updated_at: nowIso });
+  const nextUpdate: Record<string, unknown> = { ...parsed.data, updated_at: nowIso };
+  if (typeof parsed.data.price_paise === "number" && parsed.data.price_paise > 0) {
+    nextUpdate.is_placeholder = false;
+    nextUpdate.availability = (parsed.data.stock_qty ?? 0) > 0 ? "in_stock" : "out_of_stock";
+  }
+  await ref.update(nextUpdate);
+  await recomputeKitsUsingProduct(id);
   invalidateSearchIndexCache();
   const updated = (await ref.get()).data();
 

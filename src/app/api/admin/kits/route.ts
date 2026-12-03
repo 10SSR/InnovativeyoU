@@ -4,6 +4,8 @@ import { requireAdminUser } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { invalidateSearchIndexCache } from "@/lib/search/index-builder";
 import { slugify } from "@/lib/utils/format";
+import { checkIpAndNaming } from "@/lib/kits/ip-guard";
+import { getAdminIpBlocklist, recomputeAndSaveKit } from "@/lib/kits/recompute";
 
 const kitItemSchema = z.object({
   id: z.string().min(1),
@@ -62,6 +64,24 @@ export async function POST(request: Request) {
     );
   }
 
+  const extraIp = await getAdminIpBlocklist();
+  const ipResult = checkIpAndNaming(
+    {
+      name: parsed.data.name,
+      slug: parsed.data.slug,
+      family: parsed.data.familySlug,
+      description: parsed.data.description,
+      tags: parsed.data.tags,
+    },
+    extraIp
+  );
+  if (!ipResult.passed) {
+    return NextResponse.json(
+      { error: `IP/Naming guard rejected kit: ${ipResult.violations.join("; ")}` },
+      { status: 400 }
+    );
+  }
+
   const slug = parsed.data.slug?.trim() || slugify(parsed.data.name);
   const db = getAdminDb();
   const ref = db.collection("kits").doc(slug);
@@ -77,6 +97,9 @@ export async function POST(request: Request) {
     updatedAt: nowIso,
   };
   await ref.set(kit);
+  await recomputeAndSaveKit(ref.id);
+  const finalSnap = await ref.get();
+  const finalKit = { id: finalSnap.id, ...finalSnap.data() };
   invalidateSearchIndexCache();
 
   await db.collection("audit_log").add({
@@ -87,7 +110,7 @@ export async function POST(request: Request) {
     created_at: nowIso,
   });
 
-  return NextResponse.json({ kit }, { status: 201 });
+  return NextResponse.json({ kit: finalKit }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
@@ -107,6 +130,29 @@ export async function PATCH(request: Request) {
 
   const db = getAdminDb();
   const ref = db.collection("kits").doc(id);
+  const existing = (await ref.get()).data();
+  if (!existing) {
+    return NextResponse.json({ error: "Kit not found" }, { status: 404 });
+  }
+
+  const extraIp = await getAdminIpBlocklist();
+  const ipResult = checkIpAndNaming(
+    {
+      name: parsed.data.name ?? existing.name,
+      slug: parsed.data.slug ?? existing.slug,
+      family: parsed.data.familySlug ?? existing.familySlug,
+      description: parsed.data.description ?? existing.description,
+      tags: parsed.data.tags ?? existing.tags,
+    },
+    extraIp
+  );
+  if (!ipResult.passed) {
+    return NextResponse.json(
+      { error: `IP/Naming guard rejected update: ${ipResult.violations.join("; ")}` },
+      { status: 400 }
+    );
+  }
+
   const nowIso = new Date().toISOString();
   const updateData: Record<string, unknown> = {
     ...parsed.data,
@@ -117,6 +163,7 @@ export async function PATCH(request: Request) {
   }
 
   await ref.update(updateData);
+  await recomputeAndSaveKit(id);
   invalidateSearchIndexCache();
   const updated = (await ref.get()).data();
 

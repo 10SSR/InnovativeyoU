@@ -5,7 +5,7 @@ import { createSearchEngine, type SearchIndexItem, type SearchIndexPayload } fro
 
 const DB_NAME = "iyou-search-cache";
 const STORE_NAME = "index";
-const CACHE_KEY = "catalogue-v1";
+const CACHE_KEY = "catalogue-v2";
 
 interface ClientIndexState {
   payload: SearchIndexPayload;

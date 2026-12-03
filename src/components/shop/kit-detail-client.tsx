@@ -17,6 +17,8 @@ import {
   BookOpen,
   Scale,
   Wrench,
+  Bell,
+  FileText,
 } from "lucide-react";
 import type { Kit, KitItem, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -53,6 +55,7 @@ export function KitDetailClient({
   });
   const [excludedOptionalIds, setExcludedOptionalIds] = useState<Set<string>>(new Set());
   const [savingProject, setSavingProject] = useState(false);
+  const [notified, setNotified] = useState(false);
 
   const activeItems = items
     .filter((item) => !excludedOptionalIds.has(item.id))
@@ -62,12 +65,22 @@ export function KitDetailClient({
     }))
     .filter((entry): entry is { item: KitItem; product: Product } => Boolean(entry.product));
 
-  const separateTotalPaise = activeItems.reduce(
-    (sum, { item, product }) => sum + product.price_paise * item.quantity,
-    0
+  const hasPlaceholderRequired = activeItems.some(
+    ({ item, product }) =>
+      !item.is_optional &&
+      (Boolean(product.is_placeholder) ||
+        product.availability === "coming_soon" ||
+        !Number.isFinite(product.price_paise) ||
+        product.price_paise <= 0)
   );
-  const discountPercent = Number(kit.discount_percent ?? 0);
-  const kitPricePaise = Math.round(separateTotalPaise * (1 - discountPercent / 100));
+
+  const separateTotalPaise = hasPlaceholderRequired
+    ? 0
+    : activeItems.reduce((sum, { item, product }) => sum + product.price_paise * item.quantity, 0);
+  const discountPercent = Number(kit.bundleDiscountPercent ?? kit.discount_percent ?? 0);
+  const kitPricePaise = hasPlaceholderRequired
+    ? 0
+    : Math.round(separateTotalPaise * (1 - discountPercent / 100));
   const savingsPaise = Math.max(0, separateTotalPaise - kitPricePaise);
   const totalWeightG = activeItems.reduce(
     (sum, { item, product }) => sum + (product.attributes?.weight_g ?? 0) * item.quantity,
@@ -77,6 +90,32 @@ export function KitDetailClient({
   const outOfStockRequired = activeItems.filter(
     ({ item, product }) => !item.is_optional && product.stock_qty < item.quantity
   );
+  const isBuyable = !hasPlaceholderRequired && outOfStockRequired.length === 0 && kitPricePaise > 0;
+
+  const droneWeightClass = (() => {
+    if (kit.projectType !== "drone") return null;
+    const w = kit.totalWeightG ?? totalWeightG;
+    if (!kit.weightVerified || !w || w <= 0) {
+      return "Weight class depends on your final build";
+    }
+    if (w <= 250) return `Nano class (${Math.round(w)}g verified, up to 250g)`;
+    if (w <= 2000) return `Micro class (${Math.round(w)}g verified, >250g to 2kg)`;
+    return `Small class (${Math.round(w)}g verified, >2kg)`;
+  })();
+
+  const handleNotifyMe = async () => {
+    setNotified(true);
+    try {
+      await fetch("/api/alerts/stock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kitId: kit.id, kitSlug: kit.slug, kitName: kit.name }),
+      });
+    } catch {
+      // non-blocking
+    }
+    toast("We'll notify you when all parts are in stock", { description: kit.name, type: "success" });
+  };
 
   const compatReport = evaluateCompatibility(
     activeItems.map(({ item, product }) => ({
@@ -249,34 +288,62 @@ export function KitDetailClient({
 
         <Card className="w-full sm:w-84">
           <CardContent className="pt-5 space-y-3">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs text-muted">Buying separately</span>
-              <span className="text-sm text-muted line-through font-mono">
-                {formatINR(separateTotalPaise)}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm font-medium">Complete Kit Price</span>
-              <span className="font-heading text-2xl font-bold text-primary">
-                {formatINR(kitPricePaise)}
-              </span>
-            </div>
-            {savingsPaise > 0 && (
-              <p className="text-xs text-success text-right font-medium">
-                You save {formatINR(savingsPaise)} ({discountPercent}% bundle discount)
-              </p>
+            {hasPlaceholderRequired ? (
+              <div className="space-y-1">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-medium">Availability</span>
+                  <Badge variant="warning">Coming soon</Badge>
+                </div>
+                <p className="text-xs text-muted">
+                  One or more required parts are being sourced. Price will appear automatically once all parts have verified supplier pricing &amp; stock.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs text-muted">Buying separately</span>
+                  <span className="text-sm text-muted line-through font-mono">
+                    {formatINR(separateTotalPaise)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-medium">Complete Kit Price</span>
+                  <span className="font-heading text-2xl font-bold text-primary">
+                    {formatINR(kitPricePaise)}
+                  </span>
+                </div>
+                {savingsPaise > 0 && (
+                  <p className="text-xs text-success text-right font-medium">
+                    You save {formatINR(savingsPaise)} ({discountPercent}% bundle discount)
+                  </p>
+                )}
+              </>
             )}
 
-            {outOfStockRequired.length > 0 && (
+            {!hasPlaceholderRequired && outOfStockRequired.length > 0 && (
               <div className="rounded-xl border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning">
-                Out of stock: {outOfStockRequired.map((e) => e.product.name).join(", ")}. Swap or check substitutes below.
+                Out of stock: {outOfStockRequired.map((e) => e.product.name).join(", ")}. Swap or request restock alert.
               </div>
             )}
 
-            <Button onClick={handleAddKitToCart} className="w-full" size="lg">
-              <ShoppingCart className="h-4 w-4" />
-              Add Complete Kit to Cart
-            </Button>
+            {isBuyable ? (
+              <Button onClick={handleAddKitToCart} className="w-full" size="lg">
+                <ShoppingCart className="h-4 w-4" />
+                Add Complete Kit to Cart
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void handleNotifyMe()}
+                disabled={notified}
+                className="w-full"
+                size="lg"
+              >
+                <Bell className="h-4 w-4" />
+                {notified ? "Notification Requested" : "Notify me when available"}
+              </Button>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <Button
@@ -472,12 +539,120 @@ export function KitDetailClient({
                 Safety &amp; Supervision Notes
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-2">
               <p className="text-sm text-muted leading-relaxed">{kit.safetyNotes}</p>
+              {kit.safetyNotesList && kit.safetyNotesList.length > 0 && (
+                <ul className="list-disc pl-5 text-xs text-muted space-y-1">
+                  {kit.safetyNotesList.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
         )}
       </div>
+
+      {/* Included / Not Included Checklist */}
+      {((kit.includedChecklist && kit.includedChecklist.length > 0) ||
+        (kit.notIncludedChecklist && kit.notIncludedChecklist.length > 0)) && (
+        <div className="grid gap-6 md:grid-cols-2">
+          {kit.includedChecklist && kit.includedChecklist.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Included in this Kit</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-1.5 text-sm text-muted">
+                  {kit.includedChecklist.map((entry, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
+                      <span>{entry}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+          {kit.notIncludedChecklist && kit.notIncludedChecklist.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Not Included (Check Before Building)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-1.5 text-sm text-muted">
+                  {kit.notIncludedChecklist.map((entry, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <XCircle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+                      <span>{entry}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* Drone Compliance & Weight Class Notice */}
+      {kit.projectType === "drone" && (
+        <Card className="border-warning/40 bg-warning/5">
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-warning" />
+              Drone Weight Class &amp; India Compliance Notice
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs text-muted leading-relaxed">
+            <p>
+              <strong className="text-text">Weight classification:</strong> {droneWeightClass}
+            </p>
+            <p>
+              Check current DGCA rules on the{" "}
+              <strong className="text-text">Digital Sky</strong> platform before flying: registration/UIN
+              requirements apply based on final all-up weight, and flights must respect green/yellow/red
+              no-fly zones. Always follow LiPo charging &amp; fire-safe storage practices.
+            </p>
+            {kit.legalNotes && kit.legalNotes.length > 0 && (
+              <ul className="list-disc pl-5 space-y-1">
+                {kit.legalNotes.map((ln, i) => (
+                  <li key={i}>{ln}</li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Project Report Starter & Viva Questions */}
+      {(kit.projectReportStarter || (kit.vivaQuestions && kit.vivaQuestions.length > 0)) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <FileText className="h-4 w-4 text-primary" />
+              Project Report Starter &amp; Viva Questions
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted">
+            {kit.projectReportStarter && (
+              <div className="whitespace-pre-line">{kit.projectReportStarter}</div>
+            )}
+            {kit.vivaQuestions && kit.vivaQuestions.length > 0 && (
+              <div className="space-y-2">
+                <p className="font-semibold text-text">Sample Viva Questions</p>
+                <div className="space-y-2">
+                  {kit.vivaQuestions.map((vq, i) => (
+                    <div key={i} className="rounded-xl border border-border bg-surface-2 p-3">
+                      <p className="font-medium text-text text-xs">Q{i + 1}: {vq.q}</p>
+                      <p className="mt-1 text-xs text-muted">{vq.a}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {(kit.guideContent || kit.tutorialUrl) && (
         <Card>

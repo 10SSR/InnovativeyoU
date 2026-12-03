@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { SlidersHorizontal, X, Cpu, ShoppingCart, Layers, ArrowRight, Sparkles, Bookmark } from "lucide-react";
+import { SlidersHorizontal, X, Cpu, ShoppingCart, Sparkles, Bookmark } from "lucide-react";
 import type { Category, Product } from "@/types/domain";
 import type { SearchIndexItem } from "@/lib/search/engine";
 import { loadSearchIndex } from "@/lib/search/client-cache";
@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AmazonFilterSidebar } from "./amazon-filter-sidebar";
 import { ProductCard } from "./product-card";
+import { KitsSection } from "./kits-section";
 
 function productToIndexItem(p: Product, catSlug?: string): SearchIndexItem {
   const elec = p.product_electrical ?? null;
@@ -133,16 +134,16 @@ export function CatalogueView({
   const matchingKits = useMemo(() => {
     if (!indexItems) return [];
     const kits = indexItems.filter((i) => i.type === "kit");
-    if (!activeCategorySlug) return kits.slice(0, 3);
-    // Match kits relevant to category
-    return kits
-      .filter(
-        (k) =>
-          k.tags.some((t) => activeCategorySlug.includes(t) || t.includes(activeCategorySlug.split("-")[0]!)) ||
-          (activeCategorySlug === "drone-parts" && k.projectType === "drone") ||
-          (activeCategorySlug === "motors" && k.projectType === "robot")
-      )
-      .slice(0, 3);
+    if (!activeCategorySlug) return kits;
+    const slugHead = activeCategorySlug.split("-")[0] ?? activeCategorySlug;
+    return kits.filter(
+      (k) =>
+        k.tags.some((t) => activeCategorySlug.includes(t) || t.includes(slugHead)) ||
+        (activeCategorySlug === "drone-parts" && k.projectType === "drone") ||
+        (activeCategorySlug === "motors" && (k.projectType === "robot" || k.projectType === "rc-car")) ||
+        (activeCategorySlug === "sensors" && (k.projectType === "student-project" || k.projectType === "iot")) ||
+        (activeCategorySlug === "power-batteries" && k.projectType === "solar")
+    );
   }, [indexItems, activeCategorySlug]);
 
   const facets = useMemo(
@@ -330,34 +331,15 @@ export function CatalogueView({
         </Button>
       </div>
 
-      {/* Matching Kits Strip */}
+      {/* Complete Kits First */}
       {matchingKits.length > 0 && (
-        <div className="mb-8 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-heading text-sm font-semibold flex items-center gap-2 text-primary">
-              <Layers className="h-4 w-4" />
-              Complete Kits in this Category
-            </h2>
-            <Link href="/kits" className="text-xs text-primary hover:underline">
-              All kits &rarr;
-            </Link>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {matchingKits.map((kit) => (
-              <Link
-                key={kit.id}
-                href={`/kits/${kit.slug}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 hover:border-primary/60 transition-colors"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-text">{kit.name}</p>
-                  <p className="text-xs text-muted capitalize">
-                    {kit.level} &bull; {formatINR(kit.pricePaise)}
-                  </p>
-                </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
-              </Link>
-            ))}
+        <div className="mb-10">
+          <KitsSection
+            heading={`Complete ${title} kits`}
+            kits={matchingKits}
+          />
+          <div className="mt-8 border-t border-border pt-6">
+            <h2 className="font-heading text-xl font-bold">Components and parts</h2>
           </div>
         </div>
       )}

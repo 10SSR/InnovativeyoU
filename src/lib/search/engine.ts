@@ -1,6 +1,37 @@
 import MiniSearch from "minisearch";
-import type { KitPerformanceTier, KitSizeClass, ProductAttributes, VerificationStatus } from "@/types/domain";
-import { BUILTIN_SYNONYMS, INTENT_RULES, SEARCH_CONFIG, escapeRegex, sanitizeSearchQuery } from "./config";
+import type {
+  KitAvailability,
+  KitBadge,
+  KitBadgeKey,
+  KitBuildType,
+  KitPerformanceTier,
+  KitSizeClass,
+  ProductAttributes,
+  VerificationStatus,
+  VerifiedMetric,
+} from "@/types/domain";
+import {
+  BUILTIN_SYNONYMS,
+  INTENT_RULES,
+  SEARCH_CONFIG,
+  SUPERLATIVE_BADGE_MAP,
+  escapeRegex,
+  sanitizeSearchQuery,
+} from "./config";
+
+export interface SearchKitItemSummary {
+  productId: string;
+  slug: string;
+  name: string;
+  sku: string;
+  pricePaise: number;
+  mrpPaise: number;
+  gstRate: number;
+  imageUrl: string | null;
+  stockQty: number;
+  quantity: number;
+  isRequired: boolean;
+}
 
 export interface SearchIndexItem {
   id: string; // e.g. "kit:arduino-beginner-kit" or "product:arduino-uno-r3"
@@ -31,11 +62,28 @@ export interface SearchIndexItem {
   sizeClass?: KitSizeClass | ProductAttributes["size_class"];
   performanceTier?: KitPerformanceTier;
   projectType?: string;
+  family?: string | null;
+  buildType?: KitBuildType;
+  suitabilityTags?: string[];
+  branchTags?: string[];
+  platform?: string | null;
+  powerSource?: string | null;
+  connectivity?: string[];
+  availability?: KitAvailability;
+  weightVerified?: boolean;
+  verifiedMetrics?: Record<string, VerifiedMetric>;
+  designGoals?: string[];
+  badges?: KitBadge[];
+  scaleClass?: string | null;
+  driveType?: "2WD" | "4WD" | null;
+  terrain?: string | null;
+  completionLevel?: string | null;
   solderingRequired?: boolean;
   discountPercent?: number;
   itemCount?: number;
   estimatedBuildTime?: string | null;
   hasTutorial?: boolean;
+  itemsSummary?: SearchKitItemSummary[];
   // Electrical & filterable fields
   componentRole?: string | null;
   voltageMin?: number | null;
@@ -68,12 +116,13 @@ export interface SearchResults {
   totalKits: number;
   totalProducts: number;
   matchedIntentLabel: string | null;
+  matchedSuperlativeBadge?: KitBadgeKey | null;
 }
 
 export function createSearchEngine(items: SearchIndexItem[]): MiniSearch<SearchIndexItem> {
   const mini = new MiniSearch<SearchIndexItem>({
     idField: "id",
-    fields: ["name", "tagsText", "sku", "brand", "categoryName", "projectType", "shortDescription"],
+    fields: ["name", "tagsText", "sku", "brand", "categoryName", "projectType", "family", "shortDescription"],
     storeFields: ["id"],
     tokenize: (text) =>
       text
@@ -164,8 +213,9 @@ export function runLocalSearch(
 
   const itemById = new Map(items.map((i) => [i.id, i]));
 
-  // 1-2 character rule: prefix matching only, NO fuzzy matching
-  if (qLower.length < SEARCH_CONFIG.minFuzzyLength) {
+  // 1-2 character rule: prefix matching only (unless exact synonym key like "f1"), NO fuzzy matching
+  const hasExactSynonym = Boolean(BUILTIN_SYNONYMS[qLower] || options?.synonyms?.[qLower]);
+  if (qLower.length < SEARCH_CONFIG.minFuzzyLength && !hasExactSynonym) {
     const matched = prefixMatches1or2Chars(items, qLower);
     const allKits = matched.filter((i) => i.type === "kit");
     const allProducts = matched.filter((i) => i.type === "product");
@@ -185,6 +235,14 @@ export function runLocalSearch(
     qLower,
     options?.synonyms
   );
+
+  let matchedSuperlativeBadge: KitBadgeKey | null = null;
+  for (const rule of SUPERLATIVE_BADGE_MAP) {
+    if (rule.pattern.test(qLower)) {
+      matchedSuperlativeBadge = rule.badgeKey;
+      break;
+    }
+  }
 
   const scoreMap = new Map<string, number>();
 
@@ -221,7 +279,14 @@ export function runLocalSearch(
     .map(([id, score]) => {
       const item = itemById.get(id);
       if (!item) return null;
-      const finalScore = item.inStock ? score * SEARCH_CONFIG.inStockBoost : score * 0.85;
+      let finalScore = item.inStock ? score * SEARCH_CONFIG.inStockBoost : score * 0.85;
+      if (
+        item.type === "kit" &&
+        matchedSuperlativeBadge &&
+        item.badges?.some((b) => b.key === matchedSuperlativeBadge && b.verified)
+      ) {
+        finalScore *= 2.5;
+      }
       return { item, finalScore };
     })
     .filter((x): x is { item: SearchIndexItem; finalScore: number } => Boolean(x))
@@ -245,6 +310,7 @@ export function runLocalSearch(
     totalKits: allKits.length,
     totalProducts: allProducts.length,
     matchedIntentLabel: intentLabel,
+    matchedSuperlativeBadge,
   };
 }
 
