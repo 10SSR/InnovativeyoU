@@ -7,6 +7,7 @@ import {
   checkAiAccessAndIncrement,
   estimateTokenCount,
   recordEstimatedTokenUsage,
+  refundAiUsage,
 } from "@/lib/ai/rate-limit";
 import { getAiLimitsConfig } from "@/lib/ai/limits.config";
 import {
@@ -26,8 +27,6 @@ import { AI_TOOL_DECLARATIONS, executeAiTool } from "@/lib/ai/tools";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { Product } from "@/types/domain";
 
-const GUEST_EXHAUSTED_MESSAGE =
-  "Create a free account to keep building. Your conversation and ideas will be saved.";
 const SAFETY_THROTTLE_MESSAGE =
   "We're getting a lot of requests right now. Please try again in a moment.";
 
@@ -91,16 +90,7 @@ export async function POST(request: Request) {
 
   if (!access.allowed) {
     if (access.reason === "guest_quota_exhausted") {
-      const payload =
-        `${JSON.stringify({ type: "guest_gate", message: GUEST_EXHAUSTED_MESSAGE })}\n` +
-        `${JSON.stringify({ type: "done" })}\n`;
-      const res = new NextResponse(payload, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/x-ndjson; charset=utf-8",
-          "Cache-Control": "no-cache",
-        },
-      });
+      const res = NextResponse.json({ code: "SIGNUP_REQUIRED" }, { status: 403 });
       return attachGuestCookie(res);
     }
 
@@ -116,6 +106,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY;
   const baseModelName = process.env.GEMINI_MODEL;
   if (!apiKey || !baseModelName) {
+    await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
     return NextResponse.json(
       { error: "AI Assistant is currently unavailable." },
       { status: 503 }
@@ -137,6 +128,7 @@ export async function POST(request: Request) {
       if (convSnap.exists) {
         const convData = convSnap.data()!;
         if (convData.ownerType !== owner.ownerType || convData.ownerId !== owner.ownerId) {
+          await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
           return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
         const loaded = await getConversationWithMessages(owner, activeConversationId);
@@ -292,11 +284,17 @@ export async function POST(request: Request) {
             userId: user?.id ?? null,
             estimatedTokens: estimateTokenCount(parsed.data.message.length, fullText.length),
           });
+          send({ type: "done" });
+        } else {
+          await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
+          send({
+            type: "error",
+            error: "The AI assistant encountered an error. Please try again in a moment.",
+          });
         }
-
-        send({ type: "done" });
       } catch (err) {
         console.error("Gemini AI error:", err instanceof Error ? err.message : "unknown");
+        await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
         send({
           type: "error",
           error: "The AI assistant encountered an error. Please try again in a moment.",

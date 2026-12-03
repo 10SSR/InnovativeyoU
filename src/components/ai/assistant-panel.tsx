@@ -25,6 +25,7 @@ import { formatINR } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
+import { SignupGateModal } from "./signup-gate-modal";
 
 interface ChatMessage {
   id: string;
@@ -95,11 +96,13 @@ function CodeBlock({ children, className }: { children: React.ReactNode; classNa
 
 export function AssistantPanel({
   initialPrompt = "",
+  initialConversationId,
   productSlug,
   projectId,
   compact = false,
 }: {
   initialPrompt?: string;
+  initialConversationId?: string;
   productSlug?: string;
   projectId?: string;
   compact?: boolean;
@@ -110,8 +113,11 @@ export function AssistantPanel({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState(initialPrompt);
   const [streaming, setStreaming] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(
+    initialConversationId ?? null
+  );
   const [guestGateReached, setGuestGateReached] = useState(false);
+  const [signupModalOpen, setSignupModalOpen] = useState(false);
 
   // History sidebar / drawer state
   const [historyOpen, setHistoryOpen] = useState(!compact);
@@ -137,9 +143,17 @@ export function AssistantPanel({
       const data = (await res.json()) as {
         conversations?: ConversationItem[];
         isAuthenticated?: boolean;
+        code?: string;
       };
       setConversations(data.conversations ?? []);
-      setIsAuthenticated(Boolean(data.isAuthenticated));
+      const authed = Boolean(data.isAuthenticated);
+      setIsAuthenticated(authed);
+      if (authed) {
+        setGuestGateReached(false);
+        setSignupModalOpen(false);
+      } else if (data.code === "SIGNUP_REQUIRED") {
+        setGuestGateReached(true);
+      }
     } catch {
       // ignore
     } finally {
@@ -156,11 +170,20 @@ export function AssistantPanel({
           data: {
             conversations?: ConversationItem[];
             isAuthenticated?: boolean;
+            code?: string;
           } | null
         ) => {
           if (!active || !data) return;
           setConversations(data.conversations ?? []);
-          setIsAuthenticated(Boolean(data.isAuthenticated));
+          const authed = Boolean(data.isAuthenticated);
+          setIsAuthenticated(authed);
+          if (authed) {
+            setGuestGateReached(false);
+            setSignupModalOpen(false);
+          } else if (data.code === "SIGNUP_REQUIRED") {
+            setGuestGateReached(true);
+            setSignupModalOpen(true);
+          }
         }
       )
       .catch(() => {})
@@ -172,11 +195,45 @@ export function AssistantPanel({
     };
   }, []);
 
+  useEffect(() => {
+    if (!initialConversationId) return;
+    let active = true;
+    fetch(`/api/ai/conversations/${encodeURIComponent(initialConversationId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            conversation: ConversationItem;
+            messages: Array<{
+              id: string;
+              role: "user" | "model";
+              content: string;
+              productCards?: Product[];
+            }>;
+          } | null
+        ) => {
+          if (!active || !data) return;
+          setConversationId(data.conversation.id);
+          setMessages(
+            data.messages.map((m) => ({
+              id: m.id,
+              role: m.role === "user" ? "user" : "assistant",
+              content: m.content,
+              products: m.productCards,
+            }))
+          );
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [initialConversationId]);
+
   const startNewChat = () => {
     if (streaming) return;
     setMessages([]);
     setConversationId(null);
-    setGuestGateReached(false);
     if (compact) setHistoryOpen(false);
   };
 
@@ -198,7 +255,6 @@ export function AssistantPanel({
         }>;
       };
       setConversationId(data.conversation.id);
-      setGuestGateReached(false);
       setMessages(
         data.messages.map((m) => ({
           id: m.id,
@@ -257,6 +313,10 @@ export function AssistantPanel({
   const sendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
     if (!text || streaming) return;
+    if (guestGateReached) {
+      setSignupModalOpen(true);
+      return;
+    }
 
     const seq = ++msgCounter.current;
     const userMsg: ChatMessage = {
@@ -291,9 +351,19 @@ export function AssistantPanel({
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({
+        const err = (await res.json().catch(() => ({
           error: "We're getting a lot of requests right now. Please try again in a moment.",
-        }));
+        }))) as { code?: string; error?: string };
+
+        if (err.code === "SIGNUP_REQUIRED") {
+          setMessages((prev) =>
+            prev.filter((m) => m.id !== userMsg.id && m.id !== assistantId)
+          );
+          setGuestGateReached(true);
+          setSignupModalOpen(true);
+          return;
+        }
+
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
@@ -334,22 +404,7 @@ export function AssistantPanel({
             error?: string;
           };
 
-          if (event.type === "guest_gate") {
-            setGuestGateReached(true);
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId
-                  ? {
-                      ...m,
-                      content:
-                        event.message ??
-                        "Create a free account to keep building. Your conversation and ideas will be saved.",
-                      isGuestGate: true,
-                    }
-                  : m
-              )
-            );
-          } else if (event.type === "text" && event.content) {
+          if (event.type === "text" && event.content) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, content: m.content + event.content } : m
@@ -410,6 +465,12 @@ export function AssistantPanel({
       ? c.title.toLowerCase().includes(historySearch.trim().toLowerCase())
       : true
   );
+
+  const returnPath = conversationId
+    ? `/assistant?conversationId=${encodeURIComponent(conversationId)}`
+    : "/assistant";
+  const signUpHref = `/sign-up?next=${encodeURIComponent(returnPath)}`;
+  const signInHref = `/sign-in?next=${encodeURIComponent(returnPath)}`;
 
   const starters = [
     "Build an obstacle-avoiding robot with ESP32 under ₹2,000",
@@ -581,8 +642,8 @@ export function AssistantPanel({
 
       {!isAuthenticated && (
         <div className="border-t border-border px-3 py-2 text-[11px] text-muted">
-          <Link href="/sign-up" className="text-ai hover:underline">
-            Sign up
+          <Link href={signUpHref} className="text-ai hover:underline">
+            Sign up free
           </Link>{" "}
           to save your chats permanently.
         </div>
@@ -819,6 +880,35 @@ export function AssistantPanel({
           <div ref={endRef} />
         </div>
 
+        {/* Inline sign-up prompt when guest limit is reached */}
+        {guestGateReached && (
+          <div className="mx-3 mb-2 rounded-2xl border border-ai/30 bg-ai/10 p-4 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-ai" />
+              <div className="space-y-1">
+                <p className="font-heading text-sm font-semibold text-text">
+                  Create a free account to keep building
+                </p>
+                <p className="text-xs leading-relaxed text-muted">
+                  Your conversation and ideas will be saved, and you can pick up right where you left off.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pl-7">
+              <Link href={signUpHref}>
+                <Button type="button" variant="primary" size="sm">
+                  Sign up free
+                </Button>
+              </Link>
+              <Link href={signInHref}>
+                <Button type="button" variant="secondary" size="sm">
+                  Sign in
+                </Button>
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Input */}
         <form
           onSubmit={(e) => {
@@ -846,6 +936,13 @@ export function AssistantPanel({
           </Button>
         </form>
       </div>
+
+      <SignupGateModal
+        open={signupModalOpen}
+        onClose={() => setSignupModalOpen(false)}
+        signUpHref={signUpHref}
+        signInHref={signInHref}
+      />
     </div>
   );
 }

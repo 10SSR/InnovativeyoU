@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, User, ArrowRight, CheckCircle2 } from "lucide-react";
 import {
   createUserWithEmailAndPassword,
@@ -16,8 +16,11 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 
-export default function SignUpPage() {
+function SignUpForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") || "/";
+  const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,7 +70,7 @@ export default function SignUpPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idToken }),
       });
-      router.push("/");
+      router.push(safeNext);
       router.refresh();
     } catch (err) {
       toast("Google sign-in failed", {
@@ -81,31 +84,30 @@ export default function SignUpPage() {
 
   if (submitted) {
     return (
-      <div className="mx-auto flex min-h-[75vh] max-w-7xl items-center justify-center px-4 py-12">
-        <Card className="w-full max-w-md text-center">
-          <CardHeader>
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-success/10 text-success">
-              <CheckCircle2 className="h-6 w-6" />
-            </div>
-            <CardTitle>Verify your email</CardTitle>
-            <CardDescription>
-              We sent a verification link to <span className="font-medium text-text">{email}</span>.
-              Your account is ready to use!
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/account">
-              <Button className="w-full">Go to Account</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
+      <Card className="w-full max-w-md text-center">
+        <CardHeader>
+          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-success/10 text-success">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <CardTitle>Verify your email</CardTitle>
+          <CardDescription>
+            We sent a verification link to <span className="font-medium text-text">{email}</span>.
+            Your account is ready to use!
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href={safeNext !== "/" ? safeNext : "/account"}>
+            <Button className="w-full">
+              {safeNext !== "/" ? "Continue to your conversation" : "Go to Account"}
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 
   return (
-    <div className="mx-auto flex min-h-[75vh] max-w-7xl items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md">
+    <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-2xl">Create your account</CardTitle>
           <CardDescription>
@@ -192,12 +194,28 @@ export default function SignUpPage() {
 
           <p className="text-center text-xs text-muted">
             Already have an account?{" "}
-            <Link href="/sign-in" className="font-medium text-primary hover:underline">
+            <Link
+              href={
+                safeNext !== "/"
+                  ? `/sign-in?next=${encodeURIComponent(safeNext)}`
+                  : "/sign-in"
+              }
+              className="font-medium text-primary hover:underline"
+            >
               Sign in
             </Link>
           </p>
         </CardContent>
       </Card>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <div className="mx-auto flex min-h-[75vh] max-w-7xl items-center justify-center px-4 py-12">
+      <Suspense fallback={<div className="h-96 w-full max-w-md rounded-2xl bg-surface animate-pulse" />}>
+        <SignUpForm />
+      </Suspense>
     </div>
   );
 }

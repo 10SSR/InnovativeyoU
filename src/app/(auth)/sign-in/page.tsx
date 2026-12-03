@@ -162,7 +162,14 @@ function SignInForm() {
 
         <p className="text-center text-xs text-muted">
           New to InnovativeyoU?{" "}
-          <Link href="/sign-up" className="font-medium text-primary hover:underline">
+          <Link
+            href={
+              safeNext !== "/"
+                ? `/sign-up?next=${encodeURIComponent(safeNext)}`
+                : "/sign-up"
+            }
+            className="font-medium text-primary hover:underline"
+          >
             Create an account
           </Link>
         </p>

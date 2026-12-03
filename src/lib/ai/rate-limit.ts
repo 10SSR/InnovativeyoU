@@ -165,6 +165,133 @@ export async function checkAiAccessAndIncrement({
   }
 }
 
+export async function refundAiUsage({
+  userId,
+  guestId,
+  ip,
+  dbOverride,
+}: {
+  userId: string | null;
+  guestId: string | null;
+  ip: string;
+  dbOverride?: Firestore;
+}): Promise<void> {
+  const db = dbOverride ?? (isFirebaseAdminConfigured() ? getAdminDb() : null);
+  if (!db) return;
+
+  const nowIso = new Date().toISOString();
+
+  if (userId) {
+    const today = getTodayKey();
+    const docRef = db.collection("ai_usage").doc(`user_${userId}_${today}`);
+    try {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(docRef);
+        if (!snap.exists) return;
+        const current = Number(snap.data()?.request_count ?? 0);
+        if (current <= 0) return;
+        tx.set(
+          docRef,
+          {
+            request_count: Math.max(0, current - 1),
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      });
+    } catch (err) {
+      console.error("User AI usage refund failed:", err instanceof Error ? err.message : "unknown");
+    }
+    return;
+  }
+
+  if (!guestId) return;
+
+  const guestDocRef = db.collection("ai_usage").doc(`guest_${guestId}`);
+  const hasIp = Boolean(ip && ip !== "unknown");
+  const ipHash = hasIp ? hashClientIp(ip) : null;
+  const ipDocRef = ipHash ? db.collection("ai_usage").doc(`guest_ip_${ipHash}`) : null;
+
+  try {
+    await db.runTransaction(async (tx) => {
+      const guestSnap = await tx.get(guestDocRef);
+      const guestCount = guestSnap.exists ? Number(guestSnap.data()?.request_count ?? 0) : 0;
+
+      let ipCount = 0;
+      if (ipDocRef) {
+        const ipSnap = await tx.get(ipDocRef);
+        ipCount = ipSnap.exists ? Number(ipSnap.data()?.request_count ?? 0) : 0;
+      }
+
+      if (guestSnap.exists && guestCount > 0) {
+        tx.set(
+          guestDocRef,
+          {
+            request_count: Math.max(0, guestCount - 1),
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      }
+
+      if (ipDocRef && ipCount > 0) {
+        tx.set(
+          ipDocRef,
+          {
+            request_count: Math.max(0, ipCount - 1),
+            updated_at: nowIso,
+          },
+          { merge: true }
+        );
+      }
+    });
+  } catch (err) {
+    console.error("Guest AI usage refund failed:", err instanceof Error ? err.message : "unknown");
+  }
+}
+
+export async function isGuestQuotaExhausted({
+  guestId,
+  ip,
+  dbOverride,
+}: {
+  guestId: string | null;
+  ip: string;
+  dbOverride?: Firestore;
+}): Promise<boolean> {
+  const cfg = getAiLimitsConfig();
+  const db = dbOverride ?? (isFirebaseAdminConfigured() ? getAdminDb() : null);
+  if (!db) return false;
+
+  try {
+    if (guestId) {
+      const guestSnap = await db.collection("ai_usage").doc(`guest_${guestId}`).get();
+      const guestCount = guestSnap.exists ? Number(guestSnap.data()?.request_count ?? 0) : 0;
+      if (guestCount >= cfg.GUEST_MESSAGE_LIMIT) {
+        return true;
+      }
+    }
+
+    const hasIp = Boolean(ip && ip !== "unknown");
+    if (hasIp) {
+      const ipHash = hashClientIp(ip);
+      const ipSnap = await db.collection("ai_usage").doc(`guest_ip_${ipHash}`).get();
+      const ipCount = ipSnap.exists ? Number(ipSnap.data()?.request_count ?? 0) : 0;
+      if (ipCount >= cfg.GUEST_IP_MESSAGE_LIMIT) {
+        return true;
+      }
+    }
+
+    return false;
+  } catch (err) {
+    console.error(
+      "Guest AI quota status check failed:",
+      err instanceof Error ? err.message : "unknown"
+    );
+    return false;
+  }
+}
+
 export function estimateTokenCount(inputChars: number, outputChars: number): number {
   return Math.max(1, Math.ceil((inputChars + outputChars) / 4));
 }

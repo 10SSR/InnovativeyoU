@@ -12,7 +12,11 @@ vi.mock("@/lib/security/rate-limit", () => ({
 
 import { AI_LIMITS_DEFAULTS, getAiLimitsConfig } from "@/lib/ai/limits.config";
 import { hashClientIp } from "@/lib/ai/guest-identity";
-import { checkAiAccessAndIncrement } from "@/lib/ai/rate-limit";
+import {
+  checkAiAccessAndIncrement,
+  isGuestQuotaExhausted,
+  refundAiUsage,
+} from "@/lib/ai/rate-limit";
 import {
   appendConversationTurn,
   buildGeminiContents,
@@ -198,24 +202,30 @@ function createInMemoryFirestore() {
 describe("AI Quota, Safety, and Chat History", () => {
   beforeEach(() => {
     delete process.env.AI_GUEST_MESSAGE_LIMIT;
+    delete process.env.AI_GUEST_IP_MULTIPLIER;
     delete process.env.AI_GUEST_IP_MESSAGE_LIMIT;
     delete process.env.AI_USER_DAILY_SAFETY_CAP;
   });
 
   it("uses central config defaults and supports env overrides", () => {
-    expect(AI_LIMITS_DEFAULTS.GUEST_MESSAGE_LIMIT).toBe(30);
+    expect(AI_LIMITS_DEFAULTS.GUEST_MESSAGE_LIMIT).toBe(5);
+    expect(AI_LIMITS_DEFAULTS.GUEST_IP_MULTIPLIER).toBe(4);
+    expect(AI_LIMITS_DEFAULTS.GUEST_IP_MESSAGE_LIMIT).toBe(20);
     expect(AI_LIMITS_DEFAULTS.GUEST_RETENTION_DAYS).toBe(7);
     expect(AI_LIMITS_DEFAULTS.USER_DAILY_SAFETY_CAP).toBe(500);
 
-    process.env.AI_GUEST_MESSAGE_LIMIT = "25";
-    expect(getAiLimitsConfig().GUEST_MESSAGE_LIMIT).toBe(25);
+    process.env.AI_GUEST_MESSAGE_LIMIT = "7";
+    process.env.AI_GUEST_IP_MULTIPLIER = "3";
+    const cfg = getAiLimitsConfig();
+    expect(cfg.GUEST_MESSAGE_LIMIT).toBe(7);
+    expect(cfg.GUEST_IP_MULTIPLIER).toBe(3);
+    expect(cfg.GUEST_IP_MESSAGE_LIMIT).toBe(21);
   });
 
-  it("enforces guest lifetime quota and blocks after limit without exposing numbers", async () => {
+  it("enforces guest lifetime quota of 5 and blocks 6th without exposing numbers", async () => {
     const { db } = createInMemoryFirestore();
-    process.env.AI_GUEST_MESSAGE_LIMIT = "3";
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const res = await checkAiAccessAndIncrement({
         userId: null,
         guestId: "guest-cookie-1",
@@ -224,6 +234,14 @@ describe("AI Quota, Safety, and Chat History", () => {
       });
       expect(res.allowed).toBe(true);
     }
+
+    expect(
+      await isGuestQuotaExhausted({
+        guestId: "guest-cookie-1",
+        ip: "203.0.113.10",
+        dbOverride: db,
+      })
+    ).toBe(true);
 
     const blocked = await checkAiAccessAndIncrement({
       userId: null,
@@ -236,9 +254,58 @@ describe("AI Quota, Safety, and Chat History", () => {
     expect(JSON.stringify(blocked)).not.toMatch(/\d/);
   });
 
+  it("does not consume a guest message when a request fails and is refunded", async () => {
+    const { db } = createInMemoryFirestore();
+
+    for (let i = 0; i < 4; i++) {
+      const res = await checkAiAccessAndIncrement({
+        userId: null,
+        guestId: "guest-refund-1",
+        ip: "203.0.113.11",
+        dbOverride: db,
+      });
+      expect(res.allowed).toBe(true);
+    }
+
+    // 5th attempt fails (e.g. Gemini error) -> refunded
+    const fifthAttempt = await checkAiAccessAndIncrement({
+      userId: null,
+      guestId: "guest-refund-1",
+      ip: "203.0.113.11",
+      dbOverride: db,
+    });
+    expect(fifthAttempt.allowed).toBe(true);
+
+    await refundAiUsage({
+      userId: null,
+      guestId: "guest-refund-1",
+      ip: "203.0.113.11",
+      dbOverride: db,
+    });
+
+    // Guest can still send their 5th successful message
+    const retryFifth = await checkAiAccessAndIncrement({
+      userId: null,
+      guestId: "guest-refund-1",
+      ip: "203.0.113.11",
+      dbOverride: db,
+    });
+    expect(retryFifth.allowed).toBe(true);
+
+    // 6th message is now blocked
+    const sixth = await checkAiAccessAndIncrement({
+      userId: null,
+      guestId: "guest-refund-1",
+      ip: "203.0.113.11",
+      dbOverride: db,
+    });
+    expect(sixth.allowed).toBe(false);
+    expect(sixth.reason).toBe("guest_quota_exhausted");
+  });
+
   it("persists salted SHA-256 IP counter when guest clears cookies and never stores raw IP", async () => {
     const { db, store } = createInMemoryFirestore();
-    process.env.AI_GUEST_MESSAGE_LIMIT = "30";
+    process.env.AI_GUEST_MESSAGE_LIMIT = "5";
     process.env.AI_GUEST_IP_MESSAGE_LIMIT = "4";
 
     const rawIp = "198.51.100.77";
@@ -263,6 +330,13 @@ describe("AI Quota, Safety, and Chat History", () => {
     });
     expect(blocked.allowed).toBe(false);
     expect(blocked.reason).toBe("guest_quota_exhausted");
+    expect(
+      await isGuestQuotaExhausted({
+        guestId: "brand-new-cookie-99",
+        ip: rawIp,
+        dbOverride: db,
+      })
+    ).toBe(true);
 
     // Verify raw IP is never stored anywhere in Firestore
     const serializedStore = JSON.stringify(Array.from(store.entries()));
@@ -337,17 +411,22 @@ describe("AI Quota, Safety, and Chat History", () => {
     expect(loadedAfter).toBeNull();
   });
 
-  it("migrates guest chats to user permanently and prevents double-migration or hijacking", async () => {
+  it("migrates all 5 guest messages to user permanently and prevents double-migration or hijacking", async () => {
     const { db, store } = createInMemoryFirestore();
     const t0 = Date.UTC(2026, 0, 1, 12, 0, 0);
     const guestOwner = { ownerType: "guest" as const, ownerId: "guest-xyz" };
 
-    const convId = await appendConversationTurn(guestOwner, {
-      userMessage: "Best 18650 BMS?",
-      modelMessage: "Use a 2S 20A BMS with balance leads.",
-      dbOverride: db,
-      nowMs: t0,
-    });
+    let convId: string | null = null;
+    for (let i = 1; i <= 5; i++) {
+      convId = await appendConversationTurn(guestOwner, {
+        conversationId: convId,
+        userMessage: `Guest question ${i}`,
+        modelMessage: `Model answer ${i}`,
+        dbOverride: db,
+        nowMs: t0 + i * 100,
+      });
+    }
+    expect(convId).toBeTruthy();
 
     // Migrate to user-1
     const first = await migrateGuestConversationsToUser("guest-xyz", "user-1", {
@@ -381,7 +460,7 @@ describe("AI Quota, Safety, and Chat History", () => {
       convId!,
       { dbOverride: db, nowMs: t0 + 30 * 24 * 60 * 60 * 1000 }
     );
-    expect(loadedAfter30Days?.messages).toHaveLength(2);
+    expect(loadedAfter30Days?.messages).toHaveLength(10);
   });
 
   it("prevents users from reading, renaming, deleting, or appending to another user's conversation", async () => {

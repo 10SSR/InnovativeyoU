@@ -8,9 +8,11 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 }
 
 export interface AiLimitsConfig {
-  /** Lifetime message quota per guest identity (recommended 25-30). */
+  /** Lifetime message quota per guest identity. */
   GUEST_MESSAGE_LIMIT: number;
-  /** Generous lifetime/rolling IP-based secondary threshold for guests to prevent trivial cookie clearing while avoiding shared-network blocks. */
+  /** Multiplier applied to GUEST_MESSAGE_LIMIT for the secondary IP-based guest threshold. */
+  GUEST_IP_MULTIPLIER: number;
+  /** Generous IP-based secondary threshold for guests to prevent trivial cookie clearing while avoiding shared-network blocks. */
   GUEST_IP_MESSAGE_LIMIT: number;
   /** Hidden daily message cap per signed-in user. */
   USER_DAILY_SAFETY_CAP: number;
@@ -33,8 +35,9 @@ export interface AiLimitsConfig {
 }
 
 export const AI_LIMITS_DEFAULTS: AiLimitsConfig = {
-  GUEST_MESSAGE_LIMIT: 30,
-  GUEST_IP_MESSAGE_LIMIT: 150,
+  GUEST_MESSAGE_LIMIT: 5,
+  GUEST_IP_MULTIPLIER: 4,
+  GUEST_IP_MESSAGE_LIMIT: 20,
   USER_DAILY_SAFETY_CAP: 500,
   BURST_LIMIT_PER_MINUTE: 10,
   BURST_WINDOW_SECONDS: 60,
@@ -47,15 +50,23 @@ export const AI_LIMITS_DEFAULTS: AiLimitsConfig = {
 };
 
 export function getAiLimitsConfig(): AiLimitsConfig {
+  const guestMessageLimit = parsePositiveInt(
+    process.env.AI_GUEST_MESSAGE_LIMIT,
+    AI_LIMITS_DEFAULTS.GUEST_MESSAGE_LIMIT
+  );
+  const guestIpMultiplier = parsePositiveInt(
+    process.env.AI_GUEST_IP_MULTIPLIER,
+    AI_LIMITS_DEFAULTS.GUEST_IP_MULTIPLIER
+  );
+  const guestIpMessageLimit = parsePositiveInt(
+    process.env.AI_GUEST_IP_MESSAGE_LIMIT,
+    guestMessageLimit * guestIpMultiplier
+  );
+
   return {
-    GUEST_MESSAGE_LIMIT: parsePositiveInt(
-      process.env.AI_GUEST_MESSAGE_LIMIT,
-      AI_LIMITS_DEFAULTS.GUEST_MESSAGE_LIMIT
-    ),
-    GUEST_IP_MESSAGE_LIMIT: parsePositiveInt(
-      process.env.AI_GUEST_IP_MESSAGE_LIMIT,
-      AI_LIMITS_DEFAULTS.GUEST_IP_MESSAGE_LIMIT
-    ),
+    GUEST_MESSAGE_LIMIT: guestMessageLimit,
+    GUEST_IP_MULTIPLIER: guestIpMultiplier,
+    GUEST_IP_MESSAGE_LIMIT: guestIpMessageLimit,
     USER_DAILY_SAFETY_CAP: parsePositiveInt(
       process.env.AI_USER_DAILY_SAFETY_CAP,
       AI_LIMITS_DEFAULTS.USER_DAILY_SAFETY_CAP
