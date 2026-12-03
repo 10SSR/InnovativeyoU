@@ -11,6 +11,9 @@ const createOrderSchema = z.object({
       z.object({
         productId: z.string().min(1),
         quantity: z.number().int().min(1).max(50),
+        kitId: z.string().max(120).optional().nullable(),
+        kitGroupId: z.string().max(120).optional().nullable(),
+        kitName: z.string().max(200).optional().nullable(),
       })
     )
     .min(1),
@@ -52,9 +55,39 @@ export async function POST(request: Request) {
   }
 
   const db = getAdminDb();
-  const productDocs = await Promise.all(
-    parsed.data.items.map((i) => db.collection("products").doc(i.productId).get())
+  const uniqueKitIds = Array.from(
+    new Set(parsed.data.items.map((i) => i.kitId).filter((x): x is string => Boolean(x)))
   );
+  const [productDocs, kitDocs] = await Promise.all([
+    Promise.all(parsed.data.items.map((i) => db.collection("products").doc(i.productId).get())),
+    Promise.all(uniqueKitIds.map((kid) => db.collection("kits").doc(kid).get())),
+  ]);
+
+  // Verify which kitGroupIds qualify for their kit's bundle discount server-side
+  const kitById = new Map(
+    kitDocs.filter((d) => d.exists).map((d) => [d.id, d.data()!])
+  );
+  const groupProductIds = new Map<string, Set<string>>();
+  for (const item of parsed.data.items) {
+    if (item.kitGroupId) {
+      const set = groupProductIds.get(item.kitGroupId) ?? new Set<string>();
+      set.add(item.productId);
+      groupProductIds.set(item.kitGroupId, set);
+    }
+  }
+  const verifiedGroupDiscount = new Map<string, number>();
+  for (const [groupId, presentIds] of groupProductIds.entries()) {
+    const sampleItem = parsed.data.items.find((i) => i.kitGroupId === groupId);
+    const kit = sampleItem?.kitId ? kitById.get(sampleItem.kitId) : undefined;
+    if (kit && kit.is_active && Number(kit.discount_percent ?? 0) > 0) {
+      const kitItems = (kit.items ?? []) as { product_id: string; is_optional?: boolean }[];
+      const requiredIds = kitItems.filter((ki) => !ki.is_optional).map((ki) => ki.product_id);
+      const allRequiredPresent = requiredIds.every((id) => presentIds.has(id));
+      if (allRequiredPresent) {
+        verifiedGroupDiscount.set(groupId, Number(kit.discount_percent));
+      }
+    }
+  }
 
   let subtotalPaise = 0;
   let gstPaise = 0;
@@ -65,6 +98,9 @@ export async function POST(request: Request) {
     price_paise_snapshot: number;
     gst_rate_snapshot: number;
     quantity: number;
+    kit_id?: string | null;
+    kit_group_id?: string | null;
+    kit_name?: string | null;
   }[] = [];
 
   for (let idx = 0; idx < parsed.data.items.length; idx++) {
@@ -84,7 +120,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const lineTotal = Number(prod.price_paise) * reqItem.quantity;
+    const baseUnitPaise = Number(prod.price_paise);
+    const kitDisc = reqItem.kitGroupId ? (verifiedGroupDiscount.get(reqItem.kitGroupId) ?? 0) : 0;
+    const effectiveUnitPaise =
+      kitDisc > 0 ? Math.round(baseUnitPaise * (1 - kitDisc / 100)) : baseUnitPaise;
+
+    const lineTotal = effectiveUnitPaise * reqItem.quantity;
     const gstRate = Number(prod.gst_rate ?? 18);
     subtotalPaise += lineTotal;
     gstPaise += lineTotal - Math.round(lineTotal / (1 + gstRate / 100));
@@ -92,9 +133,12 @@ export async function POST(request: Request) {
       product_id: doc.id,
       name_snapshot: prod.name,
       sku_snapshot: prod.sku,
-      price_paise_snapshot: Number(prod.price_paise),
+      price_paise_snapshot: effectiveUnitPaise,
       gst_rate_snapshot: gstRate,
       quantity: reqItem.quantity,
+      kit_id: reqItem.kitId ?? null,
+      kit_group_id: reqItem.kitGroupId ?? null,
+      kit_name: reqItem.kitName ?? null,
     });
   }
 

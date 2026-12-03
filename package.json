@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "format": "prettier --write .",
-    "seed:firebase": "node scripts/seed-firebase.mjs"
+    "seed:firebase": "node scripts/seed-firebase.mjs",
+    "seed:kits": "node scripts/seed-kits.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -31,6 +32,7 @@
     "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.84.0",
+    "minisearch": "^7.2.0",
     "next": "16.4.6",
     "razorpay": "^2.9.8",
     "react": "19.3.0",

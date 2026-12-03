@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
   FileDown,
+  Layers,
 } from "lucide-react";
 import type { Category, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -20,8 +21,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
+import { AdminKitsPanel } from "./admin-kits-panel";
 
-type AdminTab = "overview" | "products" | "orders" | "coupons" | "synonyms" | "settings" | "audit";
+type AdminTab = "overview" | "products" | "kits" | "orders" | "coupons" | "synonyms" | "settings" | "audit";
 
 export function AdminDashboardClient({
   initialProducts,
@@ -265,6 +267,7 @@ export function AdminDashboardClient({
   const tabs: { key: AdminTab; label: string; Icon: typeof LayoutDashboard }[] = [
     { key: "overview", label: "Overview", Icon: LayoutDashboard },
     { key: "products", label: `Products (${products.length})`, Icon: Package },
+    { key: "kits", label: "Kits & AI Drafts", Icon: Layers },
     { key: "orders", label: `Orders (${orders.length})`, Icon: ShoppingBag },
     { key: "coupons", label: "Coupons", Icon: Tag },
     { key: "synonyms", label: "Synonyms", Icon: Search },
@@ -474,6 +477,8 @@ export function AdminDashboardClient({
           </Card>
         </div>
       )}
+
+      {tab === "kits" && <AdminKitsPanel />}
 
       {tab === "orders" && (
         <Card>

@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { Cpu, ShoppingCart, Heart, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Cpu, ShoppingCart, Heart, CheckCircle2, AlertTriangle, GitCompare } from "lucide-react";
 import type { Product } from "@/types/domain";
 import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/stores/cart-store";
+import { useCompareStore } from "@/stores/compare-store";
 import { toast } from "@/components/ui/toast";
 
 export function ProductCard({ product }: { product: Product }) {
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+  const compareItems = useCompareStore((s) => s.items);
+  const toggleCompare = useCompareStore((s) => s.toggleItem);
+  const isCompared = compareItems.some((p) => p.id === product.id);
 
   const image = product.product_images?.[0];
   const discount = calculateDiscountPercent(product.mrp_paise, product.price_paise);
@@ -77,6 +81,27 @@ export function ProductCard({ product }: { product: Product }) {
               {discount}% OFF
             </Badge>
           )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!isCompared && compareItems.length >= 4) {
+                toast("You can compare up to 4 products", { type: "warning" });
+                return;
+              }
+              toggleCompare(product);
+            }}
+            aria-label={`Compare ${product.name}`}
+            title="Compare"
+            className={`absolute right-12 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+              isCompared
+                ? "border-primary bg-primary text-primary-fg"
+                : "border-border bg-bg/80 text-muted hover:text-primary"
+            }`}
+          >
+            <GitCompare className="h-4 w-4" />
+          </button>
 
           <button
             type="button"

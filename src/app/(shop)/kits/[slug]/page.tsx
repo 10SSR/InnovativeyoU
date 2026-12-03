@@ -16,7 +16,18 @@ async function KitContent({ params }: { params: Promise<{ slug: string }> }) {
   const kit = kits.find((k) => k.slug === slug);
   if (!kit) notFound();
 
-  return <KitDetailClient kit={kit} items={kit.kit_items} swapCandidates={products} />;
+  const familyVariants = kit.familySlug
+    ? kits.filter((k) => k.familySlug === kit.familySlug)
+    : [kit];
+
+  return (
+    <KitDetailClient
+      kit={kit}
+      items={kit.kit_items}
+      swapCandidates={products}
+      familyVariants={familyVariants}
+    />
+  );
 }
 
 export default function KitDetailPage(props: { params: Promise<{ slug: string }> }) {

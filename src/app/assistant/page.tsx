@@ -10,11 +10,12 @@ export const metadata: Metadata = {
 async function AssistantContent({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; product?: string; projectId?: string; conversationId?: string }>;
+  searchParams: Promise<{ q?: string; prompt?: string; product?: string; projectId?: string; conversationId?: string }>;
 }) {
   const sp = await searchParams;
-  const initialPrompt = sp.q
-    ? sp.q
+  const queryText = sp.q || sp.prompt;
+  const initialPrompt = queryText
+    ? queryText
     : sp.product
       ? `Tell me about ${sp.product}, its wiring/power requirements, and compatible components.`
       : "";
@@ -30,7 +31,7 @@ async function AssistantContent({
 }
 
 export default function AssistantPage(props: {
-  searchParams: Promise<{ q?: string; product?: string; projectId?: string; conversationId?: string }>;
+  searchParams: Promise<{ q?: string; prompt?: string; product?: string; projectId?: string; conversationId?: string }>;
 }) {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-4">

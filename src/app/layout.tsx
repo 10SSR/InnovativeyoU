@@ -7,6 +7,7 @@ import { QueryProvider } from "@/components/providers/query-provider";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { CartDrawer } from "@/components/shop/cart-drawer";
+import { CompareTray } from "@/components/shop/compare-tray";
 import { FloatingAssistant } from "@/components/ai/floating-assistant";
 import { CookieNotice } from "@/components/layout/cookie-notice";
 import { Toaster } from "@/components/ui/toast";
@@ -59,6 +60,7 @@ export default function RootLayout({
             <main className="flex-1">{children}</main>
             <Footer />
             <CartDrawer />
+            <CompareTray />
             <Suspense fallback={null}>
               <FloatingAssistant />
             </Suspense>

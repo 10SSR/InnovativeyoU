@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminUser } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { slugify } from "@/lib/utils/format";
+import { invalidateSearchIndexCache } from "@/lib/search/index-builder";
 
 const productSchema = z.object({
   sku: z.string().min(2).max(60),
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
     updated_at: nowIso,
   };
   await ref.set(product);
+  invalidateSearchIndexCache();
 
   await db.collection("audit_log").add({
     actor_id: adminUser.user.id,
@@ -92,6 +94,7 @@ export async function PATCH(request: Request) {
   const ref = db.collection("products").doc(id);
   const nowIso = new Date().toISOString();
   await ref.update({ ...parsed.data, updated_at: nowIso });
+  invalidateSearchIndexCache();
   const updated = (await ref.get()).data();
 
   await db.collection("audit_log").add({
@@ -115,6 +118,7 @@ export async function DELETE(request: Request) {
 
   const db = getAdminDb();
   await db.collection("products").doc(id).delete();
+  invalidateSearchIndexCache();
   await db.collection("audit_log").add({
     actor_id: adminUser.user.id,
     action: "delete_product",

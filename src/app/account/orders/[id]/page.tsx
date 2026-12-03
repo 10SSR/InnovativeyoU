@@ -87,19 +87,61 @@ async function OrderDetailContent({ params }: { params: Promise<{ id: string }> 
             <CardTitle className="text-base">Items</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-sm">
-            {order.order_items.map((item, idx) => (
-              <div key={idx} className="flex justify-between gap-2 border-b border-border/60 pb-2">
-                <div>
-                  <p className="font-medium">{item.name_snapshot}</p>
-                  <p className="text-xs text-muted font-mono">
-                    {item.sku_snapshot} &times; {item.quantity}
-                  </p>
-                </div>
-                <span className="font-mono">
-                  {formatINR(item.price_paise_snapshot * item.quantity)}
-                </span>
-              </div>
-            ))}
+            {(() => {
+              const items = order.order_items as (InvoiceOrder["order_items"][number] & {
+                kit_group_id?: string | null;
+                kit_name?: string | null;
+              })[];
+              const groups = new Map<string, typeof items>();
+              const standalone: typeof items = [];
+              for (const item of items) {
+                if (item.kit_group_id) {
+                  const arr = groups.get(item.kit_group_id) ?? [];
+                  arr.push(item);
+                  groups.set(item.kit_group_id, arr);
+                } else {
+                  standalone.push(item);
+                }
+              }
+              return (
+                <>
+                  {Array.from(groups.entries()).map(([gid, gItems]) => (
+                    <div key={gid} className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-semibold text-primary">
+                        <span>Kit: {gItems[0]?.kit_name ?? "Project Kit"}</span>
+                        <span>{gItems.length} parts</span>
+                      </div>
+                      {gItems.map((item, idx) => (
+                        <div key={idx} className="flex justify-between gap-2 border-b border-border/50 pb-1.5 last:border-b-0 last:pb-0">
+                          <div>
+                            <p className="font-medium">{item.name_snapshot}</p>
+                            <p className="text-xs text-muted font-mono">
+                              {item.sku_snapshot} &times; {item.quantity}
+                            </p>
+                          </div>
+                          <span className="font-mono">
+                            {formatINR(item.price_paise_snapshot * item.quantity)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {standalone.map((item, idx) => (
+                    <div key={idx} className="flex justify-between gap-2 border-b border-border/60 pb-2">
+                      <div>
+                        <p className="font-medium">{item.name_snapshot}</p>
+                        <p className="text-xs text-muted font-mono">
+                          {item.sku_snapshot} &times; {item.quantity}
+                        </p>
+                      </div>
+                      <span className="font-mono">
+                        {formatINR(item.price_paise_snapshot * item.quantity)}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
 

@@ -38,8 +38,34 @@ service cloud.firestore {
     }
 
     match /kits/{kitId} {
-      allow read: if resource.data.is_active == true || isAdmin();
+      allow read: if (resource.data.is_active == true && (!('status' in resource.data) || resource.data.status == 'published')) || isAdmin();
       allow write: if isAdmin();
+
+      match /items/{itemId} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+    }
+
+    // Private User Custom Kits & Saved Filters (owner-only)
+    match /custom_kits/{kitId} {
+      allow read, update, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /saved_filters/{filterId} {
+      allow read, update, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /stock_alerts/{alertId} {
+      allow read, update, delete: if isOwner(resource.data.user_id);
+      allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /bulk_quotes/{quoteId} {
+      allow create: if true;
+      allow read, update: if isAdmin();
     }
 
     match /coupons/{couponId} {

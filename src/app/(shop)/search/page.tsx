@@ -6,7 +6,7 @@ import { SearchClient } from "@/components/shop/search-client";
 
 export const metadata: Metadata = {
   title: "Smart Search",
-  description: "Typo-tolerant and AI-intent-aware search for electronics components.",
+  description: "Instant typo-tolerant and AI-intent-aware search for kits and electronics components.",
 };
 
 async function SearchContent({
@@ -18,15 +18,25 @@ async function SearchContent({
   const { q = "" } = await searchParams;
   const result = q.trim()
     ? await runSmartSearch({ query: q })
-    : { products: [], intent: null, didYouMean: null };
+    : {
+        kits: [],
+        products: [],
+        suggestions: [],
+        totalKits: 0,
+        totalProducts: 0,
+        intent: null,
+        didYouMean: null,
+        matchedIntentLabel: null,
+      };
 
   return (
     <SearchClient
       key={q}
       initialQuery={q}
+      initialKits={result.kits}
       initialProducts={result.products}
       initialIntent={result.intent}
-      didYouMean={result.didYouMean}
+      matchedIntentLabel={result.matchedIntentLabel}
     />
   );
 }
@@ -35,9 +45,9 @@ export default function SearchPage(props: { searchParams: Promise<{ q?: string }
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <div className="mb-6">
-        <h1 className="font-heading text-3xl font-bold">Smart Component Search</h1>
+        <h1 className="font-heading text-3xl font-bold">Smart Component &amp; Kit Search</h1>
         <p className="mt-1 text-sm text-muted">
-          Typo-tolerant, synonym-aware, and AI-intent powered.
+          Instant search-as-you-type with typo tolerance, synonyms, and complete kits first.
         </p>
       </div>
       <Suspense fallback={<div className="h-96 rounded-2xl bg-surface animate-pulse" />}>

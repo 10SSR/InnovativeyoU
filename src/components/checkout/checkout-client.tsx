@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { ShieldCheck, MapPin, CreditCard } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
+import { computeCartPricing } from "@/lib/cart/kit-groups";
 import type { Address } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,8 @@ export function CheckoutClient({
   });
   const [processing, setProcessing] = useState(false);
 
-  const subtotalPaise = items.reduce((sum, i) => sum + i.pricePaise * i.quantity, 0);
+  const pricing = computeCartPricing(items);
+  const subtotalPaise = pricing.subtotalPaise;
   const shippingPaise = subtotalPaise >= 149900 || items.length === 0 ? 0 : 7900;
   const totalPaise = subtotalPaise + shippingPaise;
 
@@ -72,7 +74,13 @@ export function CheckoutClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          items: items.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            kitId: i.kitId ?? null,
+            kitGroupId: i.kitGroupId ?? null,
+            kitName: i.kitName ?? null,
+          })),
           address: {
             name: address.name,
             line1: address.line1,

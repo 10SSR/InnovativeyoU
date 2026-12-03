@@ -30,18 +30,24 @@ export async function confirmOrderPaymentTransaction(
     }
 
     const items = (order.order_items ?? []) as { product_id: string; quantity: number }[];
-    const prodRefs = items.map((i) => db.collection("products").doc(i.product_id));
+    const qtyByProduct = new Map<string, number>();
+    for (const item of items) {
+      qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) ?? 0) + item.quantity);
+    }
+    const uniqueProductIds = Array.from(qtyByProduct.keys());
+    const prodRefs = uniqueProductIds.map((pid) => db.collection("products").doc(pid));
     const prodSnaps = await Promise.all(prodRefs.map((r) => tx.get(r)));
 
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i]!;
+    for (let i = 0; i < uniqueProductIds.length; i++) {
+      const pid = uniqueProductIds[i]!;
+      const neededQty = qtyByProduct.get(pid) ?? 0;
       const pSnap = prodSnaps[i]!;
-      if (!pSnap.exists) throw new Error(`Product ${item.product_id} missing`);
+      if (!pSnap.exists) throw new Error(`Product ${pid} missing`);
       const currentStock = Number(pSnap.data()?.stock_qty ?? 0);
-      if (currentStock < item.quantity) {
+      if (currentStock < neededQty) {
         throw new Error(`Insufficient stock for ${pSnap.data()?.name}`);
       }
-      tx.update(prodRefs[i]!, { stock_qty: currentStock - item.quantity });
+      tx.update(prodRefs[i]!, { stock_qty: currentStock - neededQty });
     }
 
     tx.update(orderRef, {

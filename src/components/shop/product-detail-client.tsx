@@ -22,6 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
+import { ProductExtrasWidget } from "./product-extras-widget";
 
 interface ReviewItem {
   id: string;
@@ -265,6 +266,8 @@ export function ProductDetailClient({
               </Link>
             </div>
           </div>
+
+          <ProductExtrasWidget product={product} />
 
           {product.applications?.length > 0 && (
             <div>

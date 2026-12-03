@@ -73,54 +73,139 @@ async function HomeDynamicSections() {
 
       {/* Popular Kits */}
       <section className="border-y border-border bg-surface/50 py-14">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <Badge variant="accent" className="mb-2">
-                Bundle &amp; Save
-              </Badge>
-              <h2 className="font-heading text-2xl font-bold sm:text-3xl">
-                Popular Project Kits
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                Complete, compatibility-checked kits with swappable parts.
-              </p>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-10">
+          <div>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Badge variant="accent" className="mb-2">
+                  Bundle &amp; Save
+                </Badge>
+                <h2 className="font-heading text-2xl font-bold sm:text-3xl">
+                  Popular Project Kits
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Complete, compatibility-checked kits with swappable parts.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Link href="/kits/build">
+                  <Button size="sm">Build Your Own Kit</Button>
+                </Link>
+                <Link href="/kits" className="text-sm font-medium text-primary hover:underline">
+                  Explore kits &rarr;
+                </Link>
+              </div>
             </div>
-            <Link href="/kits" className="text-sm font-medium text-primary hover:underline">
-              Explore kits &rarr;
-            </Link>
+
+            {kits.length === 0 ? (
+              <div className="mt-6 rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
+                Seed kits with <code className="font-mono">npm run seed:kits</code> to display bundles here.
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {kits.slice(0, 4).map((kit) => (
+                  <Card key={kit.id} className="flex flex-col justify-between hover:border-primary/50 transition-colors">
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="primary" className="capitalize">
+                          {kit.level}
+                        </Badge>
+                        <span className="font-mono text-xs text-accent">
+                          Save {Number(kit.discount_percent)}%
+                        </span>
+                      </div>
+                      <CardTitle className="mt-2">{kit.name}</CardTitle>
+                      <CardDescription className="line-clamp-3">{kit.description}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <Link href={`/kits/${kit.slug}`}>
+                        <Button variant="outline" size="sm" className="w-full">
+                          Customize &amp; View Kit
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </Link>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
 
-          {kits.length === 0 ? (
-            <div className="mt-6 rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
-              Seed kits will appear here once Supabase is seeded.
+          {kits.some((k) => k.level === "beginner") && (
+            <div>
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="font-heading text-xl font-bold">Kits for Kids &amp; Beginners</h3>
+                <Link href="/kits" className="text-xs font-medium text-primary hover:underline">
+                  All beginner kits &rarr;
+                </Link>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {kits
+                  .filter((k) => k.level === "beginner")
+                  .slice(0, 4)
+                  .map((kit) => (
+                    <Card key={kit.id} className="flex flex-col justify-between hover:border-primary/50 transition-colors">
+                      <CardHeader>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="success">
+                            {kit.ageRange ? `Ages ${kit.ageRange}` : "Beginner"}
+                          </Badge>
+                          {kit.solderingRequired === false && (
+                            <span className="text-[11px] text-muted">No solder</span>
+                          )}
+                        </div>
+                        <CardTitle className="mt-2 text-base">{kit.name}</CardTitle>
+                        <CardDescription className="line-clamp-2 text-xs">{kit.description}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Link href={`/kits/${kit.slug}`}>
+                          <Button variant="outline" size="sm" className="w-full">
+                            View Kit
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                        </Link>
+                      </CardContent>
+                    </Card>
+                  ))}
+              </div>
             </div>
-          ) : (
-            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {kits.map((kit) => (
-                <Card key={kit.id} className="flex flex-col justify-between hover:border-primary/50 transition-colors">
-                  <CardHeader>
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge variant="primary" className="capitalize">
-                        {kit.level}
-                      </Badge>
-                      <span className="font-mono text-xs text-accent">
-                        Save {Number(kit.discount_percent)}%
-                      </span>
-                    </div>
-                    <CardTitle className="mt-2">{kit.name}</CardTitle>
-                    <CardDescription className="line-clamp-3">{kit.description}</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <Link href={`/kits/${kit.slug}`}>
-                      <Button variant="outline" size="sm" className="w-full">
-                        Customize &amp; View Kit
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                  </CardContent>
-                </Card>
-              ))}
+          )}
+
+          {kits.some((k) => k.projectType === "drone") && (
+            <div>
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="font-heading text-xl font-bold">Drone Kits</h3>
+                <Link href="/search?q=drone" className="text-xs font-medium text-primary hover:underline">
+                  All drone kits &amp; parts &rarr;
+                </Link>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {kits
+                  .filter((k) => k.projectType === "drone")
+                  .slice(0, 3)
+                  .map((kit) => (
+                    <Card key={kit.id} className="flex flex-col justify-between hover:border-primary/50 transition-colors">
+                      <CardHeader>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="accent" className="capitalize">
+                            {kit.sizeClass ?? "drone"}
+                          </Badge>
+                          <span className="font-mono text-xs text-muted capitalize">{kit.level}</span>
+                        </div>
+                        <CardTitle className="mt-2 text-base">{kit.name}</CardTitle>
+                        <CardDescription className="line-clamp-2 text-xs">{kit.description}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <Link href={`/kits/${kit.slug}`}>
+                          <Button variant="outline" size="sm" className="w-full">
+                            View Drone Kit
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Button>
+                        </Link>
+                      </CardContent>
+                    </Card>
+                  ))}
+              </div>
             </div>
           )}
         </div>

@@ -87,6 +87,31 @@ export const AI_TOOL_DECLARATIONS: FunctionDeclaration[] = [
       required: ["projectId", "productSlug"],
     },
   },
+  {
+    name: "propose_custom_kit",
+    description:
+      "Assemble a private custom kit for the user from REAL catalogue product slugs, automatically validated by the compatibility rule engine.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: "Kit name (e.g. 'ESP32 Weather Station Custom Kit')" },
+        projectType: { type: Type.STRING, description: "Project type (robot, drone, iot, starter)" },
+        items: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              slug: { type: Type.STRING },
+              quantity: { type: Type.NUMBER },
+              role: { type: Type.STRING },
+            },
+            required: ["slug", "quantity"],
+          },
+        },
+      },
+      required: ["name", "items"],
+    },
+  },
 ];
 
 export async function executeAiTool(
@@ -102,15 +127,25 @@ export async function executeAiTool(
       const limit = Math.min(10, Math.max(1, Number(args.limit ?? 6)));
       const inStockOnly = Boolean(args.inStockOnly ?? false);
 
-      const { products } = await runSmartSearch({
+      const { products: hits } = await runSmartSearch({
         query: q,
         inStockOnly,
-        limit,
+        productLimit: limit,
         logSearch: false,
       });
 
-      for (const item of products) {
-        collectedProducts.set(item.id, item);
+      const products: Product[] = [];
+      if (hits.length > 0) {
+        const slugs = hits.map((h) => h.slug).slice(0, 10);
+        const snap = await db.collection("products").where("slug", "in", slugs).get();
+        const bySlug = new Map(snap.docs.map((d) => [d.data().slug as string, { ...(d.data() as Product), id: d.id }]));
+        for (const h of hits) {
+          const full = bySlug.get(h.slug);
+          if (full) {
+            products.push(full);
+            collectedProducts.set(full.id, full);
+          }
+        }
       }
 
       return products.map((p) => ({
@@ -211,6 +246,72 @@ export async function executeAiTool(
           quantity,
         });
       return { added: true, productName: prodDoc.data().name, quantity };
+    }
+
+    case "propose_custom_kit": {
+      const kitName = String(args.name ?? "Custom Kit").slice(0, 120);
+      const rawItems = Array.isArray(args.items) ? args.items : [];
+      const slugs = rawItems
+        .map((i) => String((i as { slug?: unknown }).slug ?? ""))
+        .filter(Boolean)
+        .slice(0, 15);
+      if (slugs.length === 0) return { error: "No product slugs provided" };
+
+      const snap = await db
+        .collection("products")
+        .where("slug", "in", slugs.slice(0, 10))
+        .where("is_active", "==", true)
+        .get();
+      const bySlug = new Map(snap.docs.map((d) => [d.data().slug as string, { ...(d.data() as Product), id: d.id }]));
+
+      const resolved: { product: Product; quantity: number; role: string }[] = [];
+      const missing: string[] = [];
+      for (const raw of rawItems as { slug?: string; quantity?: number; role?: string }[]) {
+        const s = String(raw.slug ?? "");
+        const p = bySlug.get(s);
+        if (!p) {
+          if (s) missing.push(s);
+          continue;
+        }
+        collectedProducts.set(p.id, p);
+        resolved.push({
+          product: p,
+          quantity: Math.max(1, Math.min(20, Number(raw.quantity ?? 1))),
+          role: String(raw.role ?? "component"),
+        });
+      }
+
+      const compat = evaluateCompatibility(
+        resolved.map((r) => ({
+          id: r.product.id,
+          slug: r.product.slug,
+          name: r.product.name,
+          quantity: r.quantity,
+          electrical: r.product.product_electrical ?? null,
+        }))
+      );
+
+      const totalPaise = resolved.reduce(
+        (sum, r) => sum + r.product.price_paise * r.quantity,
+        0
+      );
+
+      return {
+        kitName,
+        totalInr: totalPaise / 100,
+        compatVerdict: compat.overallVerdict,
+        compatSummary: compat.summary,
+        missingFromCatalogue: missing,
+        items: resolved.map((r) => ({
+          productId: r.product.id,
+          slug: r.product.slug,
+          name: r.product.name,
+          quantity: r.quantity,
+          role: r.role,
+          priceInr: r.product.price_paise / 100,
+          stockQty: r.product.stock_qty,
+        })),
+      };
     }
 
     default:

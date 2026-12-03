@@ -1,0 +1,319 @@
+import MiniSearch from "minisearch";
+import type { KitPerformanceTier, KitSizeClass, ProductAttributes, VerificationStatus } from "@/types/domain";
+import { BUILTIN_SYNONYMS, INTENT_RULES, SEARCH_CONFIG, escapeRegex, sanitizeSearchQuery } from "./config";
+
+export interface SearchIndexItem {
+  id: string; // e.g. "kit:arduino-beginner-kit" or "product:arduino-uno-r3"
+  entityId: string;
+  type: "product" | "kit";
+  slug: string;
+  name: string;
+  brand: string;
+  sku: string;
+  categorySlug: string;
+  categoryName: string;
+  tags: string[];
+  tagsText: string;
+  shortDescription: string;
+  pricePaise: number;
+  mrpPaise: number;
+  stockQty: number;
+  inStock: boolean;
+  imageUrl: string | null;
+  ratingAvg: number;
+  ratingCount: number;
+  popularityScore: number;
+  createdAt: string;
+  // Kit fields
+  level?: "beginner" | "intermediate" | "advanced";
+  difficulty?: string;
+  ageRange?: string;
+  sizeClass?: KitSizeClass | ProductAttributes["size_class"];
+  performanceTier?: KitPerformanceTier;
+  projectType?: string;
+  solderingRequired?: boolean;
+  discountPercent?: number;
+  itemCount?: number;
+  estimatedBuildTime?: string | null;
+  hasTutorial?: boolean;
+  // Electrical & filterable fields
+  componentRole?: string | null;
+  voltageMin?: number | null;
+  voltageMax?: number | null;
+  logicLevelV?: number | null;
+  interfaces?: string[];
+  electricalVerified?: VerificationStatus | null;
+  weightG?: number | null;
+  attributes?: ProductAttributes | null;
+}
+
+export interface SearchIndexPayload {
+  version: string;
+  generatedAt: string;
+  items: SearchIndexItem[];
+  categories: { id: string; name: string; slug: string }[];
+  synonyms: Record<string, string[]>;
+}
+
+export interface SearchSuggestion {
+  label: string;
+  query: string;
+  categorySlug?: string;
+}
+
+export interface SearchResults {
+  kits: SearchIndexItem[];
+  products: SearchIndexItem[];
+  suggestions: SearchSuggestion[];
+  totalKits: number;
+  totalProducts: number;
+  matchedIntentLabel: string | null;
+}
+
+export function createSearchEngine(items: SearchIndexItem[]): MiniSearch<SearchIndexItem> {
+  const mini = new MiniSearch<SearchIndexItem>({
+    idField: "id",
+    fields: ["name", "tagsText", "sku", "brand", "categoryName", "projectType", "shortDescription"],
+    storeFields: ["id"],
+    tokenize: (text) =>
+      text
+        .toLowerCase()
+        .split(/[\s\-_/(),.+]+/)
+        .filter(Boolean),
+    processTerm: (term) => term.toLowerCase(),
+  });
+  mini.addAll(items);
+  return mini;
+}
+
+function expandSynonymsAndIntent(
+  normalized: string,
+  extraSynonyms?: Record<string, string[]>
+): { terms: string[]; intentLabel: string | null; suggestedCategory?: string } {
+  const synMap = { ...BUILTIN_SYNONYMS, ...(extraSynonyms ?? {}) };
+  const terms = new Set<string>([normalized]);
+  let intentLabel: string | null = null;
+  let suggestedCategory: string | undefined;
+
+  for (const [key, list] of Object.entries(synMap)) {
+    if (normalized.includes(key)) {
+      for (const s of list) terms.add(s);
+    }
+  }
+
+  for (const rule of INTENT_RULES) {
+    if (rule.pattern.test(normalized)) {
+      for (const kw of rule.keywords) terms.add(kw);
+      intentLabel = rule.label;
+      suggestedCategory = rule.suggestedCategory;
+      break;
+    }
+  }
+
+  return { terms: Array.from(terms), intentLabel, suggestedCategory };
+}
+
+function prefixMatches1or2Chars(items: SearchIndexItem[], qLower: string): SearchIndexItem[] {
+  const prefixRe = new RegExp(`(^|[\\s\\-_/()])${escapeRegex(qLower)}`, "i");
+  const scored: { item: SearchIndexItem; score: number }[] = [];
+
+  for (const item of items) {
+    let score = 0;
+    if (item.name.toLowerCase().startsWith(qLower)) score += 12;
+    else if (prefixRe.test(item.name)) score += 8;
+
+    if (item.brand.toLowerCase().startsWith(qLower) || prefixRe.test(item.brand)) score += 6;
+    if (item.categoryName.toLowerCase().startsWith(qLower) || prefixRe.test(item.categoryName)) score += 5;
+    if (item.sku.toLowerCase().startsWith(qLower) || prefixRe.test(item.sku)) score += 6;
+    if (item.tags.some((t) => t.toLowerCase().startsWith(qLower) || prefixRe.test(t))) score += 7;
+
+    if (score > 0) {
+      if (item.inStock) score *= SEARCH_CONFIG.inStockBoost;
+      scored.push({ item, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || b.item.popularityScore - a.item.popularityScore);
+  return scored.map((s) => s.item);
+}
+
+export function runLocalSearch(
+  engine: MiniSearch<SearchIndexItem>,
+  items: SearchIndexItem[],
+  rawQuery: string,
+  options?: {
+    categories?: { id: string; name: string; slug: string }[];
+    synonyms?: Record<string, string[]>;
+    kitLimit?: number;
+    productLimit?: number;
+  }
+): SearchResults {
+  const cleaned = sanitizeSearchQuery(rawQuery);
+  const qLower = cleaned.toLowerCase();
+
+  if (!qLower) {
+    return {
+      kits: [],
+      products: [],
+      suggestions: [],
+      totalKits: 0,
+      totalProducts: 0,
+      matchedIntentLabel: null,
+    };
+  }
+
+  const itemById = new Map(items.map((i) => [i.id, i]));
+
+  // 1-2 character rule: prefix matching only, NO fuzzy matching
+  if (qLower.length < SEARCH_CONFIG.minFuzzyLength) {
+    const matched = prefixMatches1or2Chars(items, qLower);
+    const allKits = matched.filter((i) => i.type === "kit");
+    const allProducts = matched.filter((i) => i.type === "product");
+    const suggestions = buildSuggestions(qLower, options?.categories ?? [], matched);
+    return {
+      kits: allKits.slice(0, options?.kitLimit ?? SEARCH_CONFIG.pageLimits.kits),
+      products: allProducts.slice(0, options?.productLimit ?? SEARCH_CONFIG.pageLimits.products),
+      suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+      totalKits: allKits.length,
+      totalProducts: allProducts.length,
+      matchedIntentLabel: null,
+    };
+  }
+
+  // 3+ character rule: relevance + typo tolerance + synonyms + intent
+  const { terms, intentLabel, suggestedCategory } = expandSynonymsAndIntent(
+    qLower,
+    options?.synonyms
+  );
+
+  const scoreMap = new Map<string, number>();
+
+  terms.forEach((term, idx) => {
+    const isPrimary = idx === 0;
+    const hits = engine.search(term, {
+      prefix: true,
+      fuzzy: SEARCH_CONFIG.fuzzyTolerance,
+      combineWith: isPrimary ? "AND" : "OR",
+      boost: SEARCH_CONFIG.weights,
+    });
+    for (const hit of hits) {
+      const weight = isPrimary ? 1.0 : 0.65;
+      const prev = scoreMap.get(hit.id) ?? 0;
+      scoreMap.set(hit.id, Math.max(prev, hit.score * weight));
+    }
+
+    // Also run OR query for multi-word primary queries if AND yields few results
+    if (isPrimary && term.includes(" ")) {
+      const orHits = engine.search(term, {
+        prefix: true,
+        fuzzy: SEARCH_CONFIG.fuzzyTolerance,
+        combineWith: "OR",
+        boost: SEARCH_CONFIG.weights,
+      });
+      for (const hit of orHits) {
+        const prev = scoreMap.get(hit.id) ?? 0;
+        scoreMap.set(hit.id, Math.max(prev, hit.score * 0.55));
+      }
+    }
+  });
+
+  const ranked = Array.from(scoreMap.entries())
+    .map(([id, score]) => {
+      const item = itemById.get(id);
+      if (!item) return null;
+      const finalScore = item.inStock ? score * SEARCH_CONFIG.inStockBoost : score * 0.85;
+      return { item, finalScore };
+    })
+    .filter((x): x is { item: SearchIndexItem; finalScore: number } => Boolean(x))
+    .sort((a, b) => b.finalScore - a.finalScore || b.item.popularityScore - a.item.popularityScore)
+    .map((x) => x.item);
+
+  const allKits = ranked.filter((i) => i.type === "kit");
+  const allProducts = ranked.filter((i) => i.type === "product");
+  const suggestions = buildSuggestions(
+    qLower,
+    options?.categories ?? [],
+    ranked,
+    suggestedCategory,
+    intentLabel
+  );
+
+  return {
+    kits: allKits.slice(0, options?.kitLimit ?? SEARCH_CONFIG.pageLimits.kits),
+    products: allProducts.slice(0, options?.productLimit ?? SEARCH_CONFIG.pageLimits.products),
+    suggestions: suggestions.slice(0, SEARCH_CONFIG.dropdownLimits.suggestions),
+    totalKits: allKits.length,
+    totalProducts: allProducts.length,
+    matchedIntentLabel: intentLabel,
+  };
+}
+
+function buildSuggestions(
+  qLower: string,
+  categories: { id: string; name: string; slug: string }[],
+  matched: SearchIndexItem[],
+  suggestedCategory?: string,
+  intentLabel?: string | null
+): SearchSuggestion[] {
+  const out: SearchSuggestion[] = [];
+  const seen = new Set<string>();
+
+  if (intentLabel && suggestedCategory) {
+    out.push({
+      label: intentLabel,
+      query: qLower,
+      categorySlug: suggestedCategory,
+    });
+    seen.add(intentLabel.toLowerCase());
+  }
+
+  for (const cat of categories) {
+    if (cat.name.toLowerCase().includes(qLower) || cat.slug.includes(qLower)) {
+      const label = `In ${cat.name}`;
+      if (!seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        out.push({ label, query: cat.name, categorySlug: cat.slug });
+      }
+    }
+  }
+
+  // Add top matched category if we still have room
+  for (const item of matched.slice(0, 6)) {
+    if (out.length >= 3) break;
+    if (item.categoryName && item.categorySlug) {
+      const label = `${item.categoryName}`;
+      if (!seen.has(label.toLowerCase())) {
+        seen.add(label.toLowerCase());
+        out.push({ label: `Browse ${item.categoryName}`, query: item.categoryName, categorySlug: item.categorySlug });
+      }
+    }
+  }
+
+  return out.slice(0, 3);
+}
+
+export interface HighlightSegment {
+  text: string;
+  matched: boolean;
+}
+
+export function getHighlightSegments(text: string, query: string): HighlightSegment[] {
+  const cleaned = sanitizeSearchQuery(query);
+  if (!cleaned) return [{ text, matched: false }];
+
+  const tokens = cleaned
+    .split(/\s+/)
+    .filter((t) => t.length >= 1)
+    .map(escapeRegex);
+
+  if (tokens.length === 0) return [{ text, matched: false }];
+
+  const regex = new RegExp(`(${tokens.join("|")})`, "gi");
+  const parts = text.split(regex);
+  return parts
+    .filter((p) => p.length > 0)
+    .map((part) => ({
+      text: part,
+      matched: regex.test(part) || tokens.some((t) => new RegExp(`^${t}$`, "i").test(part)),
+    }));
+}

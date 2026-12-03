@@ -68,6 +68,71 @@ export interface ProductElectrical {
   source_url: string | null;
 }
 
+export interface ProductDimensionsMm {
+  length?: number | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface BulkPriceTier {
+  minQty: number;
+  discountPercent: number;
+}
+
+export interface ProductAttributes {
+  size_class?: "micro" | "small" | "medium" | "large" | "tiny" | "mini" | "any" | null;
+  weight_g?: number | null;
+  dimensions_mm?: ProductDimensionsMm | null;
+  mounting_hole_mm?: number | null;
+  propeller_diameter_inch?: number | null;
+  motor_stator_size?: string | null;
+  frame_wheelbase_mm?: number | null;
+  motor_type?: "brushed" | "brushless" | "servo" | "stepper" | null;
+  kv_rating?: number | null;
+  rpm?: number | null;
+  torque_kg_cm?: number | null;
+  efficiency_percent?: number | null;
+  thrust_g?: number | null;
+  thrust_per_watt?: number | null;
+  battery_chemistry?: "li-ion" | "lipo" | "nimh" | "lead-acid" | null;
+  capacity_mah?: number | null;
+  energy_density_wh_kg?: number | null;
+  c_rating?: number | null;
+  cells?: number | null;
+  rechargeable?: boolean | null;
+  connector_type?: string | null;
+  beginner_friendly?: boolean;
+  project_types?: string[];
+  experience_level?: "beginner" | "intermediate" | "advanced" | null;
+  soldering_required?: boolean | null;
+  breadboard_friendly?: boolean | null;
+  header_pins_soldered?: boolean | null;
+  has_datasheet?: boolean;
+  has_code_example?: boolean;
+  has_tutorial?: boolean;
+  library_support?: string[];
+  is_original?: boolean | null;
+  power_source?: string[];
+  low_power?: boolean;
+  sleep_current_ua?: number | null;
+  wireless_range_m?: number | null;
+  board_family?: string | null;
+  chip?: string | null;
+  flash_kb?: number | null;
+  ram_kb?: number | null;
+  usb_type?: string | null;
+  measures?: string[];
+  ip_rating?: string | null;
+  operating_temp_range?: string | null;
+  course_tags?: string[];
+  free_shipping?: boolean;
+  fast_delivery?: boolean;
+  bulk_tiers?: BulkPriceTier[];
+  tradeoff_note?: string | null;
+  verification_status?: VerificationStatus;
+  source?: string | null;
+}
+
 export interface Product {
   id: string;
   sku: string;
@@ -84,6 +149,10 @@ export interface Product {
   is_active: boolean;
   tags: string[];
   applications: string[];
+  rating_avg?: number;
+  rating_count?: number;
+  popularity_score?: number;
+  attributes?: ProductAttributes | null;
   created_at?: string;
   categories?: Category | null;
   product_images?: ProductImage[];
@@ -91,6 +160,10 @@ export interface Product {
   product_documents?: ProductDocument[];
   product_electrical?: ProductElectrical | null;
 }
+
+export type KitSizeClass = "micro" | "small" | "medium" | "large" | "any";
+export type KitPerformanceTier = "basic" | "standard" | "pro";
+export type KitStatus = "draft" | "published" | "archived";
 
 export interface Kit {
   id: string;
@@ -102,6 +175,29 @@ export interface Kit {
   discount_percent: number;
   image_url: string | null;
   is_active: boolean;
+  projectType?: string;
+  ageRange?: string;
+  sizeClass?: KitSizeClass;
+  performanceTier?: KitPerformanceTier;
+  solderingRequired?: boolean;
+  tutorialUrl?: string | null;
+  guideContent?: string | null;
+  learningOutcomes?: string[];
+  estimatedBuildTime?: string | null;
+  images?: string[];
+  tags?: string[];
+  status?: KitStatus;
+  createdBy?: "admin" | "ai";
+  safetyNotes?: string | null;
+  familySlug?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  kit_items?: KitItem[];
+  computed_price_paise?: number;
+  computed_separate_paise?: number;
+  computed_weight_g?: number;
+  in_stock?: boolean;
+  missing_items?: string[];
 }
 
 export interface KitItem {
@@ -109,9 +205,12 @@ export interface KitItem {
   kit_id: string;
   product_id: string;
   quantity: number;
+  role?: string;
   is_optional: boolean;
   is_swappable: boolean;
   swap_group: string | null;
+  allowed_alternatives?: string[];
+  notes?: string | null;
   products?: Product;
 }
 

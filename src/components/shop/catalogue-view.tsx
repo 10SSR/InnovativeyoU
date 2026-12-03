@@ -1,7 +1,65 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { SlidersHorizontal, X, Cpu, ShoppingCart, Layers, ArrowRight, Sparkles, Bookmark } from "lucide-react";
 import type { Category, Product } from "@/types/domain";
-import { ProductCard } from "./product-card";
+import type { SearchIndexItem } from "@/lib/search/engine";
+import { loadSearchIndex } from "@/lib/search/client-cache";
+import {
+  DEFAULT_FILTERS,
+  computeFacets,
+  matchesFilters,
+  parseFiltersFromParams,
+  serializeFiltersToParams,
+  sortItems,
+  type FilterSort,
+  type FilterState,
+} from "@/lib/search/filters";
+import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
+import { useCartStore } from "@/stores/cart-store";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { AmazonFilterSidebar } from "./amazon-filter-sidebar";
+import { ProductCard } from "./product-card";
+
+function productToIndexItem(p: Product, catSlug?: string): SearchIndexItem {
+  const elec = p.product_electrical ?? null;
+  const attrs = p.attributes ?? null;
+  return {
+    id: `product:${p.id}`,
+    entityId: p.id,
+    type: "product",
+    slug: p.slug,
+    name: p.name,
+    brand: p.brand,
+    sku: p.sku,
+    categorySlug: p.categories?.slug ?? catSlug ?? "",
+    categoryName: p.categories?.name ?? "",
+    tags: p.tags ?? [],
+    tagsText: (p.tags ?? []).join(" "),
+    shortDescription: p.short_description ?? "",
+    pricePaise: p.price_paise,
+    mrpPaise: p.mrp_paise,
+    stockQty: p.stock_qty,
+    inStock: p.stock_qty > 0,
+    imageUrl: p.product_images?.[0]?.url ?? null,
+    ratingAvg: p.rating_avg ?? 0,
+    ratingCount: p.rating_count ?? 0,
+    popularityScore: p.popularity_score ?? p.stock_qty,
+    createdAt: p.created_at ?? "",
+    sizeClass: attrs?.size_class ?? undefined,
+    componentRole: elec?.component_role ?? null,
+    voltageMin: elec?.operating_voltage_min ?? null,
+    voltageMax: elec?.operating_voltage_max ?? null,
+    logicLevelV: elec?.logic_level_v ?? null,
+    interfaces: elec?.interfaces ?? [],
+    electricalVerified: elec?.verification_status ?? null,
+    weightG: attrs?.weight_g ?? null,
+    attributes: attrs,
+  };
+}
 
 export function CatalogueView({
   title,
@@ -9,7 +67,6 @@ export function CatalogueView({
   categories,
   activeCategorySlug,
   products,
-  total,
   searchParams,
 }: {
   title: string;
@@ -17,210 +74,558 @@ export function CatalogueView({
   categories: Category[];
   activeCategorySlug?: string;
   products: Product[];
-  total: number;
-  searchParams: {
-    sort?: string;
-    inStock?: string;
-    voltage?: string;
-    iface?: string;
-    page?: string;
-  };
+  total?: number;
+  searchParams: Record<string, string | undefined>;
 }) {
-  const page = Math.max(1, Number(searchParams.page || 1));
-  const totalPages = Math.max(1, Math.ceil(total / 12));
+  const [indexItems, setIndexItems] = useState<SearchIndexItem[] | null>(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [nlPrompt, setNlPrompt] = useState("");
+  const [applyingNl, setApplyingNl] = useState(false);
+  const [savingFilter, setSavingFilter] = useState(false);
 
-  const buildUrl = (overrides: Record<string, string | undefined>) => {
-    const base = activeCategorySlug ? `/categories/${activeCategorySlug}` : "/categories";
+  const [filters, setFilters] = useState<FilterState>(() => {
     const sp = new URLSearchParams();
-    const merged = {
-      sort: searchParams.sort,
-      inStock: searchParams.inStock,
-      voltage: searchParams.voltage,
-      iface: searchParams.iface,
-      page: String(page),
-      ...overrides,
-    };
-    Object.entries(merged).forEach(([k, v]) => {
-      if (v) sp.set(k, v);
+    Object.entries(searchParams).forEach(([k, v]) => {
+      if (v !== undefined) sp.set(k, v);
     });
-    const qs = sp.toString();
-    return qs ? `${base}?${qs}` : base;
+    const parsed = parseFiltersFromParams(sp);
+    return {
+      ...parsed,
+      categorySlug: activeCategorySlug,
+    };
+  });
+
+  const addItem = useCartStore((s) => s.addItem);
+  const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+
+  useEffect(() => {
+    let active = true;
+    loadSearchIndex()
+      .then((state) => {
+        if (active) setIndexItems(state.payload.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updateFilters = (next: FilterState) => {
+    setFilters(next);
+    if (typeof window !== "undefined") {
+      const base = activeCategorySlug ? `/categories/${activeCategorySlug}` : "/categories";
+      const sp = serializeFiltersToParams({ ...next, categorySlug: undefined });
+      const qs = sp.toString();
+      window.history.replaceState(null, "", qs ? `${base}?${qs}` : base);
+    }
   };
+
+  // Base pool: either full loaded index or SSR fallback
+  const baseProductPool = useMemo(() => {
+    if (indexItems) {
+      return indexItems.filter(
+        (i) => i.type === "product" && (!activeCategorySlug || i.categorySlug === activeCategorySlug)
+      );
+    }
+    return products.map((p) => productToIndexItem(p, activeCategorySlug));
+  }, [indexItems, products, activeCategorySlug]);
+
+  const matchingKits = useMemo(() => {
+    if (!indexItems) return [];
+    const kits = indexItems.filter((i) => i.type === "kit");
+    if (!activeCategorySlug) return kits.slice(0, 3);
+    // Match kits relevant to category
+    return kits
+      .filter(
+        (k) =>
+          k.tags.some((t) => activeCategorySlug.includes(t) || t.includes(activeCategorySlug.split("-")[0]!)) ||
+          (activeCategorySlug === "drone-parts" && k.projectType === "drone") ||
+          (activeCategorySlug === "motors" && k.projectType === "robot")
+      )
+      .slice(0, 3);
+  }, [indexItems, activeCategorySlug]);
+
+  const facets = useMemo(
+    () => computeFacets(baseProductPool, filters),
+    [baseProductPool, filters]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const matched = baseProductPool.filter((item) => matchesFilters(item, filters));
+    return sortItems(matched, filters.sort);
+  }, [baseProductPool, filters]);
+
+  const handleApplyNlFilter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nlPrompt.trim()) return;
+    setApplyingNl(true);
+    try {
+      const res = await fetch("/api/search/nl-filter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: nlPrompt }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const f = data.filters;
+      updateFilters({
+        ...filters,
+        maxPricePaise: f.maxPricePaise ?? filters.maxPricePaise,
+        compatibleWith: f.compatibleWith ?? filters.compatibleWith,
+        sizeClasses: f.sizeClasses?.length ? f.sizeClasses : filters.sizeClasses,
+        noSolderingOnly: f.noSolderingOnly ?? filters.noSolderingOnly,
+        beginnerFriendlyOnly: f.beginnerFriendlyOnly ?? filters.beginnerFriendlyOnly,
+      });
+      toast("AI filters applied", { type: "success" });
+    } catch {
+      toast("Could not parse filter request", { type: "error" });
+    } finally {
+      setApplyingNl(false);
+    }
+  };
+
+  const handleSavePreset = async () => {
+    setSavingFilter(true);
+    try {
+      const sp = serializeFiltersToParams({ ...filters, categorySlug: undefined });
+      const res = await fetch("/api/filters/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `${title} (${filteredProducts.length} items)`,
+          queryString: sp.toString(),
+          path: activeCategorySlug ? `/categories/${activeCategorySlug}` : "/categories",
+        }),
+      });
+      if (res.status === 401) {
+        toast("Sign in to save filter presets", { type: "info" });
+        return;
+      }
+      if (!res.ok) throw new Error("Failed");
+      toast("Filter preset saved to your account!", { type: "success" });
+    } catch {
+      toast("Could not save filter preset", { type: "error" });
+    } finally {
+      setSavingFilter(false);
+    }
+  };
+
+  // Active filter chips
+  const activeChips = useMemo(() => {
+    const chips: { key: string; label: string; onRemove: () => void }[] = [];
+    if (!filters.inStockOnly) {
+      chips.push({
+        key: "outOfStock",
+        label: "Include Out of Stock",
+        onRemove: () => updateFilters({ ...filters, inStockOnly: true }),
+      });
+    }
+    if (filters.minPricePaise !== undefined || filters.maxPricePaise !== undefined) {
+      const min = filters.minPricePaise ? `₹${Math.round(filters.minPricePaise / 100)}` : "₹0";
+      const max = filters.maxPricePaise ? `₹${Math.round(filters.maxPricePaise / 100)}` : "Any";
+      chips.push({
+        key: "price",
+        label: `Price: ${min} – ${max}`,
+        onRemove: () =>
+          updateFilters({ ...filters, minPricePaise: undefined, maxPricePaise: undefined }),
+      });
+    }
+    if (filters.compatibleWith) {
+      chips.push({
+        key: "compat",
+        label: `Compatible: ${filters.compatibleWith}`,
+        onRemove: () => updateFilters({ ...filters, compatibleWith: undefined }),
+      });
+    }
+    for (const b of filters.brands) {
+      chips.push({
+        key: `brand-${b}`,
+        label: `Brand: ${b}`,
+        onRemove: () =>
+          updateFilters({ ...filters, brands: filters.brands.filter((x) => x !== b) }),
+      });
+    }
+    for (const sc of filters.sizeClasses) {
+      chips.push({
+        key: `size-${sc}`,
+        label: `Size: ${sc}`,
+        onRemove: () =>
+          updateFilters({
+            ...filters,
+            sizeClasses: filters.sizeClasses.filter((x) => x !== sc),
+          }),
+      });
+    }
+    for (const v of filters.voltages) {
+      chips.push({
+        key: `v-${v}`,
+        label: `${v}V`,
+        onRemove: () =>
+          updateFilters({ ...filters, voltages: filters.voltages.filter((x) => x !== v) }),
+      });
+    }
+    for (const ifc of filters.interfaces) {
+      chips.push({
+        key: `ifc-${ifc}`,
+        label: ifc,
+        onRemove: () =>
+          updateFilters({
+            ...filters,
+            interfaces: filters.interfaces.filter((x) => x !== ifc),
+          }),
+      });
+    }
+    if (filters.onSaleOnly) {
+      chips.push({
+        key: "sale",
+        label: "On Sale",
+        onRemove: () => updateFilters({ ...filters, onSaleOnly: false }),
+      });
+    }
+    if (filters.beginnerFriendlyOnly) {
+      chips.push({
+        key: "beginner",
+        label: "Beginner Friendly",
+        onRemove: () => updateFilters({ ...filters, beginnerFriendlyOnly: false }),
+      });
+    }
+    if (filters.noSolderingOnly) {
+      chips.push({
+        key: "noSolder",
+        label: "No Soldering",
+        onRemove: () => updateFilters({ ...filters, noSolderingOnly: false }),
+      });
+    }
+    if (filters.verifiedOnly) {
+      chips.push({
+        key: "verified",
+        label: "Verified Specs Only",
+        onRemove: () => updateFilters({ ...filters, verifiedOnly: false }),
+      });
+    }
+    return chips;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
+
+  const productById = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <div className="mb-8">
-        <h1 className="font-heading text-3xl font-bold">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl font-bold">{title}</h1>
+          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="lg:hidden"
+          onClick={() => setMobileSheetOpen(true)}
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          Filters {activeChips.length > 0 ? `(${activeChips.length})` : ""}
+        </Button>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
-        {/* Sidebar Filters */}
-        <aside className="space-y-6 rounded-2xl border border-border bg-surface p-5 h-fit">
-          <div>
-            <h2 className="font-heading text-sm font-semibold">Categories</h2>
-            <ul className="mt-2.5 space-y-1 text-sm">
-              <li>
-                <Link
-                  href="/categories"
-                  className={`block rounded-lg px-2.5 py-1.5 ${
-                    !activeCategorySlug
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "text-muted hover:text-text"
-                  }`}
-                >
-                  All Components
-                </Link>
-              </li>
-              {categories.map((cat) => (
-                <li key={cat.id}>
-                  <Link
-                    href={`/categories/${cat.slug}`}
-                    className={`block rounded-lg px-2.5 py-1.5 ${
-                      activeCategorySlug === cat.slug
-                        ? "bg-primary/10 text-primary font-medium"
-                        : "text-muted hover:text-text"
-                    }`}
-                  >
-                    {cat.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+      {/* Matching Kits Strip */}
+      {matchingKits.length > 0 && (
+        <div className="mb-8 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-heading text-sm font-semibold flex items-center gap-2 text-primary">
+              <Layers className="h-4 w-4" />
+              Complete Kits in this Category
+            </h2>
+            <Link href="/kits" className="text-xs text-primary hover:underline">
+              All kits &rarr;
+            </Link>
           </div>
-
-          <div className="border-t border-border pt-4">
-            <h2 className="font-heading text-sm font-semibold">Availability</h2>
-            <div className="mt-2 flex gap-2">
-              <Link href={buildUrl({ inStock: searchParams.inStock === "1" ? undefined : "1", page: "1" })}>
-                <Button
-                  size="sm"
-                  variant={searchParams.inStock === "1" ? "primary" : "outline"}
-                >
-                  In Stock Only
-                </Button>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {matchingKits.map((kit) => (
+              <Link
+                key={kit.id}
+                href={`/kits/${kit.slug}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 hover:border-primary/60 transition-colors"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-text">{kit.name}</p>
+                  <p className="text-xs text-muted capitalize">
+                    {kit.level} &bull; {formatINR(kit.pricePaise)}
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
               </Link>
-            </div>
+            ))}
           </div>
+        </div>
+      )}
 
-          <div className="border-t border-border pt-4">
-            <h2 className="font-heading text-sm font-semibold">Logic / Voltage</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {["3.3", "5", "12"].map((v) => (
-                <Link
-                  key={v}
-                  href={buildUrl({
-                    voltage: searchParams.voltage === v ? undefined : v,
-                    page: "1",
-                  })}
-                >
-                  <Button
-                    size="sm"
-                    variant={searchParams.voltage === v ? "primary" : "outline"}
-                  >
-                    {v}V
-                  </Button>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t border-border pt-4">
-            <h2 className="font-heading text-sm font-semibold">Interface</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {["I2C", "SPI", "UART", "PWM", "WIFI"].map((iface) => (
-                <Link
-                  key={iface}
-                  href={buildUrl({
-                    iface: searchParams.iface === iface ? undefined : iface,
-                    page: "1",
-                  })}
-                >
-                  <Button
-                    size="sm"
-                    variant={searchParams.iface === iface ? "primary" : "outline"}
-                  >
-                    {iface}
-                  </Button>
-                </Link>
-              ))}
-            </div>
-          </div>
+      <div className="grid gap-8 lg:grid-cols-[270px_1fr]">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:block rounded-2xl border border-border bg-surface p-5 h-fit sticky top-20">
+          <AmazonFilterSidebar
+            categories={categories}
+            activeCategorySlug={activeCategorySlug}
+            filters={filters}
+            facets={facets}
+            onChange={updateFilters}
+          />
         </aside>
 
-        {/* Product Grid */}
-        <div className="space-y-6">
+        {/* Results Column */}
+        <div className="space-y-5">
+          {/* AI Natural-Language Filter & Save Search Bar */}
+          <form
+            onSubmit={handleApplyNlFilter}
+            className="flex flex-wrap items-center gap-2 rounded-2xl border border-ai/30 bg-ai/5 p-2.5"
+          >
+            <Sparkles className="ml-1.5 h-4 w-4 text-ai shrink-0" />
+            <input
+              type="text"
+              value={nlPrompt}
+              onChange={(e) => setNlPrompt(e.target.value)}
+              placeholder="AI Filter: e.g. 'sensor under ₹300 compatible with ESP32' or 'small beginner parts'"
+              aria-label="Natural language AI filter"
+              className="h-8 flex-1 min-w-[200px] bg-transparent px-1 text-xs text-text placeholder:text-muted focus:outline-none"
+            />
+            <Button type="submit" size="sm" variant="ai" disabled={applyingNl}>
+              {applyingNl ? "Applying..." : "Apply AI Filter"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleSavePreset}
+              disabled={savingFilter}
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              Save Search
+            </Button>
+          </form>
+
+          {/* Top Sort & Count Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-sm">
             <span className="text-muted">
-              Showing <strong className="text-text">{products.length}</strong> of{" "}
-              <strong className="text-text">{total}</strong> components
+              Showing <strong className="text-text">{filteredProducts.length}</strong>{" "}
+              {filteredProducts.length === 1 ? "component" : "components"}
             </span>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted">Sort:</span>
-              {[
-                { key: "popular", label: "Popular" },
-                { key: "price_asc", label: "Price: Low-High" },
-                { key: "price_desc", label: "Price: High-Low" },
-                { key: "newest", label: "Newest" },
-              ].map((s) => (
-                <Link key={s.key} href={buildUrl({ sort: s.key, page: "1" })}>
-                  <Button
-                    size="sm"
-                    variant={(searchParams.sort ?? "popular") === s.key ? "secondary" : "ghost"}
-                  >
-                    {s.label}
-                  </Button>
-                </Link>
-              ))}
+              <label htmlFor="catalogue-sort" className="text-xs text-muted">
+                Sort by:
+              </label>
+              <select
+                id="catalogue-sort"
+                value={filters.sort}
+                onChange={(e) =>
+                  updateFilters({ ...filters, sort: e.target.value as FilterSort })
+                }
+                className="h-8 rounded-lg border border-border bg-bg px-2.5 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="relevance">Relevance</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="popularity">Popularity</option>
+                <option value="newest">Newest</option>
+                <option value="rating">Customer Rating</option>
+              </select>
             </div>
           </div>
 
-          {products.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-surface p-12 text-center">
-              <p className="font-heading text-lg font-semibold">No matching components</p>
-              <p className="mt-1 text-sm text-muted">
-                Try clearing filters or use Smart Search to describe what you need.
-              </p>
-              <div className="mt-4 flex justify-center gap-3">
-                <Link href={activeCategorySlug ? `/categories/${activeCategorySlug}` : "/categories"}>
-                  <Button variant="outline">Clear Filters</Button>
-                </Link>
-                <Link href="/search">
-                  <Button>Smart Search</Button>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+          {/* Active Filter Chips */}
+          {activeChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onRemove}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <span>{chip.label}</span>
+                  <X className="h-3 w-3" />
+                </button>
               ))}
+              <button
+                type="button"
+                onClick={() =>
+                  updateFilters({
+                    ...DEFAULT_FILTERS,
+                    categorySlug: activeCategorySlug,
+                  })
+                }
+                className="text-xs font-medium text-muted hover:text-text underline ml-1"
+              >
+                Clear all
+              </button>
             </div>
           )}
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-4">
-              {page > 1 && (
-                <Link href={buildUrl({ page: String(page - 1) })}>
-                  <Button variant="outline" size="sm">
-                    Previous
-                  </Button>
-                </Link>
-              )}
-              <span className="text-xs text-muted px-2">
-                Page {page} of {totalPages}
-              </span>
-              {page < totalPages && (
-                <Link href={buildUrl({ page: String(page + 1) })}>
-                  <Button variant="outline" size="sm">
-                    Next
-                  </Button>
-                </Link>
-              )}
+          {/* Product Grid */}
+          {filteredProducts.length === 0 ? (
+            <div className="rounded-2xl border border-border bg-surface p-10 text-center space-y-3">
+              <p className="font-heading text-lg font-semibold">No components match those filters</p>
+              <p className="text-sm text-muted">
+                Try clearing a few filters or including out-of-stock items.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  updateFilters({
+                    ...DEFAULT_FILTERS,
+                    categorySlug: activeCategorySlug,
+                    inStockOnly: false,
+                  })
+                }
+              >
+                Reset Filters
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredProducts.map((item) => {
+                const full = productById.get(item.entityId);
+                if (full) {
+                  return <ProductCard key={item.id} product={full} />;
+                }
+                const discount = calculateDiscountPercent(item.mrpPaise, item.pricePaise);
+                return (
+                  <div
+                    key={item.id}
+                    className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition-all hover:border-primary/50 hover:shadow-md"
+                  >
+                    <Link href={`/products/${item.slug}`} className="block space-y-3">
+                      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-2">
+                        {item.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Cpu className="h-12 w-12 text-muted/60" />
+                        )}
+                        {discount > 0 && (
+                          <Badge variant="accent" className="absolute left-2.5 top-2.5">
+                            {discount}% OFF
+                          </Badge>
+                        )}
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-xs text-muted">
+                          <span>{item.brand}</span>
+                          <span className="font-mono text-[11px]">{item.sku}</span>
+                        </div>
+                        <h3 className="mt-1 font-heading text-base font-semibold text-text line-clamp-2 group-hover:text-primary">
+                          {item.name}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted line-clamp-2">
+                          {item.shortDescription}
+                        </p>
+                      </div>
+                    </Link>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
+                      <div>
+                        <span className="font-heading text-lg font-bold text-text">
+                          {formatINR(item.pricePaise)}
+                        </span>
+                        <div className="text-[11px]">
+                          {item.inStock ? (
+                            <span className="text-success">In Stock</span>
+                          ) : (
+                            <span className="text-danger">Out of Stock</span>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={!item.inStock}
+                        onClick={() => {
+                          addItem({
+                            productId: item.entityId,
+                            slug: item.slug,
+                            name: item.name,
+                            sku: item.sku,
+                            pricePaise: item.pricePaise,
+                            mrpPaise: item.mrpPaise,
+                            gstRate: 18,
+                            imageUrl: item.imageUrl,
+                            stockQty: item.stockQty,
+                          });
+                          toast("Added to cart", { description: item.name, type: "success" });
+                          setDrawerOpen(true);
+                        }}
+                      >
+                        <ShoppingCart className="h-3.5 w-3.5" />
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Mobile Bottom Sheet */}
+      {mobileSheetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col justify-end lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filter components"
+        >
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileSheetOpen(false)}
+          />
+          <div className="relative z-10 flex max-h-[85vh] flex-col rounded-t-3xl border-t border-border bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
+              <span className="font-heading text-base font-semibold">Filters</span>
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                aria-label="Close filters"
+                className="rounded-lg p-1 text-muted hover:text-text"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5">
+              <AmazonFilterSidebar
+                categories={categories}
+                activeCategorySlug={activeCategorySlug}
+                filters={filters}
+                facets={facets}
+                onChange={updateFilters}
+              />
+            </div>
+            <div className="border-t border-border bg-bg p-4 flex items-center gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() =>
+                  updateFilters({
+                    ...DEFAULT_FILTERS,
+                    categorySlug: activeCategorySlug,
+                  })
+                }
+              >
+                Clear All
+              </Button>
+              <Button className="flex-1" onClick={() => setMobileSheetOpen(false)}>
+                Show {filteredProducts.length} results
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

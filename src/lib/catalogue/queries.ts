@@ -220,19 +220,54 @@ export async function getActiveKits(): Promise<(Kit & { kit_items: KitItem[] })[
       prodSnap.docs.map((d) => [d.id, { ...(d.data() as Product), id: d.id }])
     );
 
-    return kitSnap.docs.map((d) => {
+    const results: (Kit & { kit_items: KitItem[] })[] = [];
+    for (const d of kitSnap.docs) {
       const kitData = d.data() as Kit & { items?: Omit<KitItem, "products">[] };
+      if (kitData.status && kitData.status !== "published") continue;
+
       const kitItems: KitItem[] = (kitData.items ?? []).map((item) => ({
         ...item,
         kit_id: d.id,
         products: prodById.get(item.product_id),
       }));
-      return {
+
+      let separatePaise = 0;
+      let weightG = 0;
+      let inStock = true;
+      const missingItems: string[] = [];
+
+      for (const ki of kitItems) {
+        if (!ki.products) {
+          if (!ki.is_optional) {
+            inStock = false;
+            missingItems.push(ki.product_id);
+          }
+          continue;
+        }
+        separatePaise += ki.products.price_paise * ki.quantity;
+        weightG += (ki.products.attributes?.weight_g ?? 0) * ki.quantity;
+        if (!ki.is_optional && ki.products.stock_qty < ki.quantity) {
+          inStock = false;
+          missingItems.push(ki.products.name);
+        }
+      }
+
+      const discount = Number(kitData.discount_percent ?? 0);
+      const computedPricePaise = Math.round(separatePaise * (1 - discount / 100));
+
+      results.push({
         ...kitData,
         id: d.id,
         kit_items: kitItems,
-      };
-    });
+        computed_separate_paise: separatePaise,
+        computed_price_paise: computedPricePaise,
+        computed_weight_g: weightG,
+        in_stock: inStock,
+        missing_items: missingItems,
+      });
+    }
+
+    return results;
   } catch {
     return [];
   }

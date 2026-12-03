@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
   Search,
@@ -17,6 +17,7 @@ import {
 import { BrandLogo } from "./brand-logo";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "@/components/ui/button";
+import { LiveSearchInput } from "@/components/shop/live-search-input";
 import { useCartStore } from "@/stores/cart-store";
 import { cn } from "@/lib/utils/cn";
 
@@ -30,21 +31,12 @@ const navLinks = [
 
 export function Header() {
   const pathname = usePathname();
-  const router = useRouter();
-  const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const items = useCartStore((s) => s.items);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
   const totalCount = items.reduce((sum, i) => sum + i.quantity, 0);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
-    setMobileOpen(false);
-  };
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-bg/85 backdrop-blur-md">
@@ -76,23 +68,22 @@ export function Header() {
           </nav>
         </div>
 
-        <form
-          onSubmit={handleSearch}
-          className="hidden md:flex flex-1 max-w-md items-center relative"
-          role="search"
-        >
-          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search ESP32, sensors, motors, or ask what to build..."
-            aria-label="Search components and kits"
-            className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-4 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          />
-        </form>
+        <div className="hidden md:flex flex-1 max-w-md items-center">
+          <LiveSearchInput variant="header" />
+        </div>
 
         <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setMobileSearchOpen(true)}
+            aria-label="Open search"
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+
           <ThemeToggle />
 
           <Link
@@ -145,17 +136,6 @@ export function Header() {
 
       {mobileOpen && (
         <div className="border-t border-border bg-surface px-4 py-4 lg:hidden">
-          <form onSubmit={handleSearch} className="mb-3 flex items-center relative" role="search">
-            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-muted" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search components, kits, or project ideas..."
-              aria-label="Search components"
-              className="h-10 w-full rounded-xl border border-border bg-bg pl-9 pr-4 text-sm text-text placeholder:text-muted"
-            />
-          </form>
           <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
             {navLinks.map((link) => (
               <Link
@@ -178,6 +158,36 @@ export function Header() {
               Wishlist
             </Link>
           </nav>
+        </div>
+      )}
+
+      {/* Full-screen mobile search overlay */}
+      {mobileSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-bg/95 backdrop-blur-md p-4 md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile search"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-heading text-sm font-semibold text-text">
+              Search InnovativeyoU
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setMobileSearchOpen(false)}
+              aria-label="Close search"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </div>
+          <LiveSearchInput
+            variant="mobile-overlay"
+            autoFocus
+            onMobileClose={() => setMobileSearchOpen(false)}
+          />
         </div>
       )}
     </header>

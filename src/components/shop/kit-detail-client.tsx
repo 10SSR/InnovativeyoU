@@ -11,6 +11,12 @@ import {
   AlertTriangle,
   XCircle,
   HelpCircle,
+  Sparkles,
+  Clock,
+  ShieldAlert,
+  BookOpen,
+  Scale,
+  Wrench,
 } from "lucide-react";
 import type { Kit, KitItem, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -25,13 +31,15 @@ export function KitDetailClient({
   kit,
   items,
   swapCandidates,
+  familyVariants = [],
 }: {
   kit: Kit;
   items: KitItem[];
   swapCandidates: Product[];
+  familyVariants?: Kit[];
 }) {
   const router = useRouter();
-  const addItem = useCartStore((s) => s.addItem);
+  const addKit = useCartStore((s) => s.addKit);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
   const [selectedProducts, setSelectedProducts] = useState<Record<string, Product>>(() => {
@@ -43,9 +51,11 @@ export function KitDetailClient({
     }
     return map;
   });
+  const [excludedOptionalIds, setExcludedOptionalIds] = useState<Set<string>>(new Set());
   const [savingProject, setSavingProject] = useState(false);
 
   const activeItems = items
+    .filter((item) => !excludedOptionalIds.has(item.id))
     .map((item) => ({
       item,
       product: selectedProducts[item.id] ?? item.products,
@@ -56,8 +66,16 @@ export function KitDetailClient({
     (sum, { item, product }) => sum + product.price_paise * item.quantity,
     0
   );
-  const kitPricePaise = Math.round(
-    separateTotalPaise * (1 - Number(kit.discount_percent) / 100)
+  const discountPercent = Number(kit.discount_percent ?? 0);
+  const kitPricePaise = Math.round(separateTotalPaise * (1 - discountPercent / 100));
+  const savingsPaise = Math.max(0, separateTotalPaise - kitPricePaise);
+  const totalWeightG = activeItems.reduce(
+    (sum, { item, product }) => sum + (product.attributes?.weight_g ?? 0) * item.quantity,
+    0
+  );
+
+  const outOfStockRequired = activeItems.filter(
+    ({ item, product }) => !item.is_optional && product.stock_qty < item.quantity
   );
 
   const compatReport = evaluateCompatibility(
@@ -71,26 +89,40 @@ export function KitDetailClient({
   );
 
   const handleAddKitToCart = () => {
-    let added = 0;
-    for (const { item, product } of activeItems) {
-      if (product.stock_qty <= 0) continue;
-      addItem(
-        {
-          productId: product.id,
-          slug: product.slug,
-          name: product.name,
-          sku: product.sku,
-          pricePaise: product.price_paise,
-          mrpPaise: product.mrp_paise,
-          gstRate: Number(product.gst_rate),
-          imageUrl: product.product_images?.[0]?.url ?? null,
-          stockQty: product.stock_qty,
-        },
-        item.quantity
-      );
-      added++;
+    const inStockEntries = activeItems.filter(({ product }) => product.stock_qty > 0);
+    if (inStockEntries.length === 0) {
+      toast("No in-stock items to add", { type: "warning" });
+      return;
     }
-    toast(`Added ${added} kit components to cart`, { type: "success" });
+
+    const requiredProductIds = activeItems
+      .filter(({ item }) => !item.is_optional)
+      .map(({ product }) => product.id);
+
+    addKit({
+      kitId: kit.id,
+      kitName: kit.name,
+      kitImageUrl: kit.image_url ?? kit.images?.[0] ?? null,
+      discountPercent,
+      requiredProductIds,
+      items: inStockEntries.map(({ item, product }) => ({
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        sku: product.sku,
+        pricePaise: product.price_paise,
+        mrpPaise: product.mrp_paise,
+        gstRate: Number(product.gst_rate ?? 18),
+        imageUrl: product.product_images?.[0]?.url ?? null,
+        stockQty: product.stock_qty,
+        quantity: item.quantity,
+        kitIsRequired: !item.is_optional,
+        kitSwappable: item.is_swappable,
+        kitSwapGroup: item.swap_group,
+      })),
+    });
+
+    toast(`Added ${kit.name} (${inStockEntries.length} parts) to cart`, { type: "success" });
     setDrawerOpen(true);
   };
 
@@ -103,7 +135,7 @@ export function KitDetailClient({
         body: JSON.stringify({
           name: `${kit.name} Build`,
           description: kit.description,
-          category: kit.level,
+          category: kit.projectType ?? kit.level,
           items: activeItems.map(({ item, product }) => ({
             productId: product.id,
             quantity: item.quantity,
@@ -138,46 +170,132 @@ export function KitDetailClient({
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2">
+        <div className="space-y-3 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="primary" className="capitalize">
               {kit.level}
             </Badge>
-            <Badge variant="accent">Save {Number(kit.discount_percent)}%</Badge>
+            {kit.performanceTier && (
+              <Badge variant="accent" className="capitalize">
+                {kit.performanceTier} Tier
+              </Badge>
+            )}
+            {kit.sizeClass && kit.sizeClass !== "any" && (
+              <Badge variant="muted" className="capitalize">
+                {kit.sizeClass} Size
+              </Badge>
+            )}
+            {kit.ageRange && <Badge variant="muted">Ages {kit.ageRange}</Badge>}
+            {kit.solderingRequired === false && (
+              <Badge variant="success">No Soldering Needed</Badge>
+            )}
+            {discountPercent > 0 && (
+              <Badge variant="accent">Save {discountPercent}%</Badge>
+            )}
             <span className="text-xs text-muted font-mono">Difficulty: {kit.difficulty}</span>
           </div>
+
           <h1 className="font-heading text-3xl font-bold">{kit.name}</h1>
           <p className="text-sm text-muted">{kit.description}</p>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
+            {kit.estimatedBuildTime && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5 text-primary" />
+                Build time: <strong className="text-text">{kit.estimatedBuildTime}</strong>
+              </span>
+            )}
+            {totalWeightG > 0 && (
+              <span className="inline-flex items-center gap-1">
+                <Scale className="h-3.5 w-3.5 text-primary" />
+                Est. weight: <strong className="text-text">{totalWeightG}g</strong>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <Wrench className="h-3.5 w-3.5 text-primary" />
+              {kit.solderingRequired ? "Soldering required" : "Solderless / plug-and-play"}
+            </span>
+          </div>
+
+          {/* Tier / Size Variant Switcher */}
+          {familyVariants.length > 1 && (
+            <div className="pt-2 space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Choose Tier / Size Variant
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {familyVariants.map((v) => {
+                  const active = v.slug === kit.slug;
+                  return (
+                    <Link
+                      key={v.id}
+                      href={`/kits/${v.slug}`}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-surface text-muted hover:border-primary/50 hover:text-text"
+                      }`}
+                    >
+                      <span className="capitalize">{v.performanceTier ?? v.level}</span>
+                      {v.sizeClass && v.sizeClass !== "any" ? ` (${v.sizeClass})` : ""}
+                      {v.computed_price_paise ? ` • ${formatINR(v.computed_price_paise)}` : ""}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
-        <Card className="w-full sm:w-80">
+        <Card className="w-full sm:w-84">
           <CardContent className="pt-5 space-y-3">
             <div className="flex items-baseline justify-between">
-              <span className="text-xs text-muted">Separate parts</span>
+              <span className="text-xs text-muted">Buying separately</span>
               <span className="text-sm text-muted line-through font-mono">
                 {formatINR(separateTotalPaise)}
               </span>
             </div>
             <div className="flex items-baseline justify-between">
-              <span className="text-sm font-medium">Kit Bundle Price</span>
+              <span className="text-sm font-medium">Complete Kit Price</span>
               <span className="font-heading text-2xl font-bold text-primary">
                 {formatINR(kitPricePaise)}
               </span>
             </div>
-            <Button onClick={handleAddKitToCart} className="w-full">
+            {savingsPaise > 0 && (
+              <p className="text-xs text-success text-right font-medium">
+                You save {formatINR(savingsPaise)} ({discountPercent}% bundle discount)
+              </p>
+            )}
+
+            {outOfStockRequired.length > 0 && (
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning">
+                Out of stock: {outOfStockRequired.map((e) => e.product.name).join(", ")}. Swap or check substitutes below.
+              </div>
+            )}
+
+            <Button onClick={handleAddKitToCart} className="w-full" size="lg">
               <ShoppingCart className="h-4 w-4" />
-              Add Kit to Cart
+              Add Complete Kit to Cart
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleSaveAsProject}
-              disabled={savingProject}
-              className="w-full"
-            >
-              <FolderPlus className="h-4 w-4" />
-              {savingProject ? "Creating Project..." : "Save as Project"}
-            </Button>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSaveAsProject}
+                disabled={savingProject}
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                {savingProject ? "Saving..." : "Save Project"}
+              </Button>
+              <Link href={`/assistant?q=${encodeURIComponent(`Help me build and customize the ${kit.name}`)}`}>
+                <Button type="button" variant="ai" size="sm" className="w-full">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Ask AI
+                </Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -197,47 +315,103 @@ export function KitDetailClient({
         </Badge>
       </div>
 
-      {/* Components & Swaps */}
+      {/* Components & Customizations */}
       <Card>
         <CardHeader>
-          <CardTitle>Included Components &amp; Customizations</CardTitle>
+          <CardTitle>Included Components &amp; Customizations ({activeItems.length} parts)</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-border">
-          {activeItems.map(({ item, product }) => {
+          {items.map((item) => {
+            const isExcluded = excludedOptionalIds.has(item.id);
+            const product = selectedProducts[item.id] ?? item.products;
+            if (!product) return null;
+
             const options = item.is_swappable
               ? swapCandidates.filter((p) => {
+                  if (item.allowed_alternatives && item.allowed_alternatives.length > 0) {
+                    return item.allowed_alternatives.includes(p.id) || p.id === product.id;
+                  }
                   if (item.swap_group === "mcu") {
                     return p.product_electrical?.component_role === "mcu";
                   }
                   if (item.swap_group === "driver") {
                     return p.product_electrical?.component_role === "motor_driver";
                   }
-                  return true;
+                  return p.category_id === product.category_id;
                 })
               : [];
 
             return (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-3.5 text-sm"
+                className={`flex flex-wrap items-center justify-between gap-4 py-3.5 text-sm ${
+                  isExcluded ? "opacity-50" : ""
+                }`}
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/products/${product.slug}`}
-                      className="font-medium hover:text-primary"
-                    >
-                      {product.name}
-                    </Link>
-                    <Badge variant="default">Qty {item.quantity}</Badge>
-                    {item.is_optional && <Badge variant="muted">Optional</Badge>}
-                    {item.is_swappable && <Badge variant="ai">Swappable</Badge>}
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-2">
+                    {product.product_images?.[0]?.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={product.product_images[0].url}
+                        alt={product.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Cpu className="h-5 w-5 text-muted" />
+                    )}
                   </div>
-                  <p className="text-xs text-muted font-mono">{product.sku}</p>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        href={`/products/${product.slug}`}
+                        className="font-medium hover:text-primary"
+                      >
+                        {product.name}
+                      </Link>
+                      <Badge variant="default">Qty {item.quantity}</Badge>
+                      {item.role && (
+                        <Badge variant="muted" className="capitalize">
+                          {item.role}
+                        </Badge>
+                      )}
+                      {item.is_optional ? (
+                        <Badge variant="muted">Optional</Badge>
+                      ) : (
+                        <Badge variant="primary">Required</Badge>
+                      )}
+                      {item.is_swappable && <Badge variant="ai">Swappable</Badge>}
+                    </div>
+                    <p className="text-xs text-muted font-mono">
+                      {product.sku} &bull;{" "}
+                      {product.stock_qty >= item.quantity ? (
+                        <span className="text-success">In stock ({product.stock_qty})</span>
+                      ) : (
+                        <span className="text-danger">Out of stock</span>
+                      )}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {item.is_swappable && options.length > 1 && (
+                  {item.is_optional && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExcludedOptionalIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(item.id)) next.delete(item.id);
+                          else next.add(item.id);
+                          return next;
+                        });
+                      }}
+                      className="rounded-lg border border-border px-2.5 py-1 text-xs hover:border-primary"
+                    >
+                      {isExcluded ? "Include" : "Remove"}
+                    </button>
+                  )}
+
+                  {item.is_swappable && options.length > 1 && !isExcluded && (
                     <select
                       value={product.id}
                       onChange={(e) => {
@@ -256,8 +430,9 @@ export function KitDetailClient({
                       ))}
                     </select>
                   )}
+
                   <span className="font-mono font-semibold w-20 text-right">
-                    {formatINR(product.price_paise * item.quantity)}
+                    {isExcluded ? "—" : formatINR(product.price_paise * item.quantity)}
                   </span>
                 </div>
               </div>
@@ -265,6 +440,65 @@ export function KitDetailClient({
           })}
         </CardContent>
       </Card>
+
+      {/* Learning Outcomes, Safety & Guide */}
+      <div className="grid gap-6 md:grid-cols-2">
+        {kit.learningOutcomes && kit.learningOutcomes.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary" />
+                What You&apos;ll Learn
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-2 text-sm text-muted">
+                {kit.learningOutcomes.map((outcome, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
+                    <span>{outcome}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+
+        {kit.safetyNotes && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-warning" />
+                Safety &amp; Supervision Notes
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted leading-relaxed">{kit.safetyNotes}</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {(kit.guideContent || kit.tutorialUrl) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Build Guide &amp; Tutorial</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted">
+            {kit.guideContent && <p className="whitespace-pre-line">{kit.guideContent}</p>}
+            {kit.tutorialUrl && (
+              <a
+                href={kit.tutorialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-primary font-medium hover:underline"
+              >
+                Open full wiring &amp; code tutorial &rarr;
+              </a>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
