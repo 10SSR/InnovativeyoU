@@ -1,329 +1,703 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import {
-  Search,
-  ShoppingCart,
-  Sparkles,
-  Menu,
-  X,
-  Heart,
-  ChevronDown,
-  Home,
-  Cpu,
-  FolderKanban,
-  HelpCircle,
-  Mail,
-  Layers,
-  User,
-} from "lucide-react";
-import { onAuthStateChanged } from "firebase/auth";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { BrandLogo } from "./brand-logo";
-import { ThemeToggle } from "./theme-toggle";
-import { Button } from "@/components/ui/button";
-import { LiveSearchInput } from "@/components/shop/live-search-input";
 import { useCartStore } from "@/stores/cart-store";
-import { cn } from "@/lib/utils/cn";
+import { sanitizeSearchQuery } from "@/lib/search/config";
+import type MiniSearch from "minisearch";
+import {
+  createSearchEngine,
+  EMPTY_SEARCH_RESULTS,
+  runLocalSearch,
+  type SearchIndexItem,
+  type SearchIndexPayload,
+  type SearchResults,
+} from "@/lib/search/engine";
+import { formatINR } from "@/lib/utils/format";
+import type { Category } from "@/types/domain";
+import { SignInModal } from "@/components/auth/signin-modal";
 
-const productDropdownLinks = [
-  { href: "/categories", label: "All Categories" },
-  { href: "/categories/microcontrollers", label: "Microcontrollers & Dev Boards" },
-  { href: "/categories/sensors", label: "Sensors & Modules" },
-  { href: "/categories/motors-drivers", label: "Motors & Drivers" },
-  { href: "/categories/drone-parts", label: "Drones & Accessories" },
-  { href: "/categories/batteries-power", label: "Power & Batteries" },
+const RESOURCE_LINKS = [
+  { href: "/compatibility", label: "Compatibility Checker" },
+  { href: "/workspace", label: "Project Workspace" },
+  { href: "/faq", label: "FAQ" },
+  { href: "/contact", label: "Contact Support" },
 ];
 
-const resourceDropdownLinks = [
-  { href: "/compatibility", label: "Compatibility Checker", Icon: Cpu },
-  { href: "/workspace", label: "Project Workspace", Icon: FolderKanban },
-  { href: "/faq", label: "FAQ", Icon: HelpCircle },
-  { href: "/contact", label: "Contact Support", Icon: Mail },
-];
+interface SearchRowOption {
+  href: string;
+  label: string;
+}
 
-export function Header() {
+export function SiteHeader() {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const headerRef = useRef<HTMLElement>(null);
+  const productsTriggerRef = useRef<HTMLButtonElement>(null);
+  const resourcesTriggerRef = useRef<HTMLButtonElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
+  const signinTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [mounted, setMounted] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [openMenu, setOpenMenu] = useState<"products" | "resources" | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<"products" | "resources" | "account" | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+
+  // Auth state
   const [signedIn, setSignedIn] = useState(false);
+  const [userLabel, setUserLabel] = useState<string>("Account");
+  const [signInModalOpen, setSignInModalOpen] = useState(false);
+  const [signInRedirect, setSignInRedirect] = useState<string | undefined>(undefined);
+
+  // Cart count
   const items = useCartStore((s) => s.items);
-  const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+  const totalCount = mounted ? items.reduce((sum, i) => sum + i.quantity, 0) : 0;
 
-  const totalCount = items.reduce((sum, i) => sum + i.quantity, 0);
+  // Search state
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<SearchResults>(EMPTY_SEARCH_RESULTS);
+  const [activeRowIndex, setActiveRowIndex] = useState(-1);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const indexCacheRef = useRef<SearchIndexPayload | null>(null);
+  const engineCacheRef = useRef<MiniSearch<SearchIndexItem> | null>(null);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Auth subscription
   useEffect(() => {
     try {
       const auth = getFirebaseAuth();
       return onAuthStateChanged(auth, (user) => {
         setSignedIn(Boolean(user));
+        setUserLabel(user?.displayName || user?.email?.split("@")[0] || "Account");
       });
     } catch {
       return undefined;
     }
   }, []);
 
-  const isActive = (href: string) =>
-    href === "/"
-      ? pathname === "/"
-      : pathname === href || pathname.startsWith(`${href}/`);
+  // Fetch categories for Products dropdown
+  useEffect(() => {
+    let active = true;
+    fetch("/api/categories")
+      .then((res) => (res.ok ? res.json() : { categories: [] }))
+      .then((data) => {
+        if (active && Array.isArray(data.categories)) {
+          setCategories(data.categories);
+        }
+      })
+      .catch(() => {
+        if (active) setCategories([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Close menus on route change
+  useEffect(() => {
+    setOpenDropdown(null);
+    setMobileOpen(false);
+    setSearchOpen(false);
+  }, [pathname]);
+
+  // Outside click & Escape handling for dropdowns and search
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
+        setSearchOpen(false);
+        setActiveRowIndex(-1);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (openDropdown === "products") {
+          setOpenDropdown(null);
+          productsTriggerRef.current?.focus();
+        } else if (openDropdown === "resources") {
+          setOpenDropdown(null);
+          resourcesTriggerRef.current?.focus();
+        } else if (openDropdown === "account") {
+          setOpenDropdown(null);
+          accountTriggerRef.current?.focus();
+        } else if (searchOpen) {
+          setSearchOpen(false);
+          setActiveRowIndex(-1);
+          searchInputRef.current?.focus();
+        }
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openDropdown, searchOpen]);
+
+  // Debounced live search (200ms after 2 chars)
+  useEffect(() => {
+    const trimmed = sanitizeSearchQuery(query);
+    if (trimmed.length < 2) {
+      searchAbortRef.current?.abort();
+      setSearchResults(EMPTY_SEARCH_RESULTS);
+      setSearchError(null);
+      setSearchLoading(false);
+      setSearchOpen(false);
+      setActiveRowIndex(-1);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setSearchLoading(true);
+      setSearchError(null);
+      setSearchOpen(true);
+
+      try {
+        let payload = indexCacheRef.current;
+        if (!payload) {
+          const res = await fetch("/api/search/index", { signal: controller.signal });
+          if (!res.ok) throw new Error("Search index unavailable");
+          payload = (await res.json()) as SearchIndexPayload;
+          if (!controller.signal.aborted) {
+            indexCacheRef.current = payload;
+            engineCacheRef.current = createSearchEngine(payload.items ?? []);
+          }
+        }
+        if (controller.signal.aborted) return;
+        const itemsList = payload.items ?? [];
+        const engine = engineCacheRef.current ?? createSearchEngine(itemsList);
+        engineCacheRef.current = engine;
+        const computed = runLocalSearch(engine, itemsList, trimmed, {
+          synonyms: payload.synonyms,
+          kitLimit: 4,
+          productLimit: 6,
+        });
+        setSearchResults(computed);
+        setActiveRowIndex(-1);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setSearchError("Search is unavailable right now");
+        setSearchResults(EMPTY_SEARCH_RESULTS);
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearchLoading(false);
+        }
+      }
+    }, 200);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  // Flatten selectable rows for arrow-key navigation
+  const flatRows: SearchRowOption[] = useMemo(() => {
+    const rows: SearchRowOption[] = [];
+    for (const kit of searchResults.kits.slice(0, 4)) {
+      rows.push({ href: `/kits/${kit.slug}`, label: kit.name });
+    }
+    for (const product of searchResults.products.slice(0, 6)) {
+      rows.push({ href: `/products/${product.slug}`, label: product.name });
+    }
+    const trimmed = sanitizeSearchQuery(query);
+    if (rows.length === 0 && trimmed.length >= 2 && !searchLoading && !searchError) {
+      rows.push({ href: `/ai?q=${encodeURIComponent(trimmed)}`, label: "Ask the AI assistant" });
+    }
+    return rows;
+  }, [searchResults, query, searchLoading, searchError]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = sanitizeSearchQuery(query);
+    if (!trimmed) return;
+    if (activeRowIndex >= 0 && flatRows[activeRowIndex]) {
+      setSearchOpen(false);
+      router.push(flatRows[activeRowIndex].href);
+      return;
+    }
+    setSearchOpen(false);
+    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!searchOpen || flatRows.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveRowIndex((prev) => (prev + 1) % flatRows.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveRowIndex((prev) => (prev <= 0 ? flatRows.length - 1 : prev - 1));
+    }
+  };
+
+  const openSignIn = useCallback((redirect?: string) => {
+    setSignInRedirect(redirect);
+    setSignInModalOpen(true);
+  }, []);
+
+  const handleSignOut = async () => {
+    setOpenDropdown(null);
+    try {
+      const auth = getFirebaseAuth();
+      await signOut(auth);
+      await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
+      router.refresh();
+    } catch {
+      // ignore
+    }
+  };
+
+  const trimmedQuery = sanitizeSearchQuery(query);
+  const hasMatches = searchResults.kits.length > 0 || searchResults.products.length > 0;
 
   return (
-    <header
-      className="sticky top-0 z-40 px-3 pt-2.5 sm:px-6"
-      onMouseLeave={() => setOpenMenu(null)}
-    >
-      <div className="iyu-glass-nav mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 rounded-full px-4 sm:px-5">
-        <div className="flex items-center gap-4">
-          <BrandLogo showTagline />
-
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+    <>
+      <header className="iyu-header" ref={headerRef}>
+        <div className="iyu-wrap">
+          <div className="iyu-header__bar iyu-glass">
             <Link
+              className="iyu-brand"
               href="/"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                isActive("/")
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-primary dark:text-primary-fg"
-                  : "text-muted hover:bg-surface/80 hover:text-text"
-              )}
+              aria-label="InnovativeyoU home"
+              data-testid="brand"
             >
-              <Home className="h-3.5 w-3.5" />
-              Home
+              <svg className="iyu-brand__mark" viewBox="0 0 40 40" aria-hidden="true">
+                <rect x="7" y="8" width="6" height="24" rx="3" fill="#7c9bff" />
+                <path
+                  d="M17 8v14a8 8 0 0 0 16 0V8"
+                  fill="none"
+                  stroke="#0f1b33"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span className="iyu-brand__text">
+                <span className="iyu-brand__name">InnovativeyoU</span>
+                <span className="iyu-brand__tag">Dream · Design · Build</span>
+              </span>
             </Link>
 
-            {/* Products dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenMenu("products")}
+            <nav
+              className="iyu-nav"
+              id="site-nav"
+              aria-label="Main"
+              data-open={mobileOpen ? "true" : undefined}
             >
+              <ul className="iyu-nav__list">
+                <li>
+                  <Link
+                    className="iyu-nav__link"
+                    href="/"
+                    aria-current={pathname === "/" ? "page" : undefined}
+                    data-testid="nav-home"
+                  >
+                    <svg aria-hidden="true">
+                      <use href="#i-home" />
+                    </svg>
+                    Home
+                  </Link>
+                </li>
+
+                <li className="iyu-dropdown">
+                  <button
+                    ref={productsTriggerRef}
+                    className="iyu-nav__trigger"
+                    type="button"
+                    aria-expanded={openDropdown === "products"}
+                    aria-controls="menu-products"
+                    data-testid="nav-products-trigger"
+                    onClick={() =>
+                      setOpenDropdown((prev) => (prev === "products" ? null : "products"))
+                    }
+                  >
+                    Products
+                    <svg aria-hidden="true">
+                      <use href="#i-chev" />
+                    </svg>
+                  </button>
+                  <ul
+                    className="iyu-dropdown__menu iyu-glass"
+                    id="menu-products"
+                    hidden={openDropdown !== "products"}
+                    data-testid="nav-products-menu"
+                    data-source="categories"
+                  >
+                    {categories.length > 0 ? (
+                      <>
+                        {categories.map((cat) => (
+                          <li key={cat.id}>
+                            <Link
+                              className="iyu-dropdown__item"
+                              href={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                              onClick={() => setOpenDropdown(null)}
+                            >
+                              {cat.name}
+                            </Link>
+                          </li>
+                        ))}
+                        <li>
+                          <Link
+                            className="iyu-dropdown__item"
+                            href="/shop"
+                            onClick={() => setOpenDropdown(null)}
+                          >
+                            All products
+                          </Link>
+                        </li>
+                      </>
+                    ) : (
+                      <li>
+                        <Link
+                          className="iyu-dropdown__item"
+                          href="/shop"
+                          onClick={() => setOpenDropdown(null)}
+                        >
+                          All products
+                        </Link>
+                      </li>
+                    )}
+                  </ul>
+                </li>
+
+                <li>
+                  <Link
+                    className="iyu-nav__link"
+                    href="/kits"
+                    aria-current={pathname.startsWith("/kits") ? "page" : undefined}
+                    data-testid="nav-kits"
+                  >
+                    Project Kits
+                  </Link>
+                </li>
+
+                <li>
+                  <Link
+                    className="iyu-nav__link"
+                    href="/ai"
+                    aria-current={
+                      pathname.startsWith("/ai") || pathname.startsWith("/assistant")
+                        ? "page"
+                        : undefined
+                    }
+                    data-testid="nav-ai"
+                  >
+                    AI Assistant
+                    <span className="iyu-nav__ai-spark" aria-hidden="true">
+                      <svg>
+                        <use href="#i-spark" />
+                      </svg>
+                    </span>
+                  </Link>
+                </li>
+
+                <li className="iyu-dropdown">
+                  <button
+                    ref={resourcesTriggerRef}
+                    className="iyu-nav__trigger"
+                    type="button"
+                    aria-expanded={openDropdown === "resources"}
+                    aria-controls="menu-resources"
+                    data-testid="nav-resources-trigger"
+                    onClick={() =>
+                      setOpenDropdown((prev) => (prev === "resources" ? null : "resources"))
+                    }
+                  >
+                    Resources
+                    <svg aria-hidden="true">
+                      <use href="#i-chev" />
+                    </svg>
+                  </button>
+                  <ul
+                    className="iyu-dropdown__menu iyu-glass"
+                    id="menu-resources"
+                    hidden={openDropdown !== "resources"}
+                    data-testid="nav-resources-menu"
+                    data-source="pages-that-exist"
+                  >
+                    {RESOURCE_LINKS.map((item) => (
+                      <li key={item.href}>
+                        <Link
+                          className="iyu-dropdown__item"
+                          href={item.href}
+                          onClick={() => setOpenDropdown(null)}
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+
+                <li>
+                  <Link
+                    className="iyu-nav__link"
+                    href="/about"
+                    aria-current={pathname === "/about" ? "page" : undefined}
+                    data-testid="nav-about"
+                  >
+                    About
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+
+            <form
+              className="iyu-search"
+              role="search"
+              action="/search"
+              method="get"
+              data-testid="search-form"
+              onSubmit={handleSearchSubmit}
+            >
+              <svg aria-hidden="true">
+                <use href="#i-search" />
+              </svg>
+              <label className="iyu-sr-only" htmlFor="site-search">
+                Search components, kits or projects
+              </label>
+              <input
+                ref={searchInputRef}
+                id="site-search"
+                name="q"
+                type="search"
+                placeholder="Search for components, kits or projects..."
+                autoComplete="off"
+                aria-controls="search-panel"
+                aria-expanded={searchOpen}
+                data-testid="search-input"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => {
+                  if (trimmedQuery.length >= 2) setSearchOpen(true);
+                }}
+                onKeyDown={handleSearchKeyDown}
+              />
+              <div
+                className="iyu-search__panel iyu-glass"
+                id="search-panel"
+                role="listbox"
+                hidden={!searchOpen}
+                data-testid="search-panel"
+              >
+                {searchLoading && !hasMatches ? (
+                  <div className="iyu-empty">Searching…</div>
+                ) : searchError ? (
+                  <div className="iyu-empty iyu-error">{searchError}</div>
+                ) : hasMatches ? (
+                  <>
+                    {searchResults.kits.length > 0 && (
+                      <>
+                        <div className="iyu-search__group">Project Kits</div>
+                        {searchResults.kits.slice(0, 4).map((kit, idx) => {
+                          const rowIdx = idx;
+                          return (
+                            <Link
+                              key={kit.id}
+                              href={`/kits/${kit.slug}`}
+                              role="option"
+                              aria-selected={activeRowIndex === rowIdx}
+                              className="iyu-search__row"
+                              onClick={() => setSearchOpen(false)}
+                            >
+                              <span style={{ flex: 1, fontWeight: 500 }}>{kit.name}</span>
+                              {kit.pricePaise > 0 && (
+                                <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
+                                  {formatINR(kit.pricePaise)}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </>
+                    )}
+                    {searchResults.products.length > 0 && (
+                      <>
+                        <div className="iyu-search__group">Components</div>
+                        {searchResults.products.slice(0, 6).map((product, idx) => {
+                          const rowIdx = searchResults.kits.slice(0, 4).length + idx;
+                          return (
+                            <Link
+                              key={product.id}
+                              href={`/products/${product.slug}`}
+                              role="option"
+                              aria-selected={activeRowIndex === rowIdx}
+                              className="iyu-search__row"
+                              onClick={() => setSearchOpen(false)}
+                            >
+                              <span style={{ flex: 1, fontWeight: 500 }}>{product.name}</span>
+                              {product.pricePaise > 0 && (
+                                <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
+                                  {formatINR(product.pricePaise)}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </>
+                    )}
+                  </>
+                ) : trimmedQuery.length >= 2 ? (
+                  <div className="iyu-empty">
+                    <p style={{ margin: "0 0 10px" }}>No results for &ldquo;{trimmedQuery}&rdquo;</p>
+                    <Link
+                      href={`/ai?q=${encodeURIComponent(trimmedQuery)}`}
+                      role="option"
+                      aria-selected={activeRowIndex === 0}
+                      className="iyu-btn iyu-btn--primary iyu-btn--sm"
+                      onClick={() => setSearchOpen(false)}
+                    >
+                      Ask the AI assistant
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
+            </form>
+
+            <div className="iyu-actions">
+              {signedIn ? (
+                <Link
+                  className="iyu-iconbtn"
+                  href="/account/wishlist"
+                  aria-label="Wishlist"
+                  data-testid="wishlist-button"
+                >
+                  <svg aria-hidden="true">
+                    <use href="#i-heart" />
+                  </svg>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="iyu-iconbtn"
+                  aria-label="Wishlist"
+                  data-testid="wishlist-button"
+                  onClick={() => openSignIn("/account/wishlist")}
+                >
+                  <svg aria-hidden="true">
+                    <use href="#i-heart" />
+                  </svg>
+                </button>
+              )}
+
               <Link
-                href="/categories"
-                onClick={() => setOpenMenu(null)}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                  isActive("/categories") || isActive("/products")
-                    ? "bg-slate-900 text-white shadow-sm dark:bg-primary dark:text-primary-fg"
-                    : "text-muted hover:bg-surface/80 hover:text-text"
-                )}
+                className="iyu-iconbtn"
+                href="/cart"
+                aria-label="Cart"
+                data-testid="cart-button"
               >
-                Products
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                <svg aria-hidden="true">
+                  <use href="#i-cart" />
+                </svg>
+                <span className="iyu-badge" data-testid="cart-count" hidden={totalCount === 0}>
+                  {totalCount}
+                </span>
               </Link>
-              {openMenu === "products" && (
-                <div className="absolute left-0 top-full pt-2 w-64 z-50">
-                  <div className="iyu-glass rounded-2xl p-2 space-y-0.5">
-                    {productDropdownLinks.map((item) => (
+
+              {signedIn ? (
+                <div className="iyu-dropdown">
+                  <button
+                    ref={accountTriggerRef}
+                    className="iyu-btn iyu-btn--primary iyu-signin"
+                    type="button"
+                    aria-expanded={openDropdown === "account"}
+                    aria-controls="menu-account"
+                    data-testid="signin-button"
+                    onClick={() =>
+                      setOpenDropdown((prev) => (prev === "account" ? null : "account"))
+                    }
+                  >
+                    {userLabel}
+                  </button>
+                  <ul
+                    className="iyu-dropdown__menu iyu-glass"
+                    id="menu-account"
+                    style={{ left: "auto", right: 0 }}
+                    hidden={openDropdown !== "account"}
+                  >
+                    <li>
                       <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setOpenMenu(null)}
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-text hover:bg-surface-2 transition-colors"
+                        className="iyu-dropdown__item"
+                        href="/account/orders"
+                        onClick={() => setOpenDropdown(null)}
                       >
-                        <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
-                        {item.label}
+                        Orders
                       </Link>
-                    ))}
-                  </div>
+                    </li>
+                    <li>
+                      <Link
+                        className="iyu-dropdown__item"
+                        href="/account"
+                        onClick={() => setOpenDropdown(null)}
+                      >
+                        Account
+                      </Link>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className="iyu-dropdown__item"
+                        style={{ width: "100%", border: 0, background: "transparent", textAlign: "left" }}
+                        onClick={handleSignOut}
+                      >
+                        Sign out
+                      </button>
+                    </li>
+                  </ul>
                 </div>
+              ) : (
+                <button
+                  ref={signinTriggerRef}
+                  className="iyu-btn iyu-btn--primary iyu-signin"
+                  type="button"
+                  data-testid="signin-button"
+                  onClick={() => openSignIn()}
+                >
+                  Sign In
+                </button>
               )}
-            </div>
 
-            <Link
-              href="/kits"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                isActive("/kits")
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-primary dark:text-primary-fg"
-                  : "text-muted hover:bg-surface/80 hover:text-text"
-              )}
-            >
-              Project Kits
-            </Link>
-
-            <Link
-              href="/assistant"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                isActive("/assistant")
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-ai dark:text-ai-fg"
-                  : "text-text hover:bg-surface/80"
-              )}
-            >
-              AI Assistant
-              <Sparkles className="h-3.5 w-3.5 text-primary" />
-            </Link>
-
-            {/* Resources dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenMenu("resources")}
-            >
               <button
+                className="iyu-iconbtn iyu-menu-btn"
                 type="button"
-                onClick={() =>
-                  setOpenMenu((prev) => (prev === "resources" ? null : "resources"))
-                }
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                  isActive("/compatibility") || isActive("/workspace") || isActive("/faq") || isActive("/contact")
-                    ? "bg-slate-900 text-white shadow-sm dark:bg-primary dark:text-primary-fg"
-                    : "text-muted hover:bg-surface/80 hover:text-text"
-                )}
+                aria-label={mobileOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileOpen}
+                aria-controls="site-nav"
+                data-testid="menu-toggle"
+                onClick={() => setMobileOpen((v) => !v)}
               >
-                Resources
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                <svg aria-hidden="true">
+                  <use href="#i-menu" />
+                </svg>
               </button>
-              {openMenu === "resources" && (
-                <div className="absolute left-0 top-full pt-2 w-60 z-50">
-                  <div className="iyu-glass rounded-2xl p-2 space-y-0.5">
-                    {resourceDropdownLinks.map(({ href, label, Icon }) => (
-                      <Link
-                        key={href}
-                        href={href}
-                        onClick={() => setOpenMenu(null)}
-                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-text hover:bg-surface-2 transition-colors"
-                      >
-                        <Icon className="h-3.5 w-3.5 text-primary shrink-0" />
-                        {label}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
-
-            <Link
-              href="/about"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all",
-                isActive("/about")
-                  ? "bg-slate-900 text-white shadow-sm dark:bg-primary dark:text-primary-fg"
-                  : "text-muted hover:bg-surface/80 hover:text-text"
-              )}
-            >
-              About
-            </Link>
-          </nav>
-        </div>
-
-        <div className="hidden md:flex flex-1 max-w-xs lg:max-w-sm items-center">
-          <LiveSearchInput variant="header" />
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            onClick={() => setMobileSearchOpen(true)}
-            aria-label="Open search"
-          >
-            <Search className="h-4 w-4" />
-          </Button>
-
-          <ThemeToggle />
-
-          <Link
-            href="/wishlist"
-            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-surface/80 hover:text-text transition-colors"
-            aria-label="Wishlist"
-            title="Wishlist"
-          >
-            <Heart className="h-4 w-4" />
-          </Link>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setDrawerOpen(true)}
-            aria-label={`Shopping cart with ${totalCount} items`}
-            className="relative rounded-full"
-          >
-            <ShoppingCart className="h-4 w-4" />
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-900 px-1 text-[10px] font-bold text-white dark:bg-primary dark:text-primary-fg">
-              {totalCount}
-            </span>
-          </Button>
-
-          <Link
-            href={signedIn ? "/account" : "/sign-in"}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 transition-colors dark:bg-primary dark:text-primary-fg"
-          >
-            {signedIn ? (
-              <>
-                <User className="h-3.5 w-3.5" />
-                Account
-              </>
-            ) : (
-              "Sign In"
-            )}
-          </Link>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={() => setMobileOpen((o) => !o)}
-            aria-label="Toggle navigation menu"
-            aria-expanded={mobileOpen}
-          >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-        </div>
-      </div>
-
-      {mobileOpen && (
-        <div className="border-t border-border bg-surface px-4 py-4 lg:hidden">
-          <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
-            <Link href="/" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Home</Link>
-            <Link href="/categories" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Products</Link>
-            <Link href="/kits" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Project Kits</Link>
-            <Link href="/assistant" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-primary bg-primary/10">AI Assistant</Link>
-            <Link href="/compatibility" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Compatibility Checker</Link>
-            <Link href="/workspace" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Project Workspace</Link>
-            <Link href="/about" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">About</Link>
-            <Link href="/wishlist" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-medium text-text hover:bg-surface-2">Wishlist</Link>
-            <Link href={signedIn ? "/account" : "/sign-in"} onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 text-sm font-semibold text-primary hover:bg-surface-2">
-              {signedIn ? "Account" : "Sign In"}
-            </Link>
-          </nav>
-        </div>
-      )}
-
-      {mobileSearchOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-bg/95 backdrop-blur-md p-4 md:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile search"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-heading text-sm font-semibold text-text">
-              Search InnovativeyoU
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setMobileSearchOpen(false)}
-              aria-label="Close search"
-            >
-              <X className="h-5 w-5" />
-            </Button>
           </div>
-          <LiveSearchInput
-            variant="mobile-overlay"
-            autoFocus
-            onMobileClose={() => setMobileSearchOpen(false)}
-          />
         </div>
-      )}
-    </header>
+      </header>
+
+      <SignInModal
+        open={signInModalOpen}
+        onClose={() => setSignInModalOpen(false)}
+        redirectTo={signInRedirect}
+        returnFocusRef={signinTriggerRef}
+      />
+    </>
   );
 }
+
+export { SiteHeader as Header };

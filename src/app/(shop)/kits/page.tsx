@@ -17,7 +17,7 @@ async function KitsListContent() {
 
 export default function KitsPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+    <div data-theme="kits" className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <Suspense fallback={<div className="h-96 rounded-2xl bg-surface animate-pulse" />}>
         <KitsListContent />
       </Suspense>
