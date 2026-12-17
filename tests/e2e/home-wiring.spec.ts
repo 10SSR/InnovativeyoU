@@ -10,7 +10,6 @@ test.describe("Home UI Wiring Guide", () => {
     });
     page.on("requestfailed", (req) => {
       const url = req.url();
-      // Ignore analytics or external font/telemetry if blocked
       if (!url.includes("analytics") && !url.includes("gtag")) {
         failedRequests.push(`${req.method()} ${url}: ${req.failure()?.errorText}`);
       }
@@ -25,29 +24,14 @@ test.describe("Home UI Wiring Guide", () => {
     expect(failedRequests).toEqual([]);
   });
 
-  test("all rendered header, hero, feature, and trust testids work", async ({ page }) => {
+  test("all rendered sidebar, topbar, hero, feature, and trust testids work", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    // Brand & Nav Home
+    // Brand & Sidebar Nav
     await expect(page.getByTestId("brand")).toHaveAttribute("href", "/");
+    await expect(page.getByTestId("sidebar-nav")).toBeVisible();
     await expect(page.getByTestId("nav-home")).toHaveAttribute("aria-current", "page");
-
-    // Products dropdown
-    const productsTrigger = page.getByTestId("nav-products-trigger");
-    await productsTrigger.click();
-    await expect(productsTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByTestId("nav-products-menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(productsTrigger).toHaveAttribute("aria-expanded", "false");
-
-    // Resources dropdown
-    const resourcesTrigger = page.getByTestId("nav-resources-trigger");
-    await resourcesTrigger.click();
-    await expect(resourcesTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByTestId("nav-resources-menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(resourcesTrigger).toHaveAttribute("aria-expanded", "false");
 
     // Sign In modal
     await page.getByTestId("signin-button").click();
@@ -65,18 +49,27 @@ test.describe("Home UI Wiring Guide", () => {
       await expect(page.getByTestId(`trust-item-${i}`)).toBeVisible();
     }
 
-    // Navigation links
-    await page.getByTestId("nav-kits").click();
-    await expect(page).toHaveURL(/\/kits/);
+    // Sidebar navigation links
+    const navChecks: [string, RegExp][] = [
+      ["nav-shop", /\/shop/],
+      ["nav-kits", /\/kits/],
+      ["nav-ai", /\/ai/],
+      ["nav-workspace", /\/workspace|\/sign-in/],
+      ["nav-checker", /\/compatibility/],
+      ["nav-recent", /\/me\/recent/],
+      ["nav-wishlist", /\/account\/wishlist|\/sign-in/],
+      ["nav-orders", /\/account\/orders|\/sign-in/],
+      ["nav-about", /\/about/],
+      ["nav-contact", /\/contact/],
+    ];
 
-    await page.goto("/");
-    await page.getByTestId("nav-ai").click();
-    await expect(page).toHaveURL(/\/ai/);
+    for (const [testId, urlPattern] of navChecks) {
+      await page.goto("/");
+      await page.getByTestId(testId).click();
+      await expect(page).toHaveURL(urlPattern);
+    }
 
-    await page.goto("/");
-    await page.getByTestId("nav-about").click();
-    await expect(page).toHaveURL(/\/about/);
-
+    // Hero & feature card CTAs
     await page.goto("/");
     await page.getByTestId("hero-start-exploring").click();
     await expect(page).toHaveURL(/\/shop/);
@@ -120,7 +113,6 @@ test.describe("Home UI Wiring Guide", () => {
     const badge = page.getByTestId("cart-count");
     await expect(badge).toBeHidden();
 
-    // Seed localStorage cart with 1 purchasable item and reload
     await page.evaluate(() => {
       window.localStorage.setItem(
         "iyou-cart",
@@ -152,7 +144,9 @@ test.describe("Home UI Wiring Guide", () => {
     await expect(badge).toHaveText("1");
   });
 
-  test("mobile 390px: menu-toggle opens nav and no horizontal scroll", async ({ page }) => {
+  test("mobile 390px: menu-toggle opens sidebar drawer, scrim closes, no horizontal scroll", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
 
@@ -160,7 +154,12 @@ test.describe("Home UI Wiring Guide", () => {
     await expect(toggle).toBeVisible();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("#site-nav")).toBeVisible();
+    await expect(page.getByTestId("sidebar-nav")).toBeVisible();
+    await expect(page.getByTestId("sidebar-scrim")).toBeVisible();
+
+    await page.getByTestId("sidebar-scrim").click({ position: { x: 350, y: 400 } });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("sidebar-scrim")).toBeHidden();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth

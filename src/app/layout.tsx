@@ -6,7 +6,7 @@ import "./iyu-ui.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SvgSprite } from "@/components/layout/svg-sprite";
-import { SiteHeader } from "@/components/layout/header";
+import { AppShell } from "@/components/layout/app-shell";
 import { Footer } from "@/components/layout/footer";
 import { CartDrawer } from "@/components/shop/cart-drawer";
 import { CompareTray } from "@/components/shop/compare-tray";
@@ -68,18 +68,14 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <QueryProvider>
-            <div className="iyu-page flex min-h-screen flex-col">
+            <div className="iyu-page">
               <SvgSprite />
               <a className="iyu-skip-link" href="#main">
                 Skip to content
               </a>
-              <Suspense fallback={<div className="h-20" />}>
-                <SiteHeader />
-              </Suspense>
-              <main id="main" className="flex-1">
+              <AppShell footer={<Footer />}>
                 {children}
-              </main>
-              <Footer />
+              </AppShell>
               <CartDrawer />
               <CompareTray />
               <Suspense fallback={null}>

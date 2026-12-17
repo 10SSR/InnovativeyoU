@@ -19,7 +19,7 @@ export function Footer() {
             <h4 className="font-heading text-sm font-semibold text-text">Platform</h4>
             <ul className="mt-3 space-y-2 text-sm text-muted">
               <li>
-                <Link href="/categories" className="hover:text-primary transition-colors">
+                <Link href="/shop" className="hover:text-primary transition-colors">
                   All Components
                 </Link>
               </li>
@@ -39,7 +39,7 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/assistant" className="hover:text-ai transition-colors">
+                <Link href="/ai" className="hover:text-ai transition-colors">
                   Ask InnovativeyoU AI
                 </Link>
               </li>
