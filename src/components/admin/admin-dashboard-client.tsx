@@ -9,11 +9,9 @@ import {
   Search,
   Settings,
   History,
-  Plus,
-  Trash2,
-  FileDown,
   Layers,
   Activity,
+  Trash2,
 } from "lucide-react";
 import type { Category, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -23,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { AdminKitsPanel } from "./admin-kits-panel";
+import { AdminProductsPanel } from "./admin-products-panel";
 import { AdminSearchHealthPanel } from "./admin-search-health-panel";
 
 type AdminTab = "overview" | "products" | "kits" | "orders" | "coupons" | "synonyms" | "search-health" | "settings" | "audit";
@@ -373,112 +372,17 @@ export function AdminDashboardClient({
       )}
 
       {tab === "products" && (
-        <div className="space-y-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">Add New Product</CardTitle>
-              <Button variant="outline" size="sm" onClick={handleExportProductsCsv}>
-                <FileDown className="h-4 w-4" />
-                Export CSV
-              </Button>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleCreateProduct} className="grid gap-3 sm:grid-cols-3">
-                <Input
-                  placeholder="SKU (e.g. IYOU-SEN-099)"
-                  required
-                  value={newProd.sku}
-                  onChange={(e) => setNewProd({ ...newProd, sku: e.target.value })}
-                />
-                <Input
-                  placeholder="Product Name"
-                  required
-                  value={newProd.name}
-                  onChange={(e) => setNewProd({ ...newProd, name: e.target.value })}
-                />
-                <select
-                  value={newProd.category_id}
-                  onChange={(e) => setNewProd({ ...newProd, category_id: e.target.value })}
-                  className="h-10 rounded-xl border border-border bg-bg px-3 text-sm"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <Input
-                  placeholder="Short description"
-                  required
-                  value={newProd.short_description}
-                  onChange={(e) => setNewProd({ ...newProd, short_description: e.target.value })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Price (INR)"
-                  required
-                  value={newProd.price_rupees}
-                  onChange={(e) => setNewProd({ ...newProd, price_rupees: e.target.value })}
-                />
-                <Input
-                  type="number"
-                  placeholder="Stock Qty"
-                  required
-                  value={newProd.stock_qty}
-                  onChange={(e) => setNewProd({ ...newProd, stock_qty: e.target.value })}
-                />
-                <Button type="submit" size="sm" className="sm:col-span-3 w-fit">
-                  <Plus className="h-4 w-4" />
-                  Create Product
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-5 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border text-muted">
-                    <th className="py-2">SKU</th>
-                    <th className="py-2">Name</th>
-                    <th className="py-2">Price</th>
-                    <th className="py-2">Stock</th>
-                    <th className="py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {products.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-2.5 font-mono">{p.sku}</td>
-                      <td className="py-2.5 font-medium">{p.name}</td>
-                      <td className="py-2.5 font-mono">{formatINR(p.price_paise)}</td>
-                      <td className="py-2.5">
-                        <input
-                          type="number"
-                          defaultValue={p.stock_qty}
-                          onBlur={(e) => handleQuickStockUpdate(p.id, Number(e.target.value))}
-                          className="w-16 rounded-lg border border-border bg-bg px-2 py-1 font-mono"
-                          aria-label={`Stock for ${p.name}`}
-                        />
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
-                          className="text-muted hover:text-danger"
-                          aria-label={`Delete ${p.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        </div>
+        <AdminProductsPanel
+          products={products}
+          setProducts={setProducts}
+          categories={categories}
+          newProd={newProd}
+          setNewProd={setNewProd}
+          onCreateProduct={handleCreateProduct}
+          onQuickStockUpdate={handleQuickStockUpdate}
+          onDeleteProduct={handleDeleteProduct}
+          onExportCsv={handleExportProductsCsv}
+        />
       )}
 
       {tab === "kits" && <AdminKitsPanel />}

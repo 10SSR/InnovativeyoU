@@ -11,6 +11,7 @@ import {
   type SearchKitItemSummary,
 } from "./engine";
 import type { SearchVocabulary } from "./typo";
+import { buildProductSearchItems } from "./product-index";
 import type MiniSearch from "minisearch";
 
 interface CachedServerIndex {
@@ -87,47 +88,7 @@ export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {
     }
   }
 
-  const items: SearchIndexItem[] = [];
-
-  for (const p of products) {
-    const cat = p.category_id ? catById.get(p.category_id) : undefined;
-    const elec = p.product_electrical ?? null;
-    const attrs = p.attributes ?? null;
-    items.push({
-      id: `product:${p.id}`,
-      entityId: p.id,
-      type: "product",
-      slug: p.slug,
-      name: p.name,
-      brand: p.brand,
-      sku: p.sku,
-      categorySlug: cat?.slug ?? "",
-      categoryName: cat?.name ?? "",
-      tags: p.tags ?? [],
-      tagsText: (p.tags ?? []).join(" "),
-      shortDescription: p.short_description ?? "",
-      pricePaise: p.price_paise,
-      mrpPaise: p.mrp_paise,
-      stockQty: p.stock_qty,
-      inStock: p.stock_qty > 0,
-      imageUrl: p.product_images?.[0]?.url ?? null,
-      ratingAvg: p.rating_avg ?? 0,
-      ratingCount: p.rating_count ?? 0,
-      popularityScore: p.popularity_score ?? p.stock_qty,
-      createdAt: p.created_at ?? "",
-      sizeClass: attrs?.size_class ?? undefined,
-      projectType: attrs?.project_types?.[0] ?? undefined,
-      hasTutorial: attrs?.has_tutorial ?? false,
-      componentRole: elec?.component_role ?? null,
-      voltageMin: elec?.operating_voltage_min ?? null,
-      voltageMax: elec?.operating_voltage_max ?? null,
-      logicLevelV: elec?.logic_level_v ?? null,
-      interfaces: elec?.interfaces ?? [],
-      electricalVerified: elec?.verification_status ?? null,
-      weightG: attrs?.weight_g ?? null,
-      attributes: attrs,
-    });
-  }
+  const items: SearchIndexItem[] = buildProductSearchItems(products, catById);
 
   const kitItemsList: SearchIndexItem[] = [];
 

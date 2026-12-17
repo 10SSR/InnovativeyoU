@@ -135,6 +135,30 @@ export interface ProductAttributes {
 
 export type ProductAvailability = "in_stock" | "out_of_stock" | "coming_soon";
 
+export type ComplianceReviewReason =
+  | "wireless_wpc"
+  | "lithium_bis"
+  | "authorised_source";
+
+export interface ProductAdminOnlyCost {
+  referencePriceInr: number;
+  exGstSellingPrice: number;
+  stretchBuyExGst: number;
+  realisticBuyExGst: number;
+  maxBuyExGst: number;
+  priceBasis: string;
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  old_price_paise: number;
+  new_price_paise: number;
+  old_price_inr: number;
+  new_price_inr: number;
+  changed_by: string;
+  changed_at: string;
+}
+
 export interface Product {
   id: string;
   sku: string;
@@ -147,11 +171,22 @@ export interface Product {
   price_paise: number;
   mrp_paise: number;
   gst_rate: number;
+  price_includes_gst?: boolean;
   stock_qty: number;
   is_active: boolean;
+  published?: boolean;
   availability?: ProductAvailability;
   is_placeholder?: boolean;
   supplier_note?: string | null;
+  compliance_review?: string[];
+  compliance_cleared_by?: string | null;
+  compliance_cleared_at?: string | null;
+  mains_caution?: boolean;
+  sell_in_packs_hint?: boolean;
+  search_aliases?: string[];
+  description_draft?: boolean;
+  description_final?: string | null;
+  internal_note?: string | null;
   bis_crs_number?: string | null;
   bis_verified?: boolean;
   origin_country?: string | null;
@@ -164,6 +199,7 @@ export interface Product {
   popularity_score?: number;
   attributes?: ProductAttributes | null;
   created_at?: string;
+  updated_at?: string;
   categories?: Category | null;
   product_images?: ProductImage[];
   product_specs?: ProductSpec[];

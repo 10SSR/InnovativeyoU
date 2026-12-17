@@ -1,0 +1,1397 @@
+[
+  {
+    "sku": "IYU-001",
+    "slug": "uno-r3-compatible-board-ch340",
+    "name": "Uno R3 compatible board (CH340)",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 240,
+    "pricePaise": 24000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "arduino uno",
+      "uno r3",
+      "arduino",
+      "ch340 uno",
+      "atmega328p"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Compatible board. Do not label as Arduino brand",
+    "adminOnlyCost": {
+      "referencePriceInr": 249,
+      "exGstSellingPrice": 203.39,
+      "stretchBuyExGst": 101.69,
+      "realisticBuyExGst": 122.03,
+      "maxBuyExGst": 132.2,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-002",
+    "slug": "arduino-uno-r3-genuine",
+    "name": "Arduino Uno R3 (genuine)",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 2309,
+    "pricePaise": 230900,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "authorised_source"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "arduino uno original",
+      "official arduino",
+      "uno r3 genuine"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Publish only after authorised-distributor sourcing is confirmed",
+    "adminOnlyCost": {
+      "referencePriceInr": 2389,
+      "exGstSellingPrice": 1956.78,
+      "stretchBuyExGst": 1467.58,
+      "realisticBuyExGst": 1604.56,
+      "maxBuyExGst": 1663.26,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-003",
+    "slug": "nano-compatible-board",
+    "name": "Nano compatible board",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 435,
+    "pricePaise": 43500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "arduino nano",
+      "nano v3",
+      "atmega328p nano"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 450,
+      "exGstSellingPrice": 368.64,
+      "stretchBuyExGst": 221.19,
+      "realisticBuyExGst": 258.05,
+      "maxBuyExGst": 265.42,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-004",
+    "slug": "esp32-devkit-30-pin",
+    "name": "ESP32 DevKit, 30-pin",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 385,
+    "pricePaise": 38500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "wireless_wpc"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "esp32",
+      "esp 32",
+      "wifi bluetooth board",
+      "esp32 devkit v1"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 400,
+      "exGstSellingPrice": 326.27,
+      "stretchBuyExGst": 195.76,
+      "realisticBuyExGst": 228.39,
+      "maxBuyExGst": 234.92,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-005",
+    "slug": "nodemcu-esp8266-lolin-ch340",
+    "name": "NodeMCU ESP8266 (Lolin, CH340)",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 210,
+    "pricePaise": 21000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "wireless_wpc"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "nodemcu",
+      "esp8266",
+      "wifi board",
+      "esp 8266"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 219,
+      "exGstSellingPrice": 177.97,
+      "stretchBuyExGst": 88.98,
+      "realisticBuyExGst": 106.78,
+      "maxBuyExGst": 115.68,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-006",
+    "slug": "raspberry-pi-pico-with-headers-and-cable",
+    "name": "Raspberry Pi Pico, with headers and cable",
+    "category": "Microcontrollers & Dev Boards",
+    "priceInr": 680,
+    "pricePaise": 68000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "authorised_source"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "raspberry pi pico",
+      "rp2040",
+      "pico"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Publish only after approved-reseller sourcing is confirmed",
+    "adminOnlyCost": {
+      "referencePriceInr": 706,
+      "exGstSellingPrice": 576.27,
+      "stretchBuyExGst": 345.76,
+      "realisticBuyExGst": 403.39,
+      "maxBuyExGst": 414.92,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-007",
+    "slug": "hc-sr04-ultrasonic-sensor",
+    "name": "HC-SR04 ultrasonic sensor",
+    "category": "Sensors & Modules",
+    "priceInr": 75,
+    "pricePaise": 7500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "ultrasonic",
+      "hcsr04",
+      "distance sensor",
+      "hc sr04"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 78,
+      "exGstSellingPrice": 63.56,
+      "stretchBuyExGst": 31.78,
+      "realisticBuyExGst": 38.14,
+      "maxBuyExGst": 41.31,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-008",
+    "slug": "dht11-temperature-and-humidity-module",
+    "name": "DHT11 temperature and humidity module",
+    "category": "Sensors & Modules",
+    "priceInr": 61,
+    "pricePaise": 6100,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "dht11",
+      "temperature sensor",
+      "humidity sensor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 63,
+      "exGstSellingPrice": 51.69,
+      "stretchBuyExGst": 25.85,
+      "realisticBuyExGst": 31.02,
+      "maxBuyExGst": 33.6,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-009",
+    "slug": "soil-moisture-sensor-module",
+    "name": "Soil moisture sensor module",
+    "category": "Sensors & Modules",
+    "priceInr": 38,
+    "pricePaise": 3800,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "soil moisture",
+      "plant sensor",
+      "moisture sensor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 40,
+      "exGstSellingPrice": 32.2,
+      "stretchBuyExGst": 16.1,
+      "realisticBuyExGst": 19.32,
+      "maxBuyExGst": 20.93,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-010",
+    "slug": "ldr-light-sensor-5-mm",
+    "name": "LDR light sensor, 5 mm",
+    "category": "Sensors & Modules",
+    "priceInr": 9,
+    "pricePaise": 900,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": true,
+    "searchAliases": [
+      "ldr",
+      "light dependent resistor",
+      "photoresistor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 10,
+      "exGstSellingPrice": 7.63,
+      "stretchBuyExGst": 3.81,
+      "realisticBuyExGst": 4.58,
+      "maxBuyExGst": 4.96,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-011",
+    "slug": "mpu6050-gyro-and-accelerometer",
+    "name": "MPU6050 gyro and accelerometer",
+    "category": "Sensors & Modules",
+    "priceInr": 135,
+    "pricePaise": 13500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "mpu6050",
+      "mpu 6050",
+      "gyroscope",
+      "accelerometer",
+      "imu"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 141,
+      "exGstSellingPrice": 114.41,
+      "stretchBuyExGst": 57.2,
+      "realisticBuyExGst": 68.64,
+      "maxBuyExGst": 74.36,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-012",
+    "slug": "pir-motion-sensor-hc-sr501",
+    "name": "PIR motion sensor (HC-SR501)",
+    "category": "Sensors & Modules",
+    "priceInr": 69,
+    "pricePaise": 6900,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "pir",
+      "motion sensor",
+      "hc sr501",
+      "hcsr501"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 72,
+      "exGstSellingPrice": 58.47,
+      "stretchBuyExGst": 29.24,
+      "realisticBuyExGst": 35.08,
+      "maxBuyExGst": 38.01,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-013",
+    "slug": "ir-obstacle-sensor-module",
+    "name": "IR obstacle sensor module",
+    "category": "Sensors & Modules",
+    "priceInr": 28,
+    "pricePaise": 2800,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": true,
+    "searchAliases": [
+      "ir sensor",
+      "obstacle sensor",
+      "proximity sensor",
+      "infrared"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 29,
+      "exGstSellingPrice": 23.73,
+      "stretchBuyExGst": 11.86,
+      "realisticBuyExGst": 14.24,
+      "maxBuyExGst": 15.42,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-014",
+    "slug": "sg90-micro-servo",
+    "name": "SG90 micro servo",
+    "category": "Motors & Drivers",
+    "priceInr": 170,
+    "pricePaise": 17000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "sg90",
+      "servo",
+      "micro servo",
+      "9g servo"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 179,
+      "exGstSellingPrice": 144.07,
+      "stretchBuyExGst": 72.03,
+      "realisticBuyExGst": 86.44,
+      "maxBuyExGst": 93.64,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-015",
+    "slug": "mg996r-servo",
+    "name": "MG996R servo",
+    "category": "Motors & Drivers",
+    "priceInr": 395,
+    "pricePaise": 39500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "mg996r",
+      "metal gear servo",
+      "high torque servo"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 409,
+      "exGstSellingPrice": 334.75,
+      "stretchBuyExGst": 200.85,
+      "realisticBuyExGst": 234.32,
+      "maxBuyExGst": 241.02,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-016",
+    "slug": "n20-gear-motor-600-rpm-6v",
+    "name": "N20 gear motor, 600 RPM, 6V",
+    "category": "Motors & Drivers",
+    "priceInr": 170,
+    "pricePaise": 17000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "n20 motor",
+      "n20",
+      "mini gear motor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 176,
+      "exGstSellingPrice": 144.07,
+      "stretchBuyExGst": 72.03,
+      "realisticBuyExGst": 86.44,
+      "maxBuyExGst": 93.64,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-017",
+    "slug": "nema-17-stepper-motor-40-mm",
+    "name": "NEMA 17 stepper motor, 40 mm",
+    "category": "Motors & Drivers",
+    "priceInr": 595,
+    "pricePaise": 59500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "nema 17",
+      "nema17",
+      "stepper motor",
+      "17hs4401"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 615,
+      "exGstSellingPrice": 504.24,
+      "stretchBuyExGst": 302.54,
+      "realisticBuyExGst": 352.97,
+      "maxBuyExGst": 363.05,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-018",
+    "slug": "l298n-dual-motor-driver",
+    "name": "L298N dual motor driver",
+    "category": "Motors & Drivers",
+    "priceInr": 125,
+    "pricePaise": 12500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "l298n",
+      "motor driver",
+      "l298"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 131,
+      "exGstSellingPrice": 105.93,
+      "stretchBuyExGst": 52.97,
+      "realisticBuyExGst": 63.56,
+      "maxBuyExGst": 68.86,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-019",
+    "slug": "l293d-motor-driver-ic-pack-of-2",
+    "name": "L293D motor driver IC, pack of 2",
+    "category": "Motors & Drivers",
+    "priceInr": 55,
+    "pricePaise": 5500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": true,
+    "searchAliases": [
+      "l293d",
+      "motor driver ic"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 57,
+      "exGstSellingPrice": 46.61,
+      "stretchBuyExGst": 23.31,
+      "realisticBuyExGst": 27.97,
+      "maxBuyExGst": 30.3,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-020",
+    "slug": "a4988-stepper-driver-with-heatsink",
+    "name": "A4988 stepper driver with heatsink",
+    "category": "Motors & Drivers",
+    "priceInr": 93,
+    "pricePaise": 9300,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "a4988",
+      "stepper driver"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 96,
+      "exGstSellingPrice": 78.81,
+      "stretchBuyExGst": 39.41,
+      "realisticBuyExGst": 47.29,
+      "maxBuyExGst": 51.23,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-021",
+    "slug": "tb6612fng-dual-motor-driver",
+    "name": "TB6612FNG dual motor driver",
+    "category": "Motors & Drivers",
+    "priceInr": 375,
+    "pricePaise": 37500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "tb6612",
+      "tb6612fng",
+      "motor driver"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 389,
+      "exGstSellingPrice": 317.8,
+      "stretchBuyExGst": 190.68,
+      "realisticBuyExGst": 222.46,
+      "maxBuyExGst": 228.81,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-022",
+    "slug": "mt2204-2300kv-brushless-motor",
+    "name": "MT2204 2300KV brushless motor",
+    "category": "Drones",
+    "priceInr": 520,
+    "pricePaise": 52000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "2204 motor",
+      "mt2204",
+      "brushless motor",
+      "bldc motor",
+      "drone motor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 541,
+      "exGstSellingPrice": 440.68,
+      "stretchBuyExGst": 264.41,
+      "realisticBuyExGst": 308.47,
+      "maxBuyExGst": 317.29,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-023",
+    "slug": "a2212-1000kv-brushless-motor",
+    "name": "A2212 1000KV brushless motor",
+    "category": "Drones",
+    "priceInr": 400,
+    "pricePaise": 40000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "a2212",
+      "2212 motor",
+      "1000kv",
+      "brushless motor",
+      "drone motor"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 415,
+      "exGstSellingPrice": 338.98,
+      "stretchBuyExGst": 203.39,
+      "realisticBuyExGst": 237.29,
+      "maxBuyExGst": 244.07,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-024",
+    "slug": "30a-bldc-esc",
+    "name": "30A BLDC ESC",
+    "category": "Drones",
+    "priceInr": 315,
+    "pricePaise": 31500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "esc",
+      "30a esc",
+      "speed controller",
+      "simonk"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 325,
+      "exGstSellingPrice": 266.95,
+      "stretchBuyExGst": 160.17,
+      "realisticBuyExGst": 186.86,
+      "maxBuyExGst": 192.2,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-025",
+    "slug": "1045-propeller-1-piece",
+    "name": "1045 propeller, 1 piece",
+    "category": "Drones",
+    "priceInr": 76,
+    "pricePaise": 7600,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "1045 propeller",
+      "drone propeller",
+      "prop"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 79,
+      "exGstSellingPrice": 64.41,
+      "stretchBuyExGst": 32.2,
+      "realisticBuyExGst": 38.64,
+      "maxBuyExGst": 41.86,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-026",
+    "slug": "tp4056-type-c-charger-module",
+    "name": "TP4056 Type-C charger module",
+    "category": "Power & Batteries",
+    "priceInr": 18,
+    "pricePaise": 1800,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "lithium_bis"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "tp4056",
+      "lithium charger",
+      "18650 charger",
+      "li-ion charger"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 19,
+      "exGstSellingPrice": 15.25,
+      "stretchBuyExGst": 7.63,
+      "realisticBuyExGst": 9.15,
+      "maxBuyExGst": 9.92,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-027",
+    "slug": "lm2596-buck-converter-with-display",
+    "name": "LM2596 buck converter with display",
+    "category": "Power & Batteries",
+    "priceInr": 120,
+    "pricePaise": 12000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "lm2596",
+      "buck converter",
+      "step down module"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 126,
+      "exGstSellingPrice": 101.69,
+      "stretchBuyExGst": 50.85,
+      "realisticBuyExGst": 61.02,
+      "maxBuyExGst": 66.1,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-028",
+    "slug": "18650-cell-2200-mah",
+    "name": "18650 cell, 2200 mAh",
+    "category": "Power & Batteries",
+    "priceInr": 135,
+    "pricePaise": 13500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "lithium_bis"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "18650",
+      "li-ion cell",
+      "lithium battery"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Needs BIS registration check",
+    "adminOnlyCost": {
+      "referencePriceInr": 140,
+      "exGstSellingPrice": 114.41,
+      "stretchBuyExGst": 57.2,
+      "realisticBuyExGst": 68.64,
+      "maxBuyExGst": 74.36,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-029",
+    "slug": "18650-single-cell-holder",
+    "name": "18650 single-cell holder",
+    "category": "Power & Batteries",
+    "priceInr": 28,
+    "pricePaise": 2800,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": true,
+    "searchAliases": [
+      "18650 holder",
+      "battery holder"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 29,
+      "exGstSellingPrice": 23.73,
+      "stretchBuyExGst": 11.86,
+      "realisticBuyExGst": 14.24,
+      "maxBuyExGst": 15.42,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-030",
+    "slug": "hc-05-bluetooth-module",
+    "name": "HC-05 Bluetooth module",
+    "category": "Communication Modules",
+    "priceInr": 205,
+    "pricePaise": 20500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "wireless_wpc"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "hc05",
+      "bluetooth module",
+      "hc 05"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 215,
+      "exGstSellingPrice": 173.73,
+      "stretchBuyExGst": 86.86,
+      "realisticBuyExGst": 104.24,
+      "maxBuyExGst": 112.92,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-031",
+    "slug": "nrf24l01-2-4-ghz-wireless-module",
+    "name": "nRF24L01 2.4 GHz wireless module",
+    "category": "Communication Modules",
+    "priceInr": 72,
+    "pricePaise": 7200,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": false,
+    "complianceReview": [
+      "wireless_wpc"
+    ],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "nrf24l01",
+      "nrf24",
+      "2.4ghz radio",
+      "rf module"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Confirm single unit versus pack when sourcing",
+    "adminOnlyCost": {
+      "referencePriceInr": 75,
+      "exGstSellingPrice": 61.02,
+      "stretchBuyExGst": 30.51,
+      "realisticBuyExGst": 36.61,
+      "maxBuyExGst": 39.66,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-032",
+    "slug": "relay-module-5v-1-channel",
+    "name": "Relay module, 5V 1-channel",
+    "category": "Electronics Basics",
+    "priceInr": 47,
+    "pricePaise": 4700,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": true,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "relay",
+      "5v relay",
+      "relay module"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Add a mains-safety warning on the page",
+    "adminOnlyCost": {
+      "referencePriceInr": 49,
+      "exGstSellingPrice": 39.83,
+      "stretchBuyExGst": 19.92,
+      "realisticBuyExGst": 23.9,
+      "maxBuyExGst": 25.89,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-033",
+    "slug": "0-96-inch-oled-display-i2c",
+    "name": "0.96 inch OLED display, I2C",
+    "category": "Electronics Basics",
+    "priceInr": 160,
+    "pricePaise": 16000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "oled",
+      "ssd1306",
+      "0.96 oled",
+      "i2c display"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 167,
+      "exGstSellingPrice": 135.59,
+      "stretchBuyExGst": 67.8,
+      "realisticBuyExGst": 81.36,
+      "maxBuyExGst": 88.14,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-034",
+    "slug": "16x2-lcd-with-i2c-blue",
+    "name": "16x2 LCD with I2C, blue",
+    "category": "Electronics Basics",
+    "priceInr": 180,
+    "pricePaise": 18000,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "lcd",
+      "16x2 lcd",
+      "i2c lcd",
+      "lcd display"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 189,
+      "exGstSellingPrice": 152.54,
+      "stretchBuyExGst": 76.27,
+      "realisticBuyExGst": 91.53,
+      "maxBuyExGst": 99.15,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-035",
+    "slug": "mb102-breadboard-830-points",
+    "name": "MB102 breadboard, 830 points",
+    "category": "Electronics Basics",
+    "priceInr": 65,
+    "pricePaise": 6500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "breadboard",
+      "solderless breadboard",
+      "mb102"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 68,
+      "exGstSellingPrice": 55.08,
+      "stretchBuyExGst": 27.54,
+      "realisticBuyExGst": 33.05,
+      "maxBuyExGst": 35.81,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-036",
+    "slug": "male-to-male-jumper-wires-40-pcs",
+    "name": "Male-to-male jumper wires, 40 pcs",
+    "category": "Electronics Basics",
+    "priceInr": 53,
+    "pricePaise": 5300,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": true,
+    "searchAliases": [
+      "jumper wires",
+      "jumper",
+      "dupont wires"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 55,
+      "exGstSellingPrice": 44.92,
+      "stretchBuyExGst": 22.46,
+      "realisticBuyExGst": 26.95,
+      "maxBuyExGst": 29.19,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-037",
+    "slug": "4wd-smart-car-chassis-kit",
+    "name": "4WD smart car chassis kit",
+    "category": "Robotics",
+    "priceInr": 775,
+    "pricePaise": 77500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "robot chassis",
+      "4wd chassis",
+      "smart car chassis",
+      "robot car kit"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Basis is Robocraze. Competitor model differs",
+    "adminOnlyCost": {
+      "referencePriceInr": 799,
+      "exGstSellingPrice": 656.78,
+      "stretchBuyExGst": 394.07,
+      "realisticBuyExGst": 459.75,
+      "maxBuyExGst": 472.88,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-038",
+    "slug": "37-in-1-sensor-kit",
+    "name": "37-in-1 sensor kit",
+    "category": "Kits & Sets",
+    "priceInr": 1005,
+    "pricePaise": 100500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "sensor kit",
+      "37 in 1",
+      "arduino sensor kit"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 1041,
+      "exGstSellingPrice": 851.69,
+      "stretchBuyExGst": 511.02,
+      "realisticBuyExGst": 596.19,
+      "maxBuyExGst": 613.22,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-039",
+    "slug": "basic-electronics-starter-kit",
+    "name": "Basic electronics starter kit",
+    "category": "Kits & Sets",
+    "priceInr": 585,
+    "pricePaise": 58500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "starter kit",
+      "basic electronics kit",
+      "beginner kit"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "Check contents before copying the bundle",
+    "adminOnlyCost": {
+      "referencePriceInr": 608,
+      "exGstSellingPrice": 495.76,
+      "stretchBuyExGst": 297.46,
+      "realisticBuyExGst": 347.03,
+      "maxBuyExGst": 356.95,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-040",
+    "slug": "hot-melt-glue-gun-40-w",
+    "name": "Hot melt glue gun, 40 W",
+    "category": "Tools & Accessories",
+    "priceInr": 135,
+    "pricePaise": 13500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "glue gun",
+      "hot glue gun"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 140,
+      "exGstSellingPrice": 114.41,
+      "stretchBuyExGst": 57.2,
+      "realisticBuyExGst": 68.64,
+      "maxBuyExGst": 74.36,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-041",
+    "slug": "desoldering-pump",
+    "name": "Desoldering pump",
+    "category": "Tools & Accessories",
+    "priceInr": 61,
+    "pricePaise": 6100,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "desoldering pump",
+      "solder sucker"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 63,
+      "exGstSellingPrice": 51.69,
+      "stretchBuyExGst": 25.85,
+      "realisticBuyExGst": 31.02,
+      "maxBuyExGst": 33.6,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-042",
+    "slug": "screwdriver-set-multi-bit",
+    "name": "Screwdriver set (multi-bit)",
+    "category": "Tools & Accessories",
+    "priceInr": 305,
+    "pricePaise": 30500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "screwdriver set",
+      "precision screwdriver"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 315,
+      "exGstSellingPrice": 258.47,
+      "stretchBuyExGst": 155.08,
+      "realisticBuyExGst": 180.93,
+      "maxBuyExGst": 186.1,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-043",
+    "slug": "12-in-1-soldering-iron-kit-25-w",
+    "name": "12-in-1 soldering iron kit, 25 W",
+    "category": "Tools & Accessories",
+    "priceInr": 775,
+    "pricePaise": 77500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "soldering iron",
+      "solder kit",
+      "soldering kit"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 804,
+      "exGstSellingPrice": 656.78,
+      "stretchBuyExGst": 394.07,
+      "realisticBuyExGst": 459.75,
+      "maxBuyExGst": 472.88,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  },
+  {
+    "sku": "IYU-044",
+    "slug": "digital-multimeter-dt9205a",
+    "name": "Digital multimeter DT9205A",
+    "category": "Tools & Accessories",
+    "priceInr": 435,
+    "pricePaise": 43500,
+    "gstRate": 0.18,
+    "priceIncludesGst": true,
+    "availability": "coming_soon",
+    "stock": 0,
+    "published": true,
+    "complianceReview": [],
+    "mainsCaution": false,
+    "sellInPacksHint": false,
+    "searchAliases": [
+      "multimeter",
+      "dt9205a",
+      "digital multimeter"
+    ],
+    "descriptionDraft": true,
+    "internalNote": "",
+    "adminOnlyCost": {
+      "referencePriceInr": 449,
+      "exGstSellingPrice": 368.64,
+      "stretchBuyExGst": 221.19,
+      "realisticBuyExGst": 258.05,
+      "maxBuyExGst": 265.42,
+      "priceBasis": "lowest comparable competitor price found 13-17 Dec 2026, we sell 3% under, rounded down"
+    }
+  }
+]

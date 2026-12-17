@@ -33,8 +33,17 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow read: if resource.data.is_active == true || isAdmin();
-      allow write: if isAdmin();
+      allow read: if (resource.data.is_active == true && (!('published' in resource.data) || resource.data.published == true)) || isAdmin();
+      allow write: if false;
+
+      match /price_history/{entryId} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /product_costs/{sku} {
+      allow read, write: if false;
     }
 
     match /kits/{kitId} {
@@ -61,6 +70,16 @@ service cloud.firestore {
     match /stock_alerts/{alertId} {
       allow read, update, delete: if isOwner(resource.data.user_id);
       allow create: if isOwner(request.resource.data.user_id);
+    }
+
+    match /stock_notifications/{docId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasAll(['email', 'product_id'])
+        && request.resource.data.email is string
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.resource.data.email.size() <= 200
+        && request.resource.data.product_id is string
+        && request.resource.data.product_id.size() > 0;
     }
 
     match /bulk_quotes/{quoteId} {

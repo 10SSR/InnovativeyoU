@@ -16,10 +16,14 @@ const productSchema = z.object({
   description: z.string().min(2).max(5000),
   category_id: z.string().optional().nullable(),
   price_paise: z.number().int().min(0),
+  price_inr: z.number().int().positive().optional(),
   mrp_paise: z.number().int().min(0),
   gst_rate: z.number().min(0).max(28).default(18),
   stock_qty: z.number().int().min(0).default(0),
   is_active: z.boolean().default(true),
+  published: z.boolean().optional(),
+  compliance_confirmed: z.boolean().optional(),
+  description_final: z.string().max(5000).optional().nullable(),
   tags: z.array(z.string()).optional().default([]),
 });
 
@@ -111,13 +115,74 @@ export async function PATCH(request: Request) {
 
   const db = getAdminDb();
   const ref = db.collection("products").doc(id);
-  const nowIso = new Date().toISOString();
-  const nextUpdate: Record<string, unknown> = { ...parsed.data, updated_at: nowIso };
-  if (typeof parsed.data.price_paise === "number" && parsed.data.price_paise > 0) {
-    nextUpdate.is_placeholder = false;
-    nextUpdate.availability = (parsed.data.stock_qty ?? 0) > 0 ? "in_stock" : "out_of_stock";
+  const existingSnap = await ref.get();
+  if (!existingSnap.exists) {
+    return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
+  const existing = existingSnap.data() as Record<string, unknown>;
+  const nowIso = new Date().toISOString();
+  const adminActor = adminUser.user.email ?? adminUser.user.id;
+
+  const { price_inr, compliance_confirmed, ...rest } = parsed.data;
+  const nextUpdate: Record<string, unknown> = { ...rest, updated_at: nowIso };
+
+  // Integer rupee price editing: recalculate paise automatically
+  let nextPricePaise = parsed.data.price_paise;
+  if (typeof price_inr === "number") {
+    nextPricePaise = price_inr * 100;
+    nextUpdate.price_paise = nextPricePaise;
+    nextUpdate.mrp_paise = nextPricePaise;
+  }
+
+  // Compliance review gate before publishing
+  const wantsPublish = parsed.data.is_active === true || parsed.data.published === true;
+  const pendingReasons = Array.isArray(existing.compliance_review)
+    ? (existing.compliance_review as string[])
+    : [];
+  const alreadyCleared = Boolean(existing.compliance_cleared_at);
+
+  if (wantsPublish && pendingReasons.length > 0 && !alreadyCleared) {
+    if (!compliance_confirmed) {
+      return NextResponse.json(
+        { error: "Compliance review confirmation is required before publishing this product" },
+        { status: 400 }
+      );
+    }
+    nextUpdate.compliance_cleared_by = adminActor;
+    nextUpdate.compliance_cleared_at = nowIso;
+    nextUpdate.is_active = true;
+    nextUpdate.published = true;
+  } else if (typeof parsed.data.published === "boolean") {
+    nextUpdate.is_active = parsed.data.published;
+  } else if (typeof parsed.data.is_active === "boolean") {
+    nextUpdate.published = parsed.data.is_active;
+  }
+
+  if (typeof nextPricePaise === "number" && nextPricePaise > 0) {
+    nextUpdate.is_placeholder = false;
+    const effectiveStock = parsed.data.stock_qty ?? Number(existing.stock_qty ?? 0);
+    if (effectiveStock > 0) {
+      nextUpdate.availability = "in_stock";
+    } else if (existing.availability !== "coming_soon") {
+      nextUpdate.availability = "out_of_stock";
+    }
+  }
+
+  const oldPricePaise = Number(existing.price_paise ?? 0);
   await ref.update(nextUpdate);
+
+  // Record price_history subcollection on any price change
+  if (typeof nextPricePaise === "number" && nextPricePaise !== oldPricePaise) {
+    await ref.collection("price_history").add({
+      old_price_paise: oldPricePaise,
+      new_price_paise: nextPricePaise,
+      old_price_inr: Math.round(oldPricePaise / 100),
+      new_price_inr: Math.round(nextPricePaise / 100),
+      changed_by: adminActor,
+      changed_at: nowIso,
+    });
+  }
+
   await recomputeKitsUsingProduct(id);
   invalidateSearchIndexCache();
   const updated = (await ref.get()).data();
@@ -127,7 +192,7 @@ export async function PATCH(request: Request) {
     action: "update_product",
     entity: "products",
     entity_id: id,
-    diff: parsed.data,
+    diff: nextUpdate,
     created_at: nowIso,
   });
 

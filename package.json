@@ -19,7 +19,8 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "seed:firebase": "node scripts/seed-firebase.mjs",
-    "seed:kits": "node scripts/seed-kits.mjs"
+    "seed:kits": "node scripts/seed-kits.mjs",
+    "seed:products": "node scripts/seed-products.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Bell,
   Cpu,
   ShoppingCart,
   Heart,
@@ -14,6 +15,7 @@ import {
   AlertTriangle,
   ExternalLink,
 } from "lucide-react";
+import { CategoryIcon } from "./category-icon";
 import type { Kit, Product } from "@/types/domain";
 import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
@@ -60,7 +62,11 @@ export function ProductDetailClient({
 
   const discount = calculateDiscountPercent(product.mrp_paise, product.price_paise);
   const inStock = product.stock_qty > 0;
+  const isComingSoon = !inStock && product.availability === "coming_soon";
   const elec = product.product_electrical;
+  const [notifyEmail, setNotifyEmail] = useState("");
+  const [notifying, setNotifying] = useState(false);
+  const [notified, setNotified] = useState(false);
 
   const compatibles = relations.filter((r) => r.relation === "compatible_with" || r.relation === "accessory");
   const alternatives = relations.filter((r) => r.relation === "alternative");
@@ -98,6 +104,36 @@ export function ProductDetailClient({
     const data = await res.json();
     if (res.ok) {
       toast(data.added ? "Saved to wishlist" : "Removed from wishlist", { type: "success" });
+    }
+  };
+
+  const handleNotifyMe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notifyEmail.trim()) return;
+    setNotifying(true);
+    try {
+      const res = await fetch("/api/stock-notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: notifyEmail.trim(),
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to subscribe");
+      setNotified(true);
+      setNotifyEmail("");
+      toast("We'll notify you!", { description: data.message, type: "success" });
+    } catch (err) {
+      toast("Could not save notification", {
+        description: err instanceof Error ? err.message : undefined,
+        type: "error",
+      });
+    } finally {
+      setNotifying(false);
     }
   };
 
@@ -145,7 +181,7 @@ export function ProductDetailClient({
                 className="h-full w-full object-contain p-4"
               />
             ) : (
-              <Cpu className="h-24 w-24 text-muted/40" />
+              <CategoryIcon categoryId={product.category_id} className="h-24 w-24 text-muted/40" />
             )}
           </div>
           {images.length > 1 && (
@@ -184,7 +220,22 @@ export function ProductDetailClient({
           </div>
 
           <h1 className="font-heading text-3xl font-bold">{product.name}</h1>
-          <p className="text-sm text-muted leading-relaxed">{product.description}</p>
+          <p className="text-sm text-muted leading-relaxed">
+            {product.description_final ?? product.description}
+          </p>
+
+          {product.mains_caution && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 p-3.5 text-xs text-text">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning mt-0.5" />
+              <div>
+                <p className="font-semibold text-warning">Mains Voltage Safety Warning</p>
+                <p className="text-muted mt-0.5">
+                  This component can switch high-voltage AC loads. Ensure proper insulation,
+                  observe load ratings, and disconnect mains power before wiring.
+                </p>
+              </div>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
             <div className="flex flex-wrap items-baseline gap-3">
@@ -199,7 +250,7 @@ export function ProductDetailClient({
               {discount > 0 && <Badge variant="accent">{discount}% OFF</Badge>}
             </div>
             <p className="text-xs text-muted">
-              Inclusive of {Number(product.gst_rate)}% GST &bull; GST invoice provided
+              Inclusive of all taxes ({Number(product.gst_rate)}% GST) &bull; GST invoice provided
             </p>
 
             <div className="flex items-center gap-2">
@@ -215,6 +266,8 @@ export function ProductDetailClient({
                     </>
                   )}
                 </Badge>
+              ) : isComingSoon ? (
+                <Badge variant="warning">Coming soon</Badge>
               ) : (
                 <Badge variant="danger">Out of Stock</Badge>
               )}
@@ -243,13 +296,41 @@ export function ProductDetailClient({
 
               <Button onClick={handleAddToCart} disabled={!inStock} className="flex-1">
                 <ShoppingCart className="h-4 w-4" />
-                {inStock ? "Add to Cart" : "Out of Stock"}
+                {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
               </Button>
 
               <Button type="button" variant="outline" size="icon" onClick={handleWishlist} aria-label="Save to wishlist">
                 <Heart className="h-4 w-4" />
               </Button>
             </div>
+
+            {!inStock && (
+              <form onSubmit={handleNotifyMe} className="rounded-xl border border-border bg-bg p-3 space-y-2">
+                <p className="text-xs font-medium flex items-center gap-1.5">
+                  <Bell className="h-3.5 w-3.5 text-primary" />
+                  Notify me when available
+                </p>
+                {notified ? (
+                  <p className="text-xs text-success">
+                    Subscribed! We will email you as soon as this item is in stock.
+                  </p>
+                ) : (
+                  <div className="flex gap-2">
+                    <Input
+                      type="email"
+                      required
+                      value={notifyEmail}
+                      onChange={(e) => setNotifyEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="h-9 text-xs"
+                    />
+                    <Button type="submit" size="sm" variant="outline" disabled={notifying}>
+                      {notifying ? "Saving..." : "Notify me"}
+                    </Button>
+                  </div>
+                )}
+              </form>
+            )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
               <Link href={`/assistant?product=${encodeURIComponent(product.slug)}`}>

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Cpu, ShoppingCart, Heart, CheckCircle2, AlertTriangle, GitCompare } from "lucide-react";
+import { ShoppingCart, Heart, CheckCircle2, AlertTriangle, GitCompare } from "lucide-react";
+import { CategoryIcon } from "./category-icon";
 import type { Product } from "@/types/domain";
 import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ export function ProductCard({ product }: { product: Product }) {
   const image = product.product_images?.[0];
   const discount = calculateDiscountPercent(product.mrp_paise, product.price_paise);
   const inStock = product.stock_qty > 0;
+  const isComingSoon = !inStock && product.availability === "coming_soon";
   const lowStock = product.stock_qty > 0 && product.stock_qty <= 5;
 
   const handleAddToCart = (e: React.MouseEvent) => {
@@ -73,7 +75,7 @@ export function ProductCard({ product }: { product: Product }) {
               loading="lazy"
             />
           ) : (
-            <Cpu className="h-12 w-12 text-muted/60" />
+            <CategoryIcon categoryId={product.category_id} className="h-12 w-12 text-muted/60" />
           )}
 
           {discount > 0 && (
@@ -126,16 +128,25 @@ export function ProductCard({ product }: { product: Product }) {
       </Link>
 
       <div className="mt-4 space-y-3 pt-2 border-t border-border/60">
+        {product.mains_caution && (
+          <p className="flex items-center gap-1 text-[11px] font-medium text-warning">
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+            Mains voltage caution required
+          </p>
+        )}
         <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-2">
-            <span className="font-heading text-lg font-bold text-text">
-              {formatINR(product.price_paise)}
-            </span>
-            {product.mrp_paise > product.price_paise && (
-              <span className="text-xs text-muted line-through">
-                {formatINR(product.mrp_paise)}
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-heading text-lg font-bold text-text">
+                {formatINR(product.price_paise)}
               </span>
-            )}
+              {product.mrp_paise > product.price_paise && (
+                <span className="text-xs text-muted line-through">
+                  {formatINR(product.mrp_paise)}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-muted">Inclusive of all taxes</p>
           </div>
           {inStock ? (
             <Badge variant={lowStock ? "warning" : "success"}>
@@ -149,6 +160,8 @@ export function ProductCard({ product }: { product: Product }) {
                 </>
               )}
             </Badge>
+          ) : isComingSoon ? (
+            <Badge variant="warning">Coming soon</Badge>
           ) : (
             <Badge variant="danger">Out of Stock</Badge>
           )}
@@ -162,7 +175,7 @@ export function ProductCard({ product }: { product: Product }) {
           onClick={handleAddToCart}
         >
           <ShoppingCart className="h-3.5 w-3.5" />
-          {inStock ? "Add to Cart" : "Out of Stock"}
+          {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
         </Button>
       </div>
     </div>
