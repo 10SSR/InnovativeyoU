@@ -1,0 +1,262 @@
+/* ==========================================================================
+   InnovativeyoU — Frosted Glass Light UI Theme (Tailwind v4 compatible)
+   Matches the light silver-indigo glassmorphism aesthetic:
+   - Cool silver-mist canvas with subtle radial indigo/cyan ambient glows
+   - Frosted glass navbar, hero card, category rail, and bento cards
+   - High-contrast #111827 pill CTAs & #4F6EF7 -> #6B7BFF gradient display accent
+   - Dark-indigo feature card (#0F172A -> #1E1B4B)
+   ========================================================================== */
+
+:root {
+  /* Core Palette */
+  --iyu-canvas: #eef2f7;
+  --iyu-canvas-top: #f5f7fb;
+  --iyu-ink: #0f172a;
+  --iyu-ink-muted: #526077;
+  --iyu-ink-soft: #7c8aa3;
+
+  /* Brand & Accent */
+  --iyu-accent-blue: #4f6ef7;
+  --iyu-accent-indigo: #6366f1;
+  --iyu-accent-cyan: #22d3ee;
+  --iyu-pill-dark: #111827;
+  --iyu-pill-dark-hover: #1e293b;
+
+  /* Glass Surfaces */
+  --iyu-glass-bg: rgba(255, 255, 255, 0.64);
+  --iyu-glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --iyu-glass-bg-subtle: rgba(255, 255, 255, 0.48);
+  --iyu-glass-border: rgba(255, 255, 255, 0.78);
+  --iyu-glass-border-outer: rgba(15, 23, 42, 0.08);
+  --iyu-glass-shadow:
+    0 20px 50px -15px rgba(15, 23, 42, 0.12),
+    0 4px 16px -4px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  /* Dark Feature Card */
+  --iyu-dark-card-bg: linear-gradient(135deg, #0b1120 0%, #151c3b 55%, #1e1b4b 100%);
+  --iyu-dark-card-border: rgba(129, 140, 248, 0.28);
+
+  /* Radii */
+  --iyu-radius-shell: 1.5rem;   /* 24px */
+  --iyu-radius-card: 1.25rem;   /* 20px */
+  --iyu-radius-pill: 9999px;
+}
+
+/* Page Canvas */
+.iyu-canvas {
+  background-color: var(--iyu-canvas);
+  background-image:
+    radial-gradient(900px 500px at 12% 8%, rgba(79, 110, 247, 0.10), transparent 60%),
+    radial-gradient(700px 450px at 88% 15%, rgba(99, 102, 241, 0.10), transparent 60%),
+    radial-gradient(600px 400px at 10% 95%, rgba(139, 92, 246, 0.12), transparent 55%),
+    linear-gradient(180deg, var(--iyu-canvas-top) 0%, var(--iyu-canvas) 100%);
+  color: var(--iyu-ink);
+  min-height: 100vh;
+}
+
+/* Frosted Glass Surface */
+.iyu-glass {
+  background: var(--iyu-glass-bg);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--iyu-glass-border);
+  box-shadow: var(--iyu-glass-shadow);
+}
+
+.iyu-glass-strong {
+  background: var(--iyu-glass-bg-strong);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid var(--iyu-glass-border);
+  box-shadow: var(--iyu-glass-shadow);
+}
+
+/* Floating Top Navbar */
+.iyu-navbar {
+  background: rgba(245, 247, 251, 0.72);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 24px -8px rgba(15, 23, 42, 0.08);
+}
+
+.iyu-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--iyu-radius-pill);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--iyu-ink-muted);
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.iyu-nav-pill:hover {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--iyu-ink);
+}
+
+.iyu-nav-pill.is-active {
+  background: var(--iyu-pill-dark);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.25);
+}
+
+/* Frosted Search Input */
+.iyu-search-pill {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  border-radius: var(--iyu-radius-pill);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.iyu-search-pill:focus-within {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: var(--iyu-accent-blue);
+  box-shadow: 0 0 0 3px rgba(79, 110, 247, 0.16);
+}
+
+/* Hero Section */
+.iyu-hero-card {
+  border-radius: var(--iyu-radius-shell);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(241, 245, 252, 0.58) 100%
+  );
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--iyu-glass-shadow);
+}
+
+.iyu-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--iyu-radius-pill);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--iyu-ink-muted);
+}
+
+.iyu-gradient-word {
+  background: linear-gradient(95deg, #4f6ef7 0%, #7c8cff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Primary & Secondary Pill Buttons */
+.iyu-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.35rem;
+  border-radius: var(--iyu-radius-pill);
+  background: var(--iyu-pill-dark);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.35);
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.iyu-btn-primary:hover {
+  background: var(--iyu-pill-dark-hover);
+  transform: translateY(-1px);
+}
+
+.iyu-btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.25rem;
+  border-radius: var(--iyu-radius-pill);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  color: var(--iyu-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.iyu-btn-glass:hover {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+/* Horizontal Category Rail */
+.iyu-category-rail {
+  border-radius: var(--iyu-radius-card);
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--iyu-glass-shadow);
+}
+
+.iyu-category-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--iyu-ink);
+  transition: background-color 150ms ease, transform 150ms ease;
+  white-space: nowrap;
+}
+
+.iyu-category-item:hover {
+  background: rgba(255, 255, 255, 0.85);
+  transform: translateY(-1px);
+}
+
+/* Bento Cards */
+.iyu-bento-card {
+  border-radius: var(--iyu-radius-card);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(238, 243, 252, 0.62) 100%
+  );
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: var(--iyu-glass-shadow);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.iyu-bento-card:hover {
+  transform: translateY(-2px);
+}
+
+.iyu-bento-dark {
+  border-radius: var(--iyu-radius-card);
+  background: var(--iyu-dark-card-bg);
+  border: 1px solid var(--iyu-dark-card-border);
+  color: #f8fafc;
+  box-shadow: 0 22px 48px -14px rgba(15, 23, 42, 0.42);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.iyu-bento-dark:hover {
+  transform: translateY(-2px);
+}
+
+/* Bottom Trust Strip */
+.iyu-trust-strip {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(12px);
+}

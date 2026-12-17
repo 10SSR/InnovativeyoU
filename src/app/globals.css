@@ -1,6 +1,25 @@
 @import "tailwindcss";
 
-:root,
+html.light,
+:root {
+  --bg: #eef2f7;
+  --surface: #ffffff;
+  --surface-2: #e6ecf5;
+  --border: #dce3ef;
+  --text: #0f172a;
+  --muted: #526077;
+  --primary: #4f6ef7;
+  --primary-fg: #ffffff;
+  --accent: #d97706;
+  --accent-fg: #ffffff;
+  --ai: #6366f1;
+  --ai-fg: #ffffff;
+  --success: #059669;
+  --warning: #b45309;
+  --danger: #dc2626;
+  color-scheme: light;
+}
+
 html.dark {
   --bg: #0B1220;
   --surface: #111A2E;
@@ -18,25 +37,6 @@ html.dark {
   --warning: #F59E0B;
   --danger: #EF4444;
   color-scheme: dark;
-}
-
-html.light {
-  --bg: #F7F9FC;
-  --surface: #FFFFFF;
-  --surface-2: #EEF2F8;
-  --border: #DCE3EF;
-  --text: #0F172A;
-  --muted: #5B6B88;
-  --primary: #0891B2;
-  --primary-fg: #FFFFFF;
-  --accent: #D97706;
-  --accent-fg: #FFFFFF;
-  --ai: #7C3AED;
-  --ai-fg: #FFFFFF;
-  --success: #059669;
-  --warning: #B45309;
-  --danger: #DC2626;
-  color-scheme: light;
 }
 
 @theme inline {
@@ -106,4 +106,94 @@ code, pre, kbd, samp {
 
 .glow-ai {
   box-shadow: 0 0 24px -6px color-mix(in srgb, var(--ai) 40%, transparent);
+}
+
+/* Apple-style Liquid Glass Design System (Light default + Dark mode safe) */
+.iyu-canvas {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(950px 520px at 8% 4%, rgba(79, 110, 247, 0.16), transparent 60%),
+    radial-gradient(800px 480px at 92% 12%, rgba(56, 189, 248, 0.14), transparent 58%),
+    radial-gradient(720px 460px at 50% 55%, rgba(167, 139, 250, 0.10), transparent 62%),
+    radial-gradient(650px 420px at 12% 94%, rgba(99, 102, 241, 0.14), transparent 55%);
+}
+
+.iyu-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 24px 60px -15px rgba(15, 23, 42, 0.14),
+    0 6px 20px -6px rgba(15, 23, 42, 0.06),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.04);
+}
+
+.iyu-glass-nav {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(248, 250, 254, 0.58) 100%
+  );
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 12px 36px -10px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.dark .iyu-glass,
+html.dark .iyu-glass-nav {
+  background: linear-gradient(
+    135deg,
+    rgba(24, 35, 61, 0.78) 0%,
+    rgba(17, 26, 46, 0.62) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 60px -15px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.iyu-glass-pill {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 4px 12px -4px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html.dark .iyu-glass-pill {
+  background: rgba(24, 35, 61, 0.68);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.iyu-gradient-word {
+  background: linear-gradient(95deg, #4f6ef7 0%, #7c8cff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.iyu-bento-dark {
+  background: linear-gradient(135deg, #0b1120 0%, #151c3b 55%, #1e1b4b 100%);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  color: #f8fafc;
+  box-shadow: 0 22px 48px -14px rgba(15, 23, 42, 0.42);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
