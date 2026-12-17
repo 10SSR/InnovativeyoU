@@ -51,10 +51,13 @@ export async function POST(request: Request) {
       await adminAuth.setCustomUserClaims(decoded.uid, { admin: true });
     }
 
+    const isHttps =
+      request.headers.get("x-forwarded-proto") === "https" ||
+      new URL(request.url).protocol === "https:";
     const cookieStore = await cookies();
     cookieStore.set("__session", sessionCookie, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       sameSite: "lax",
       path: "/",
       maxAge: FIVE_DAYS_MS / 1000,

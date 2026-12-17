@@ -26,12 +26,41 @@ function SignUpForm() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const establishSession = async (idToken: string) => {
+    const res = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Could not establish server session");
+    }
+    try {
+      const raw = window.localStorage.getItem("iyou-cart");
+      const localItems = raw ? (JSON.parse(raw)?.state?.items ?? []) : [];
+      if (localItems.length > 0) {
+        await fetch("/api/cart", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: localItems }),
+        });
+      }
+    } catch {
+      // non-blocking
+    }
+  };
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     if (password.length < 8) {
+      const msg = "Please use at least 8 characters.";
+      setError(msg);
       toast("Password too short", {
-        description: "Please use at least 8 characters.",
+        description: msg,
         type: "warning",
       });
       return;
@@ -39,19 +68,22 @@ function SignUpForm() {
     setLoading(true);
     try {
       const auth = getFirebaseAuth();
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(cred.user, { displayName: fullName });
-      await sendEmailVerification(cred.user);
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      await updateProfile(cred.user, { displayName: fullName.trim() });
+      try {
+        await sendEmailVerification(cred.user);
+      } catch {
+        // non-blocking if verification email throttles
+      }
       const idToken = await cred.user.getIdToken();
-      await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
+      await establishSession(idToken);
       setSubmitted(true);
+      router.refresh();
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not create account";
+      setError(msg);
       toast("Sign up failed", {
-        description: err instanceof Error ? err.message : "Could not create account",
+        description: msg,
         type: "error",
       });
     } finally {
@@ -60,21 +92,20 @@ function SignUpForm() {
   };
 
   const handleGoogleSignUp = async () => {
+    setError(null);
     setLoading(true);
     try {
       const auth = getFirebaseAuth();
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken();
-      await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
+      await establishSession(idToken);
       router.push(safeNext);
       router.refresh();
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not start Google sign-in";
+      setError(msg);
       toast("Google sign-in failed", {
-        description: err instanceof Error ? err.message : "Could not start Google sign-in",
+        description: msg,
         type: "error",
       });
     } finally {
@@ -115,6 +146,14 @@ function SignUpForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-medium text-danger"
+            >
+              {error}
+            </p>
+          )}
           <Button
             type="button"
             variant="outline"

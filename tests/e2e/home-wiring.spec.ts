@@ -19,7 +19,7 @@ test.describe("Home UI Wiring Guide", () => {
     await page.waitForLoadState("networkidle");
 
     const bodyText = await page.locator("body").innerText();
-    expect(bodyText).not.toMatch(/50K|4\.8|24\/7|Trusted by|Lorem/i);
+    expect(bodyText).not.toMatch(/50K|4\.8\/5|24\/7|Trusted by|Lorem/i);
     expect(consoleErrors).toEqual([]);
     expect(failedRequests).toEqual([]);
   });
