@@ -54,16 +54,27 @@
   z-index: 2;
   padding: 26px 26px 28px;
   border-radius: 26px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.38));
-  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 12px 32px rgba(15, 27, 51, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+
+.iyu-hero__panel .iyu-h1,
+.iyu-hero__panel .iyu-lead {
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.65);
+}
+
+.iyu-hero__panel .iyu-gradient-text {
+  text-shadow: none;
 }
 
 .iyu-hero__media {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 30%;
+  inset: 0;
   margin-left: 0;
   z-index: 1;
   min-height: 0;
@@ -75,9 +86,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center center;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 22%);
+  object-position: 62% center;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .iyu-cats {

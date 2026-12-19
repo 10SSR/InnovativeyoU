@@ -14,7 +14,11 @@ function subscribe(cb: () => void) {
 
 function getSnapshot(): boolean {
   if (typeof window === "undefined") return true;
-  return Boolean(window.localStorage.getItem(COOKIE_KEY));
+  try {
+    return Boolean(window.localStorage.getItem(COOKIE_KEY));
+  } catch {
+    return true;
+  }
 }
 
 function getServerSnapshot(): boolean {
@@ -27,7 +31,11 @@ export function CookieNotice() {
   if (dismissed) return null;
 
   const accept = (choice: "essential" | "all") => {
-    window.localStorage.setItem(COOKIE_KEY, choice);
+    try {
+      window.localStorage.setItem(COOKIE_KEY, choice);
+    } catch {
+      // Ignore storage errors
+    }
     listeners.forEach((l) => l());
   };
 
@@ -35,7 +43,7 @@ export function CookieNotice() {
     <div
       role="region"
       aria-label="Cookie consent"
-      className="fixed bottom-4 left-4 z-40 max-w-sm rounded-2xl border border-border bg-surface p-4 shadow-xl"
+      className="fixed bottom-4 left-4 min-[1061px]:left-[280px] z-[90] max-w-[calc(100vw-5.5rem)] sm:max-w-sm rounded-2xl border border-border bg-surface p-4 shadow-xl"
     >
       <p className="text-xs text-muted leading-relaxed">
         We use essential cookies for authentication and cart persistence. See our{" "}

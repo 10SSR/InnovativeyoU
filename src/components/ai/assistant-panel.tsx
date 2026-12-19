@@ -100,12 +100,20 @@ export function AssistantPanel({
   productSlug,
   projectId,
   compact = false,
+  fillHeight = false,
+  headerActions,
+  onHeaderDoubleClick,
+  onConversationChange,
 }: {
   initialPrompt?: string;
   initialConversationId?: string;
   productSlug?: string;
   projectId?: string;
   compact?: boolean;
+  fillHeight?: boolean;
+  headerActions?: React.ReactNode;
+  onHeaderDoubleClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onConversationChange?: (conversationId: string | null) => void;
 }) {
   const addItem = useCartStore((s) => s.addItem);
   const addKit = useCartStore((s) => s.addKit);
@@ -132,6 +140,10 @@ export function AssistantPanel({
 
   const endRef = useRef<HTMLDivElement>(null);
   const msgCounter = useRef(0);
+
+  useEffect(() => {
+    onConversationChange?.(conversationId);
+  }, [conversationId, onConversationChange]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -654,8 +666,13 @@ export function AssistantPanel({
 
   return (
     <div
-      className={`relative flex overflow-hidden rounded-2xl border border-border bg-surface ${
-        compact ? "h-[520px]" : "h-[72vh] min-h-[540px]"
+      data-theme="ai"
+      className={`relative flex overflow-hidden border border-border bg-surface ${
+        fillHeight
+          ? "h-full w-full rounded-none sm:rounded-2xl"
+          : compact
+            ? "h-[520px] rounded-2xl"
+            : "h-[72vh] min-h-[540px] rounded-2xl"
       }`}
     >
       {/* Desktop collapsible sidebar on /assistant */}
@@ -677,10 +694,18 @@ export function AssistantPanel({
       )}
 
       {/* Main Chat Column */}
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="flex flex-1 flex-col min-w-0 min-h-0">
         {/* Top bar */}
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <div className="flex items-center gap-2">
+        <div
+          onDoubleClick={(e) => {
+            if ((e.target as HTMLElement).closest('button, a, input, [role="button"]')) {
+              return;
+            }
+            onHeaderDoubleClick?.(e);
+          }}
+          className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2.5 sm:px-4 sm:py-3 select-none"
+        >
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -691,17 +716,17 @@ export function AssistantPanel({
             >
               <History className="h-4 w-4 text-muted" />
             </Button>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-ai/15 text-ai">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-ai/15 text-ai">
               <Sparkles className="h-4 w-4" />
             </span>
-            <div>
-              <p className="font-heading text-sm font-semibold">Ask InnovativeyoU AI</p>
-              <p className="text-[11px] text-muted">
+            <div className="min-w-0">
+              <p className="truncate font-heading text-sm font-semibold">Ask InnovativeyoU AI</p>
+              <p className="truncate text-[11px] text-muted">
                 Grounded in real catalogue &amp; compatibility rules
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5">
             {messages.length > 0 && (
               <Button
                 type="button"
@@ -714,11 +739,15 @@ export function AssistantPanel({
                 <Plus className="h-4 w-4 text-muted" />
               </Button>
             )}
+            {headerActions}
           </div>
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div
+          data-testid="ai-messages-list"
+          className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4"
+        >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4">
               <Sparkles className="h-10 w-10 text-ai/70" />
@@ -969,7 +998,7 @@ export function AssistantPanel({
             e.preventDefault();
             sendMessage();
           }}
-          className="flex items-center gap-2 border-t border-border p-3"
+          className="flex shrink-0 items-center gap-2 border-t border-border p-3"
         >
           <input
             type="text"
