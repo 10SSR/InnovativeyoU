@@ -14,6 +14,19 @@ export const FEATURES = {
   myStory: false,
   progress: false,
   autocad: process.env.FEATURE_AUTOCAD_ENABLED === "true",
+  voice: true,
+  workspaceModules: {
+    projects: true,
+    designCheck: true,
+    wiring: true,
+    studio3d: true,
+    codeStudio: true,
+    parts: true,
+    simulator: true,
+    debug: true,
+    tests: true,
+    docs: true,
+  },
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;

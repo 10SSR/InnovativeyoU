@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +28,40 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AssistantPanel } from "@/components/ai/assistant-panel";
 import { toast } from "@/components/ui/toast";
+import type { ProjectStage } from "@/lib/workspace/stages";
+import type { ProjectVersionSnapshot } from "@/lib/workspace/versions";
+import type {
+  DesignCheckBomPart,
+  DesignCheckConnection,
+  PartPinProfile,
+} from "@/lib/workspace/rules";
+import { DesignChecksPanel } from "./design-checks-panel";
+import { WiringDiagramPanel } from "./wiring-diagram-panel";
+import { CodeStudioPanel } from "./code-studio-panel";
+import {
+  DebugAssistantPanel,
+  TestPlanPanel,
+  type ProjectTestRow,
+} from "./debug-and-test-panels";
+
+const SimulatorPanel = dynamic(
+  () => import("./simulator-panel").then((m) => m.SimulatorPanel),
+  { ssr: false, loading: () => <div className="h-96 ws-panel animate-pulse" /> }
+);
+
+const Studio3DPanel = dynamic(
+  () => import("./studio3d-panel").then((m) => m.Studio3DPanel),
+  { ssr: false, loading: () => <div className="h-96 ws-panel animate-pulse" /> }
+);
+import {
+  LessonsPanel,
+  LifecycleStagesPanel,
+  RequirementsRisksPanel,
+  VersionsPanel,
+  type LessonRow,
+  type RequirementRow,
+  type RiskRow,
+} from "./lifecycle-panels";
 
 interface ProjectItemRow {
   id: string;
@@ -53,30 +88,122 @@ interface ProjectFileRow {
   created_at: string;
 }
 
-type TabKey = "overview" | "components" | "compatibility" | "notes" | "files" | "ai";
+type TabKey =
+  | "overview"
+  | "lifecycle"
+  | "requirements"
+  | "components"
+  | "design_checks"
+  | "wiring"
+  | "code"
+  | "simulator"
+  | "studio3d"
+  | "debug"
+  | "tests"
+  | "compatibility"
+  | "versions"
+  | "lessons"
+  | "notes"
+  | "files"
+  | "ai";
 
 export function ProjectWorkspaceClient({
   initialProject,
   initialItems,
   initialNotes,
   initialFiles,
+  initialStages = [],
+  initialRequirements = [],
+  initialRisks = [],
+  initialLessons = [],
+  initialVersions = [],
+  initialConnections = [],
+  initialTests = [],
+  pinProfiles = [],
+  initialTab,
   allProducts,
 }: {
   initialProject: Project;
   initialItems: ProjectItemRow[];
   initialNotes: ProjectNoteRow[];
   initialFiles: ProjectFileRow[];
+  initialStages?: ProjectStage[];
+  initialRequirements?: RequirementRow[];
+  initialRisks?: RiskRow[];
+  initialLessons?: LessonRow[];
+  initialVersions?: ProjectVersionSnapshot[];
+  initialConnections?: DesignCheckConnection[];
+  initialTests?: ProjectTestRow[];
+  pinProfiles?: PartPinProfile[];
+  initialTab?: string;
   allProducts: Product[];
 }) {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
-  const [tab, setTab] = useState<TabKey>("overview");
+  const validTabs: TabKey[] = [
+    "overview",
+    "lifecycle",
+    "requirements",
+    "components",
+    "design_checks",
+    "wiring",
+    "code",
+    "simulator",
+    "studio3d",
+    "debug",
+    "tests",
+    "compatibility",
+    "versions",
+    "lessons",
+    "notes",
+    "files",
+    "ai",
+  ];
+  const resolvedTab: TabKey = validTabs.includes(initialTab as TabKey)
+    ? (initialTab as TabKey)
+    : "overview";
+
+  const [tab, setTab] = useState<TabKey>(resolvedTab);
   const [project, setProject] = useState(initialProject);
   const [items, setItems] = useState(initialItems);
   const [notes, setNotes] = useState(initialNotes);
   const [files, setFiles] = useState(initialFiles);
+  const [stages, setStages] = useState<ProjectStage[]>(initialStages);
+  const [requirements, setRequirements] = useState<RequirementRow[]>(initialRequirements);
+  const [risks, setRisks] = useState<RiskRow[]>(initialRisks);
+  const [lessons, setLessons] = useState<LessonRow[]>(initialLessons);
+  const [versions, setVersions] = useState<ProjectVersionSnapshot[]>(initialVersions);
+  const [connections, setConnections] = useState<DesignCheckConnection[]>(initialConnections);
+  const [tests, setTests] = useState<ProjectTestRow[]>(initialTests);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  const pinBySku = useMemo(
+    () => new Map<string, PartPinProfile>(pinProfiles.map((p) => [p.sku, p])),
+    [pinProfiles]
+  );
+
+  const designCheckBomParts: DesignCheckBomPart[] = useMemo(
+    () =>
+      items.map((i) => ({
+        id: i.products.id,
+        sku: i.products.sku || null,
+        name: i.products.name,
+        qty: i.quantity,
+        pinData: pinBySku.get(i.products.sku) ?? null,
+      })),
+    [items, pinBySku]
+  );
+
+  const shortageItems = useMemo(
+    () =>
+      items.filter(
+        (i) => i.products.availability !== "in_stock" || i.products.stock_qty < i.quantity
+      ),
+    [items]
+  );
   const [savingStatus, setSavingStatus] = useState<string>("Saved");
 
   const [pickerProductId, setPickerProductId] = useState("");
@@ -312,20 +439,101 @@ export function ProjectWorkspaceClient({
             <FileDown className="h-4 w-4" />
             Export Markdown
           </Button>
-          <Button variant="danger" size="sm" onClick={handleDeleteProject}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={exportingPdf}
+            data-testid="ws-export-full-pdf"
+            onClick={async () => {
+              setExportingPdf(true);
+              try {
+                const res = await fetch(`/api/workspace/projects/${project.id}/export-pdf`, {
+                  method: "POST",
+                });
+                if (!res.ok) return;
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${project.name.toLowerCase().replace(/\s+/g, "-")}-guide.pdf`;
+                a.click();
+                URL.revokeObjectURL(url);
+              } finally {
+                setExportingPdf(false);
+              }
+            }}
+          >
+            <FileDown className="h-4 w-4" />
+            {exportingPdf ? "Exporting PDF..." : "Export PDF Guide"}
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            data-testid="ws-project-delete-trigger"
+            onClick={() => setConfirmDeleteOpen(true)}
+          >
             <Trash2 className="h-4 w-4" />
             Delete
           </Button>
         </div>
       </div>
 
+      {/* Click-opened Delete Confirmation Dialog */}
+      {confirmDeleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ws-delete-dialog-title"
+          data-testid="ws-delete-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="ws-panel max-w-sm w-full p-5 space-y-4">
+            <h2 id="ws-delete-dialog-title" className="ws-display text-base font-bold text-[var(--ws-danger)]">
+              Delete Project?
+            </h2>
+            <p className="text-xs text-[var(--ws-text)]">
+              This will permanently remove <strong>{project.name}</strong>. This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                data-testid="ws-delete-cancel"
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="ws-btn ws-btn--ghost text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="ws-delete-confirm"
+                onClick={handleDeleteProject}
+                className="ws-btn bg-[var(--ws-danger)] border-[var(--ws-danger)] text-xs"
+              >
+                Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-border pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--ws-line)] pb-3">
         {(
           [
             { key: "overview", label: "Overview" },
-            { key: "components", label: `Components (${items.length})` },
+            { key: "lifecycle", label: `Lifecycle (${stages.filter((s) => s.status === "done" || s.status === "skipped").length}/${stages.length})` },
+            { key: "requirements", label: `Requirements & Risks (${requirements.length + risks.length})` },
+            { key: "components", label: `BOM & Parts (${items.length})` },
+            { key: "design_checks", label: "Design Checks" },
+            { key: "wiring", label: `Wiring Diagram (${connections.length})` },
+            { key: "code", label: "Code Studio" },
+            { key: "simulator", label: "Simulator" },
+            { key: "studio3d", label: "3D Studio" },
+            { key: "debug", label: "Debug" },
+            { key: "tests", label: `Tests (${tests.length})` },
             { key: "compatibility", label: "Compatibility" },
+            { key: "versions", label: `Versions (${versions.length})` },
+            { key: "lessons", label: `Lessons (${lessons.length})` },
             { key: "notes", label: `Wiring, Code & Notes (${notes.length})` },
             { key: "files", label: `Files (${files.length})` },
             { key: "ai", label: "Project AI Chat" },
@@ -335,6 +543,7 @@ export function ProjectWorkspaceClient({
             key={t.key}
             type="button"
             size="sm"
+            data-testid={`ws-tab-${t.key}`}
             variant={tab === t.key ? "primary" : "ghost"}
             onClick={() => setTab(t.key)}
           >
@@ -371,10 +580,20 @@ export function ProjectWorkspaceClient({
                 <span className="text-muted">Estimated BOM Cost</span>
                 <span className="font-heading font-bold">{formatINR(totalCostPaise)}</span>
               </div>
-              {project.budget_paise && (
+              {project.budget_paise != null && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted">Target Budget</span>
-                  <span className="font-mono">{formatINR(project.budget_paise)}</span>
+                  <span className="font-mono">
+                    {formatINR(project.budget_paise)}
+                    {totalCostPaise > project.budget_paise && (
+                      <span
+                        data-testid="ws-over-budget"
+                        className="ml-2 text-xs text-[var(--ws-danger)] font-semibold"
+                      >
+                        Over budget
+                      </span>
+                    )}
+                  </span>
                 </div>
               )}
             </CardContent>
@@ -404,6 +623,86 @@ export function ProjectWorkspaceClient({
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {tab === "lifecycle" && (
+        <LifecycleStagesPanel
+          projectId={project.id}
+          stages={stages}
+          onStagesChange={setStages}
+          onSavingStatus={setSavingStatus}
+        />
+      )}
+
+      {tab === "requirements" && (
+        <RequirementsRisksPanel
+          projectId={project.id}
+          requirements={requirements}
+          risks={risks}
+          onRequirementsChange={setRequirements}
+          onRisksChange={setRisks}
+        />
+      )}
+
+      {tab === "versions" && (
+        <VersionsPanel
+          projectId={project.id}
+          versions={versions}
+          currentBom={items.map((i) => ({
+            key: i.products.id,
+            name: i.products.name,
+            qty: i.quantity,
+          }))}
+          onVersionsChange={setVersions}
+        />
+      )}
+
+      {tab === "lessons" && (
+        <LessonsPanel
+          projectId={project.id}
+          lessons={lessons}
+          onLessonsChange={setLessons}
+        />
+      )}
+
+      {tab === "design_checks" && (
+        <DesignChecksPanel
+          projectId={project.id}
+          bomParts={designCheckBomParts}
+          connections={connections}
+          onConnectionsChange={setConnections}
+        />
+      )}
+
+      {tab === "wiring" && (
+        <WiringDiagramPanel
+          projectId={project.id}
+          projectName={project.name}
+          bomParts={designCheckBomParts}
+          connections={connections}
+        />
+      )}
+
+      {tab === "code" && (
+        <CodeStudioPanel projectName={project.name} connections={connections} />
+      )}
+
+      {tab === "simulator" && (
+        <SimulatorPanel bomParts={designCheckBomParts} connections={connections} />
+      )}
+
+      {tab === "studio3d" && <Studio3DPanel projectName={project.name} />}
+
+      {tab === "debug" && (
+        <DebugAssistantPanel
+          projectId={project.id}
+          bomParts={designCheckBomParts}
+          connections={connections}
+        />
+      )}
+
+      {tab === "tests" && (
+        <TestPlanPanel projectId={project.id} tests={tests} onTestsChange={setTests} />
       )}
 
       {tab === "components" && (
@@ -449,12 +748,21 @@ export function ProjectWorkspaceClient({
                         {item.products.name}
                       </Link>
                       <p className="text-xs text-muted font-mono">
-                        {item.products.sku} &times; {item.quantity}
+                        {item.products.sku || "No SKU"} &times; {item.quantity} ·{" "}
+                        {!item.products.sku
+                          ? "Not sold by us"
+                          : item.products.availability === "in_stock"
+                            ? "In stock"
+                            : item.products.availability === "coming_soon"
+                              ? "Coming soon"
+                              : "Out of stock"}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-mono font-semibold">
-                        {formatINR(item.products.price_paise * item.quantity)}
+                        {item.products.sku
+                          ? formatINR(item.products.price_paise * item.quantity)
+                          : "—"}
                       </span>
                       <button
                         type="button"
@@ -467,6 +775,55 @@ export function ProjectWorkspaceClient({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {shortageItems.length > 0 && (
+              <div
+                data-testid="ws-bom-shortages"
+                className="border-t border-[var(--ws-line)] pt-4 space-y-2"
+              >
+                <h4 className="ws-display text-xs font-bold text-[var(--ws-warn)]">
+                  Shortage List & In-Stock Alternatives ({shortageItems.length})
+                </h4>
+                <ul className="space-y-2 text-xs">
+                  {shortageItems.map((s) => {
+                    const alts = allProducts
+                      .filter(
+                        (p) =>
+                          p.id !== s.products.id &&
+                          p.category_id === s.products.category_id &&
+                          (p.availability === "in_stock" || p.stock_qty > 0)
+                      )
+                      .slice(0, 2);
+                    return (
+                      <li key={`short-${s.id}`} className="border border-white/10 bg-black/25 p-2.5">
+                        <span className="font-medium text-[var(--ws-text)]">
+                          {s.products.name}
+                        </span>{" "}
+                        <span className="ws-mono text-[10px] text-[var(--ws-warn)]">
+                          (need {s.quantity}, available {s.products.stock_qty})
+                        </span>
+                        {alts.length > 0 && (
+                          <p className="text-[11px] text-[var(--ws-muted)] mt-1">
+                            Alternatives:{" "}
+                            {alts.map((a, idx) => (
+                              <span key={a.id}>
+                                {idx > 0 ? ", " : ""}
+                                <Link
+                                  href={`/products/${a.slug}`}
+                                  className="text-[var(--ws-gold)] hover:underline"
+                                >
+                                  {a.name} ({formatINR(a.price_paise)})
+                                </Link>
+                              </span>
+                            ))}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
           </CardContent>

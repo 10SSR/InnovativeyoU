@@ -8,6 +8,7 @@ const updateSchema = z.object({
   description: z.string().max(1000).optional().nullable(),
   status: z.enum(["idea", "planning", "building", "testing", "done"]).optional(),
   budget_paise: z.number().int().min(0).optional().nullable(),
+  dueDate: z.string().max(40).optional().nullable(),
   checklist: z
     .array(z.object({ id: z.string(), label: z.string(), done: z.boolean() }))
     .optional(),

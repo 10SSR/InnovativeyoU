@@ -125,22 +125,44 @@ service cloud.firestore {
       allow update, delete: if isOwner(resource.data.user_id) || isAdmin();
     }
 
-    // Project Workspace
+    // Project Workspace (strict owner-only)
+    function isProjectOwner(projectId) {
+      return isSignedIn() && get(/databases/$(database)/documents/projects/$(projectId)).data.user_id == request.auth.uid;
+    }
+
     match /projects/{projectId} {
       allow read, update, delete: if isOwner(resource.data.user_id);
       allow create: if isOwner(request.resource.data.user_id);
+
+      match /{subcollection}/{docId} {
+        allow read, write: if isProjectOwner(projectId);
+      }
     }
 
     match /project_items/{itemId} {
-      allow read, write: if isSignedIn();
+      allow read, update, delete: if isProjectOwner(resource.data.project_id);
+      allow create: if isProjectOwner(request.resource.data.project_id);
     }
 
     match /project_notes/{noteId} {
-      allow read, write: if isSignedIn();
+      allow read, update, delete: if isProjectOwner(resource.data.project_id);
+      allow create: if isProjectOwner(request.resource.data.project_id);
     }
 
     match /project_files/{fileId} {
-      allow read, write: if isSignedIn();
+      allow read, update, delete: if isProjectOwner(resource.data.project_id);
+      allow create: if isProjectOwner(request.resource.data.project_id);
+    }
+
+    // Shared verified pin database (public read, admin write)
+    match /parts_pins/{sku} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // User workspace layouts (owner-only)
+    match /users/{userId}/workspaceLayouts/{layoutId} {
+      allow read, write: if isOwner(userId);
     }
 
     // AI & Ops (Guest conversations are server-only via Admin SDK)

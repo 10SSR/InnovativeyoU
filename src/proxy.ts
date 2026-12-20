@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED_PREFIXES = ["/account", "/workspace", "/checkout", "/admin"];
+const PROTECTED_PREFIXES = ["/account", "/checkout", "/admin"];
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+  const isProtected =
+    pathname.startsWith("/workspace/") ||
+    PROTECTED_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    );
 
   if (isProtected) {
     const session = request.cookies.get("__session")?.value;
