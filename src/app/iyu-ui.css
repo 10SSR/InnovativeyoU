@@ -167,7 +167,7 @@
   border-radius: 28px; padding: 14px 10px 10px;
 }
 .iyu-brand { flex: none; display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 8px 10px; }
-.iyu-brand__mark { width: 40px; height: 40px; flex: none; }
+.iyu-brand__mark { width: 40px; height: 40px; flex: none; border-radius: 10px; object-fit: contain; background: #fff; padding: 2px; box-shadow: 0 1px 4px rgba(15, 27, 51, 0.08); }
 .iyu-brand__text { display: flex; flex-direction: column; line-height: 1.1; }
 .iyu-brand__name { font-family: var(--iyu-font-display); font-weight: 700; font-size: 18px; letter-spacing: -0.01em; white-space: nowrap; }
 .iyu-brand__tag { white-space: nowrap; font-size: 10.5px; color: var(--iyu-muted); letter-spacing: 0.02em; }

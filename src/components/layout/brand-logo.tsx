@@ -26,11 +26,13 @@ export function BrandLogo({
       )}
       aria-label="InnovativeyoU Home"
     >
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white shadow-sm">
-        <span className="font-heading text-sm font-extrabold tracking-tighter">
-          <span className="text-indigo-300">I</span>U
-        </span>
-      </span>
+      <img
+        src="/images/brand-mark.png"
+        alt=""
+        width={36}
+        height={36}
+        className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-sm ring-1 ring-black/5"
+      />
       <span className="flex flex-col leading-none">
         <span>
           Innovativeyo<span className="text-primary">U</span>

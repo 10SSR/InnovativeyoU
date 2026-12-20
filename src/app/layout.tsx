@@ -44,6 +44,35 @@ export const metadata: Metadata = {
   description:
     "Explore electronics, robotics and engineering projects with the power of AI.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/images/brand-mark.png", type: "image/png", sizes: "180x180" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "InnovativeyoU — Turn Ideas into Innovations",
+    description:
+      "Explore electronics, robotics and engineering projects with the power of AI.",
+    siteName: "InnovativeyoU",
+    type: "website",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "InnovativeyoU",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "InnovativeyoU — Turn Ideas into Innovations",
+    description:
+      "Explore electronics, robotics and engineering projects with the power of AI.",
+    images: ["/og-image.png"],
+  },
 };
 
 export default function RootLayout({

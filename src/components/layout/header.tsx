@@ -277,16 +277,13 @@ export function SiteHeader() {
               aria-label="InnovativeyoU home"
               data-testid="brand"
             >
-              <svg className="iyu-brand__mark" viewBox="0 0 40 40" aria-hidden="true">
-                <rect x="7" y="8" width="6" height="24" rx="3" fill="#7c9bff" />
-                <path
-                  d="M17 8v14a8 8 0 0 0 16 0V8"
-                  fill="none"
-                  stroke="#0f1b33"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <img
+                className="iyu-brand__mark"
+                src="/images/brand-mark.png"
+                alt=""
+                width={40}
+                height={40}
+              />
               <span className="iyu-brand__text">
                 <span className="iyu-brand__name">InnovativeyoU</span>
                 <span className="iyu-brand__tag">Dream · Design · Build</span>
