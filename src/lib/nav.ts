@@ -74,6 +74,13 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: "Make it",
     items: [
       {
+        testId: "nav-custom",
+        label: "Custom Projects",
+        href: "/custom",
+        icon: "#i-work",
+        flag: "customProjects",
+      },
+      {
         testId: "nav-print",
         label: "Custom 3D Prints",
         href: "/print",

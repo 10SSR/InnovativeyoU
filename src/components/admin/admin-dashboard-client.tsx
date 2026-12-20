@@ -292,6 +292,13 @@ export function AdminDashboardClient({
             {t.label}
           </Button>
         ))}
+        <a
+          href="/admin/custom"
+          data-testid="admin-nav-custom"
+          className="inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-xs font-medium text-text hover:border-primary"
+        >
+          Custom Projects Queue
+        </a>
       </div>
 
       {tab === "overview" && (

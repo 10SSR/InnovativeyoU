@@ -5,13 +5,15 @@ export const FEATURES = {
   refurbished: false,
   trending: false,
   recommendations: false,
-  print3d: false,
+  print3d: true,
   customPcb: false,
+  customProjects: true,
   packaging: false,
   community: false,
   marketplace: false,
   myStory: false,
   progress: false,
+  autocad: process.env.FEATURE_AUTOCAD_ENABLED === "true",
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;

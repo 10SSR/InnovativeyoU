@@ -27,5 +27,17 @@ service firebase.storage {
     match /project-files/{userId}/{allPaths=**} {
       allow read, write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 10 * 1024 * 1024;
     }
+
+    // AI PDF Guides: owner read only; writes via Admin SDK
+    match /guides/{userId}/{allPaths=**} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Custom Projects files: owner + admin read, owner write within size limit
+    match /custom/{userId}/{allPaths=**} {
+      allow read: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 25 * 1024 * 1024;
+    }
   }
 }

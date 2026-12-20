@@ -166,5 +166,44 @@ service cloud.firestore {
     match /search_logs/{docId} { allow create: if true; allow read: if isAdmin(); }
     match /contact_messages/{docId} { allow create: if true; allow read, update: if isAdmin(); }
     match /newsletter_subscribers/{docId} { allow create: if true; allow read: if isAdmin(); }
+
+    // User AI PDF Guides (owner read/delete; writes via Admin SDK)
+    match /users/{userId}/guides/{guideId} {
+      allow read, delete: if isOwner(userId);
+      allow write: if false;
+    }
+    match /guide_usage/{docId} { allow read, write: if false; }
+
+    // Custom Projects (owner read/create/delete-draft, admin full access)
+    match /custom_options/{optId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /custom_rates/{rateId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /custom_requests/{requestId} {
+      allow read: if isOwner(resource.data.userId) || isAdmin();
+      allow create: if isOwner(request.resource.data.userId);
+      allow update: if isAdmin() || (
+        isOwner(resource.data.userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+      allow delete: if isAdmin() || (
+        isOwner(resource.data.userId)
+        && (resource.data.status == 'draft' || resource.data.status == 'declined' || resource.data.status == 'cancelled')
+      );
+
+      match /events/{eventId} {
+        allow read: if isOwner(get(/databases/$(database)/documents/custom_requests/$(requestId)).data.userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      match /messages/{msgId} {
+        allow read: if isOwner(get(/databases/$(database)/documents/custom_requests/$(requestId)).data.userId) || isAdmin();
+        allow create: if isOwner(get(/databases/$(database)/documents/custom_requests/$(requestId)).data.userId) || isAdmin();
+      }
+    }
   }
 }

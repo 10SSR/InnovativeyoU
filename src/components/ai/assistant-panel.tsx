@@ -19,6 +19,7 @@ import {
   Pencil,
   X,
   MessageSquare,
+  FileText,
 } from "lucide-react";
 import type { Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { SignupGateModal } from "./signup-gate-modal";
+import { GuideCard, type GuideCardState } from "./guide-card";
 
 interface ChatMessage {
   id: string;
@@ -137,6 +139,7 @@ export function AssistantPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [guideCards, setGuideCards] = useState<Record<string, GuideCardState>>({});
 
   const endRef = useRef<HTMLDivElement>(null);
   const msgCounter = useRef(0);
@@ -323,11 +326,206 @@ export function AssistantPanel({
     }
   };
 
+  const generateGuideForMessage = async (
+    messageId: string,
+    promptText: string,
+    existingGuideId?: string
+  ) => {
+    setGuideCards((prev) => ({
+      ...prev,
+      [messageId]: {
+        messageId,
+        prompt: promptText,
+        status: "generating",
+        stageMessage: "Writing guide...",
+        guideId: existingGuideId,
+      },
+    }));
+
+    try {
+      const res = await fetch("/api/guides", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: promptText.slice(0, 2000),
+          conversationId,
+          guideId: existingGuideId,
+        }),
+      });
+
+      if (res.status === 401) {
+        setGuideCards((prev) => ({
+          ...prev,
+          [messageId]: {
+            messageId,
+            prompt: promptText,
+            status: "signin_required",
+          },
+        }));
+        return;
+      }
+
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setGuideCards((prev) => ({
+          ...prev,
+          [messageId]: {
+            messageId,
+            prompt: promptText,
+            status: "error",
+            error: errData.error || "Could not create PDF guide.",
+          },
+        }));
+        return;
+      }
+
+      if (!res.body) {
+        throw new Error("No stream");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const event = JSON.parse(line) as {
+              type: string;
+              message?: string;
+              guideId?: string;
+              title?: string;
+              downloadUrl?: string;
+              warnings?: string[];
+              blockers?: string[];
+              error?: string;
+              guide?: GuideCardState["guide"];
+              remainingToday?: number;
+            };
+            if (event.type === "stage") {
+              setGuideCards((prev) => ({
+                ...prev,
+                [messageId]: {
+                  ...prev[messageId]!,
+                  status: "generating",
+                  stageMessage: event.message,
+                },
+              }));
+            } else if (event.type === "done") {
+              setGuideCards((prev) => ({
+                ...prev,
+                [messageId]: {
+                  messageId,
+                  prompt: promptText,
+                  status: "ready",
+                  guideId: event.guideId,
+                  title: event.title,
+                  downloadUrl: event.downloadUrl,
+                  warnings: event.warnings,
+                  guide: event.guide,
+                  remainingToday: event.remainingToday,
+                },
+              }));
+            } else if (event.type === "error") {
+              setGuideCards((prev) => ({
+                ...prev,
+                [messageId]: {
+                  messageId,
+                  prompt: promptText,
+                  status: "error",
+                  error: event.error || "Guide generation failed.",
+                  blockers: event.blockers,
+                },
+              }));
+            }
+          } catch {
+            // ignore partial line
+          }
+        }
+      }
+    } catch {
+      setGuideCards((prev) => ({
+        ...prev,
+        [messageId]: {
+          messageId,
+          prompt: promptText,
+          status: "error",
+          error: "Network error while generating guide. Please retry.",
+        },
+      }));
+    }
+  };
+
+  const buildProjectBrief = (msg: ChatMessage): string => {
+    const prodLines = (msg.products ?? [])
+      .map((p) => `- ${p.name} (SKU: ${p.sku}, INR ${Math.round(p.price_paise / 100)})`)
+      .join("\n");
+    const body = msg.content.slice(0, 1400);
+    return prodLines ? `${body}\n\nRecommended Catalogue Parts:\n${prodLines}` : body;
+  };
+
   const sendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
     if (!text || streaming) return;
     if (guestGateReached) {
       setSignupModalOpen(true);
+      return;
+    }
+
+    // Command route: any request to make/create/export/download a PDF guide (including bare "pdf")
+    if (
+      /^pdf(\s+guide)?$/i.test(text) ||
+      /\b(make|create|generate|export|download|give\s+me|want|need)\b.*\bpdf\b/i.test(text) ||
+      /\bpdf\s+guide\b/i.test(text)
+    ) {
+      const lastProjectMsg = [...messages]
+        .reverse()
+        .find(
+          (m) =>
+            m.role === "assistant" &&
+            !m.isError &&
+            !m.isGuestGate &&
+            m.content.trim().length > 80 &&
+            !/^I've generated your complete/i.test(m.content.trim())
+        );
+      if (lastProjectMsg) {
+        setInput("");
+        void generateGuideForMessage(lastProjectMsg.id, buildProjectBrief(lastProjectMsg));
+        return;
+      }
+      // If user only typed "pdf" with no prior project, ask which project instead of guessing
+      if (/^(make|create|generate|export|download|give\s+me)?\s*(a\s+)?pdf(\s+guide)?$/i.test(text)) {
+        const seq = ++msgCounter.current;
+        setMessages((prev) => [
+          ...prev,
+          { id: `u-${seq}`, role: "user", content: text },
+          {
+            id: `a-${seq}`,
+            role: "assistant",
+            content:
+              "Which project should the guide cover? Describe the project (for example: *Obstacle-avoiding robot with Arduino Uno*) or ask me for a project plan first, then click **Create PDF guide**.",
+          },
+        ]);
+        setInput("");
+        return;
+      }
+      // User included the project topic in the PDF request itself (e.g. "make a pdf for ESP32 weather station")
+      const seq = ++msgCounter.current;
+      const uId = `u-${seq}`;
+      const aId = `a-${seq}`;
+      setMessages((prev) => [
+        ...prev,
+        { id: uId, role: "user", content: text },
+        { id: aId, role: "assistant", content: `Creating a step-by-step PDF guide for: **${text}**` },
+      ]);
+      setInput("");
+      void generateGuideForMessage(aId, text);
       return;
     }
 
@@ -825,7 +1023,16 @@ export function AssistantPanel({
                     )}
 
                     {msg.role === "assistant" && msg.content && !streaming && !msg.isError && (
-                      <div className="mt-3 flex justify-end border-t border-border/60 pt-2">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                        <button
+                          type="button"
+                          data-testid="ai-create-guide"
+                          onClick={() => generateGuideForMessage(msg.id, buildProjectBrief(msg))}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-ai/15 px-2.5 py-1 text-xs font-medium text-ai hover:bg-ai/25"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          Create PDF guide
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleSaveToProject(msg.content)}
@@ -837,6 +1044,19 @@ export function AssistantPanel({
                       </div>
                     )}
                   </div>
+                )}
+
+                {guideCards[msg.id] && (
+                  <GuideCard
+                    state={guideCards[msg.id]!}
+                    onRegenerate={() =>
+                      generateGuideForMessage(
+                        msg.id,
+                        guideCards[msg.id]!.prompt,
+                        guideCards[msg.id]!.guideId
+                      )
+                    }
+                  />
                 )}
 
                 {/* Catalogue Product Cards inside chat */}

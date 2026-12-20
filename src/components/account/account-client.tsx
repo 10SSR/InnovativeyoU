@@ -241,6 +241,16 @@ export function AccountClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/account/guides">
+            <Button variant="outline" size="sm" data-testid="account-nav-guides">
+              My PDF Guides
+            </Button>
+          </Link>
+          <Link href="/account/custom">
+            <Button variant="outline" size="sm" data-testid="account-nav-custom">
+              Custom Requests
+            </Button>
+          </Link>
           {profile.role === "admin" && (
             <Link href="/admin">
               <Button variant="accent" size="sm">

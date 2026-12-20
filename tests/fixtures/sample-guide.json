@@ -1,0 +1,278 @@
+{
+  "title": "Obstacle-avoiding robot with Arduino Uno",
+  "summary": "A two-wheel robot that drives forward and turns away when its ultrasonic sensor sees something closer than 20 cm.",
+  "difficulty": "beginner",
+  "estimatedTime": "2 to 3 hours (estimate)",
+  "skillsNeeded": [
+    "Using a screwdriver",
+    "Following a wiring table",
+    "Uploading an Arduino sketch"
+  ],
+  "parts": [
+    {
+      "id": "uno",
+      "sku": null,
+      "name": "Arduino Uno R3 (or compatible)",
+      "qty": 1,
+      "role": "Brain of the robot",
+      "inCatalogue": true
+    },
+    {
+      "id": "l298n",
+      "sku": null,
+      "name": "L298N motor driver module",
+      "qty": 1,
+      "role": "Lets the Uno control the motors",
+      "inCatalogue": true
+    },
+    {
+      "id": "motors",
+      "sku": null,
+      "name": "DC gear motor with wheel",
+      "qty": 2,
+      "role": "Drives the robot",
+      "inCatalogue": true
+    },
+    {
+      "id": "hcsr04",
+      "sku": null,
+      "name": "HC-SR04 ultrasonic sensor",
+      "qty": 1,
+      "role": "Measures distance ahead",
+      "inCatalogue": true
+    },
+    {
+      "id": "batt",
+      "sku": null,
+      "name": "2 x 18650 cells in a holder with leads",
+      "qty": 1,
+      "role": "Power (about 7.4 V)",
+      "inCatalogue": true
+    },
+    {
+      "id": "chassis",
+      "sku": null,
+      "name": "2-wheel robot chassis with caster wheel",
+      "qty": 1,
+      "role": "Frame",
+      "inCatalogue": true
+    },
+    {
+      "id": "jumpers",
+      "sku": null,
+      "name": "Jumper wires (male-female and male-male)",
+      "qty": 1,
+      "role": "Connections",
+      "inCatalogue": true
+    }
+  ],
+  "tools": [
+    "Small screwdriver",
+    "Wire stripper (optional)",
+    "Multimeter (strongly recommended)",
+    "USB cable for the Uno",
+    "Computer with Arduino IDE"
+  ],
+  "safety": [
+    {
+      "level": "danger",
+      "text": "Lithium 18650 cells can overheat or catch fire if shorted, damaged or charged wrongly. Never short the leads, never use damaged cells, and disconnect the battery whenever you change wiring.",
+      "appliesToSteps": [5]
+    },
+    {
+      "level": "warning",
+      "text": "Reversing the battery polarity can destroy the boards instantly. Check polarity with a multimeter before connecting.",
+      "appliesToSteps": [5]
+    },
+    {
+      "level": "caution",
+      "text": "Test with the wheels lifted off the table first.",
+      "appliesToSteps": [6]
+    }
+  ],
+  "wiringTable": [
+    { "id": "w1", "fromPart": "l298n", "fromPin": "OUT1", "toPart": "motors", "toPin": "A+", "role": "signal" },
+    { "id": "w2", "fromPart": "l298n", "fromPin": "OUT2", "toPart": "motors", "toPin": "A-", "role": "signal" },
+    { "id": "w3", "fromPart": "l298n", "fromPin": "OUT3", "toPart": "motors", "toPin": "B+", "role": "signal" },
+    { "id": "w4", "fromPart": "l298n", "fromPin": "OUT4", "toPart": "motors", "toPin": "B-", "role": "signal" },
+    { "id": "w5", "fromPart": "uno", "fromPin": "D5", "toPart": "l298n", "toPin": "ENA", "role": "sig_a" },
+    { "id": "w6", "fromPart": "uno", "fromPin": "D7", "toPart": "l298n", "toPin": "IN1", "role": "sig_b" },
+    { "id": "w7", "fromPart": "uno", "fromPin": "D8", "toPart": "l298n", "toPin": "IN2", "role": "sig_c" },
+    { "id": "w8", "fromPart": "uno", "fromPin": "D9", "toPart": "l298n", "toPin": "IN3", "role": "sig_d" },
+    { "id": "w9", "fromPart": "uno", "fromPin": "D10", "toPart": "l298n", "toPin": "IN4", "role": "sig_e" },
+    { "id": "w10", "fromPart": "uno", "fromPin": "D6", "toPart": "l298n", "toPin": "ENB", "role": "sig_f" },
+    { "id": "w11", "fromPart": "uno", "fromPin": "5V", "toPart": "hcsr04", "toPin": "VCC", "role": "power" },
+    { "id": "w12", "fromPart": "uno", "fromPin": "D2", "toPart": "hcsr04", "toPin": "TRIG", "role": "sig_a" },
+    { "id": "w13", "fromPart": "uno", "fromPin": "D3", "toPart": "hcsr04", "toPin": "ECHO", "role": "sig_b" },
+    { "id": "w14", "fromPart": "uno", "fromPin": "GND", "toPart": "hcsr04", "toPin": "GND", "role": "ground" },
+    { "id": "w15", "fromPart": "batt", "fromPin": "+", "toPart": "l298n", "toPin": "+12V", "role": "power" },
+    { "id": "w16", "fromPart": "batt", "fromPin": "+", "toPart": "uno", "toPin": "Vin", "role": "power" },
+    { "id": "w17", "fromPart": "batt", "fromPin": "-", "toPart": "l298n", "toPin": "GND", "role": "ground" },
+    { "id": "w18", "fromPart": "batt", "fromPin": "-", "toPart": "uno", "toPin": "GND", "role": "ground" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "Mount the motors and lay out the parts",
+      "instruction": [
+        "Fix both gear motors to the chassis with the supplied brackets and screws.",
+        "Press the wheels onto the motor shafts and fit the caster wheel at the back.",
+        "Stick or screw the Uno, the L298N and the battery holder to the chassis. Keep the sensor for the front edge."
+      ],
+      "diagram": { "type": "connection", "title": "Step 1: Layout", "wires": [] },
+      "check": "The chassis sits level and both wheels spin freely by hand. Nothing is connected to power yet.",
+      "mistakes": [
+        { "mistake": "Over-tightening plastic brackets until they crack.", "fix": "Stop turning as soon as the bracket sits snug." },
+        { "mistake": "Mounting the motors at slightly different angles, so the robot drifts even when both motors get the same power.", "fix": "Align both motor housings flush with the chassis edge." },
+        { "mistake": "Leaving the battery holder where the wheels can snag its wires.", "fix": "Route leads inward and secure with a cable tie." }
+      ],
+      "cautions": ["Keep the battery out of the holder until the last step."],
+      "technique": "Dry-fit everything first and mark hole positions with a pencil. Fix the heavy parts (battery) low and central for better balance."
+    },
+    {
+      "n": 2,
+      "title": "Connect the two motors to the L298N",
+      "instruction": [
+        "Loosen the four output screw terminals on the left side of the L298N.",
+        "Motor A: one lead to OUT1, the other to OUT2.",
+        "Motor B: one lead to OUT3, the other to OUT4.",
+        "Tighten each screw and tug gently to confirm the wire holds."
+      ],
+      "diagram": { "type": "connection", "title": "Step 2: Motors to L298N", "wires": ["w1", "w2", "w3", "w4"], "wiringIndices": [0, 1, 2, 3] },
+      "check": "All four motor wires are held firmly. If a motor turns the wrong way later, you will swap its two wires; for now either order is fine.",
+      "mistakes": [
+        { "mistake": "Leaving a few strands of copper outside the terminal. This can touch the next terminal and short it.", "fix": "Twist strands tightly before inserting." },
+        { "mistake": "Tightening the screw on the insulation instead of on the bare copper, which gives an unreliable contact.", "fix": "Strip 5 mm of insulation so bare copper sits under the clamp." },
+        { "mistake": "Connecting both motors to the same output pair.", "fix": "Use OUT1/OUT2 for Motor A and OUT3/OUT4 for Motor B." }
+      ],
+      "cautions": ["Do not connect the battery yet."],
+      "technique": "Twist the bare strands tightly, or tin them with a little solder, before clamping them in a screw terminal."
+    },
+    {
+      "n": 3,
+      "title": "Connect the L298N control pins to the Uno",
+      "instruction": [
+        "Uno D5 to L298N ENA. Uno D6 to L298N ENB.",
+        "Uno D7 to IN1, D8 to IN2, D9 to IN3, D10 to IN4.",
+        "Remove the small jumper caps on ENA and ENB first if your module has them, so the Uno can control speed."
+      ],
+      "diagram": { "type": "connection", "title": "Step 3: Control pins", "wires": ["w5", "w6", "w7", "w8", "w9", "w10"], "wiringIndices": [4, 5, 6, 7, 8, 9] },
+      "check": "Six wires run between the Uno and the left-hand header of the L298N, and each pin name matches the table.",
+      "mistakes": [
+        { "mistake": "Mixing up IN1 to IN4, so a motor spins the wrong way.", "fix": "Swap the pair in code or at the motor terminal." },
+        { "mistake": "Leaving the ENA/ENB jumper caps on: the motors then run at full speed and PWM speed control does nothing.", "fix": "Pull off both jumper caps before connecting D5 and D6." },
+        { "mistake": "Using pins that already have another job (D0 and D1 are used by USB serial).", "fix": "Stick to D5-D10." }
+      ],
+      "cautions": ["Still no battery connected."],
+      "technique": "Use one wire colour per group (for example all enable and input wires yellow) and label both ends with tape for easy debugging."
+    },
+    {
+      "n": 4,
+      "title": "Connect the distance sensor",
+      "instruction": [
+        "Mount the HC-SR04 on the front of the chassis, facing forward.",
+        "Uno 5V to sensor VCC.",
+        "Uno D2 to TRIG. Uno D3 to ECHO.",
+        "Uno GND to sensor GND."
+      ],
+      "diagram": { "type": "connection", "title": "Step 4: HC-SR04", "wires": ["w11", "w12", "w13", "w14"], "wiringIndices": [10, 11, 12, 13] },
+      "check": "Sensor pins VCC, TRIG, ECHO, GND connect to 5V, D2, D3, GND with no wire swapped.",
+      "mistakes": [
+        { "mistake": "Swapping TRIG and ECHO. The sensor then never gives a reading.", "fix": "Verify D2 goes to TRIG and D3 goes to ECHO." },
+        { "mistake": "Powering the sensor from 3.3 V: many HC-SR04 modules need 5 V.", "fix": "Connect sensor VCC to Uno 5V." },
+        { "mistake": "Pointing the sensor slightly down so it sees the floor as an obstacle.", "fix": "Mount the sensor level." }
+      ],
+      "cautions": ["On a 3.3 V board such as an ESP32, the ECHO pin outputs 5 V and needs a voltage divider or level shifter. The Uno is a 5 V board, so this build does not need one."],
+      "technique": "Raise the sensor a little above the wheels and keep it level so it does not pick up the floor."
+    },
+    {
+      "n": 5,
+      "title": "Wire the power, last",
+      "instruction": [
+        "Check the battery holder polarity with a multimeter before connecting anything.",
+        "Battery + (red) to L298N +12V terminal and to Uno Vin.",
+        "Battery - (black) to L298N GND and to Uno GND.",
+        "Leave the L298N 5V-EN jumper on, and do not connect anything to the L298N 5V terminal."
+      ],
+      "diagram": { "type": "connection", "title": "Step 5: Power", "wires": ["w15", "w16", "w17", "w18"], "wiringIndices": [14, 15, 16, 17] },
+      "check": "With the battery installed and switched on, the Uno power LED lights and the L298N power LED lights. Nothing gets warm.",
+      "mistakes": [
+        { "mistake": "Forgetting a common ground between the battery, L298N and Uno. Signals then do not work or behave randomly.", "fix": "Tie battery -, L298N GND, and Uno GND together." },
+        { "mistake": "Reversing battery polarity, which can destroy the boards instantly.", "fix": "Check with a multimeter before connecting." },
+        { "mistake": "Powering motors from the Uno 5V pin. The Uno cannot supply motor current and will reset or overheat.", "fix": "Feed L298N +12V directly from the battery." }
+      ],
+      "cautions": [
+        "Lithium 18650 cells can overheat or catch fire if shorted or abused. Use cells from a reliable source, never short the leads, and disconnect the battery when you are wiring.",
+        "Disconnect power before changing any wiring."
+      ],
+      "technique": "Add a simple switch on the battery positive lead so you can cut power instantly. Connect power last, disconnect it first."
+    },
+    {
+      "n": 6,
+      "title": "Upload the code and test",
+      "instruction": [
+        "Connect the Uno to the computer with the USB cable (battery disconnected).",
+        "Open the Arduino IDE, paste the sketch below, choose Board: Arduino Uno and the right port, and press Upload.",
+        "Disconnect USB, lift the wheels off the table, then connect the battery.",
+        "Put your hand in front of the sensor, and confirm the wheels react. Then put the robot on the floor."
+      ],
+      "diagram": { "type": "connection", "title": "Step 6: Final Check", "wires": [] },
+      "check": "With your hand about 20 cm in front, the robot turns or stops. With nothing in front, both wheels drive forward.",
+      "mistakes": [
+        { "mistake": "Uploading with the battery connected, so the motors can twitch or run during upload.", "fix": "Disconnect battery while USB is plugged in." },
+        { "mistake": "Choosing the wrong board or port in the IDE.", "fix": "Select Arduino Uno and the active COM/tty port." },
+        { "mistake": "Testing on the floor first, so the robot drives off the table or into a wall on the first try.", "fix": "Lift wheels off the surface first." }
+      ],
+      "cautions": ["Test with the wheels lifted off the surface first."],
+      "technique": "Print the distance to the Serial Monitor while testing so you can see what the sensor measures and tune the 20 cm threshold."
+    }
+  ],
+  "code": [
+    {
+      "language": "arduino",
+      "filename": "obstacle_robot.ino",
+      "content": "const int ENA=5, IN1=7, IN2=8, ENB=6, IN3=9, IN4=10;\nconst int TRIG=2, ECHO=3;\nconst int STOP_CM = 20;\n\nvoid setup() {\n  pinMode(ENA,OUTPUT); pinMode(ENB,OUTPUT);\n  pinMode(IN1,OUTPUT); pinMode(IN2,OUTPUT);\n  pinMode(IN3,OUTPUT); pinMode(IN4,OUTPUT);\n  pinMode(TRIG,OUTPUT); pinMode(ECHO,INPUT);\n  Serial.begin(9600);\n}\n\nlong distanceCm() {\n  digitalWrite(TRIG,LOW); delayMicroseconds(2);\n  digitalWrite(TRIG,HIGH); delayMicroseconds(10);\n  digitalWrite(TRIG,LOW);\n  long t = pulseIn(ECHO,HIGH,30000);\n  if (t == 0) return 999;\n  return t * 0.034 / 2;\n}\n\nvoid forward(int s){ analogWrite(ENA,s); analogWrite(ENB,s);\n  digitalWrite(IN1,HIGH); digitalWrite(IN2,LOW);\n  digitalWrite(IN3,HIGH); digitalWrite(IN4,LOW); }\nvoid stopAll(){ analogWrite(ENA,0); analogWrite(ENB,0); }\nvoid turnRight(int s){ analogWrite(ENA,s); analogWrite(ENB,s);\n  digitalWrite(IN1,HIGH); digitalWrite(IN2,LOW);\n  digitalWrite(IN3,LOW); digitalWrite(IN4,HIGH); }\n\nvoid loop() {\n  long d = distanceCm();\n  Serial.println(d);\n  if (d < STOP_CM) { stopAll(); delay(150); turnRight(180); delay(400); }\n  else forward(180);\n  delay(30);\n}",
+      "explanation": "Reads the distance from HC-SR04, stops and turns right when an obstacle is closer than 20 cm."
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "Nothing happens at all",
+      "likelyCauses": ["Battery flat or switched off; a wire not in its terminal; no common ground"],
+      "whatToTry": ["Measure battery voltage; re-seat every power wire; check GND wires meet at one common point"]
+    },
+    {
+      "symptom": "Motors do not move but the Uno is on",
+      "likelyCauses": ["ENA/ENB jumper caps still fitted with no signal; wrong pin numbers; battery too weak"],
+      "whatToTry": ["Check the EN wires; compare pins with the wiring table; try a fresh battery"]
+    },
+    {
+      "symptom": "One wheel spins backwards",
+      "likelyCauses": ["Motor leads swapped on that output"],
+      "whatToTry": ["Swap that motor's two wires at the L298N terminal"]
+    },
+    {
+      "symptom": "Sensor always reads 999 or 0",
+      "likelyCauses": ["TRIG and ECHO swapped; no 5 V; loose GND"],
+      "whatToTry": ["Check the four sensor wires; measure 5 V at the VCC pin"]
+    },
+    {
+      "symptom": "Uno keeps resetting when the motors start",
+      "likelyCauses": ["Motors pulling too much current from a weak supply"],
+      "whatToTry": ["Use fresh, fully charged cells; keep wires short and firm; add a capacitor across the motor terminals if needed"]
+    },
+    {
+      "symptom": "Robot drifts to one side",
+      "likelyCauses": ["Different motor speeds or mounting angles"],
+      "whatToTry": ["Mount straight; reduce speed on the faster side in code"]
+    }
+  ],
+  "commonMistakesOverall": [],
+  "cautionsOverall": [],
+  "techniques": [],
+  "sources": [],
+  "customPartsSuggested": [],
+  "generatedAt": "2026-12-19T09:00:00.000Z",
+  "modelId": "sample-fixture",
+  "guideVersion": "1.0.0"
+}
