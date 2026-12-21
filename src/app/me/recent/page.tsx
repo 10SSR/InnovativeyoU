@@ -69,7 +69,7 @@ export default function RecentPage() {
                 <Link
                   href={`/search?q=${encodeURIComponent(term)}`}
                   className="iyu-search__row"
-                  style={{ background: "rgba(255,255,255,0.65)" }}
+                  style={{ background: "var(--iyu-glass-strong)" }}
                 >
                   <svg width="18" height="18" aria-hidden="true">
                     <use href="#i-search" />

@@ -273,7 +273,7 @@ export function GuideCard({
                         ))}
                       </ol>
                       <div
-                        className="overflow-x-auto rounded-lg border border-border bg-white p-2"
+                        className="overflow-x-auto rounded-lg border border-border bg-[var(--iyu-img-tile)] p-2"
                         dangerouslySetInnerHTML={{ __html: svg }}
                       />
                       <div className="flex items-start gap-2 rounded-lg bg-success/10 p-2.5 text-xs text-success">

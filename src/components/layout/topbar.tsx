@@ -19,6 +19,7 @@ import {
 import { FEATURES } from "@/lib/flags";
 import { formatINR } from "@/lib/utils/format";
 import { SignInModal } from "@/components/auth/signin-modal";
+import { ThemeSwitch } from "@/components/layout/theme-toggle";
 
 interface SearchRowOption {
   href: string;
@@ -362,6 +363,7 @@ export function TopBar({
             </form>
 
             <div className="iyu-actions">
+              <ThemeSwitch variant="compact" />
               {FEATURES.wishlist &&
                 (signedIn ? (
                   <Link

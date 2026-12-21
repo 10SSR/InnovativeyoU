@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
+import { ThemeSwitch } from "@/components/layout/theme-toggle";
 
 export function AccountClient({
   initialProfile,
@@ -241,6 +242,7 @@ export function AccountClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ThemeSwitch variant="labeled" />
           <Link href="/account/guides">
             <Button variant="outline" size="sm" data-testid="account-nav-guides">
               My PDF Guides

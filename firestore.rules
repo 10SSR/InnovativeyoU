@@ -160,7 +160,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // User workspace layouts (owner-only)
+    // User preferences & workspace layouts (owner-only)
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
     match /users/{userId}/workspaceLayouts/{layoutId} {
       allow read, write: if isOwner(userId);
     }

@@ -11,7 +11,7 @@ const updateProfileSchema = z.object({
   avatar_url: z.string().url().optional().nullable(),
   preferences: z
     .object({
-      theme: z.enum(["dark", "light"]).optional(),
+      theme: z.enum(["dark", "light", "system"]).optional(),
       experienceLevel: z.enum(["beginner", "intermediate", "pro"]).optional(),
       preferredPlatform: z.enum(["arduino", "esp32", "pico", "any"]).optional(),
       preferredVoltage: z.enum(["3.3V", "5V", "any"]).optional(),

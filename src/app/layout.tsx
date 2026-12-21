@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { getSiteUrl } from "@/lib/site-url";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./iyu-ui.css";
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
   },
   description:
     "Explore electronics, robotics and engineering projects with the power of AI.",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
+  metadataBase: new URL(getSiteUrl()),
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -75,6 +76,8 @@ export const metadata: Metadata = {
   },
 };
 
+const COLOR_SCHEME_INIT_SCRIPT = `(function(){try{var c=document.cookie.match(/(?:^|;\\s*)iyu-color-scheme=([^;]+)/);var p=c?decodeURIComponent(c[1]):null;if(p!=='light'&&p!=='dark'&&p!=='system'){var s=localStorage.getItem('iyu-color-scheme')||localStorage.getItem('iyou-theme');if(s==='light'||s==='dark'||s==='system'){p=s;}}var r=(p==='light'||p==='dark')?p:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var d=document.documentElement;d.setAttribute('data-color-scheme',r);d.classList.remove('light','dark');d.classList.add(r);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',r==='dark'?'#0a0f1c':'#e9edf5');}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -83,9 +86,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`light ${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" content="#e9edf5" />
+        <script dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_INIT_SCRIPT }} />
+      </head>
       <body
         className={`${plusJakartaSans.variable} ${inter.variable} antialiased`}
         style={

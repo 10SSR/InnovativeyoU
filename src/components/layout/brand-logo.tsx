@@ -27,11 +27,19 @@ export function BrandLogo({
       aria-label="InnovativeyoU Home"
     >
       <img
-        src="/images/brand-mark.png"
+        src="/images/logo.light.svg"
+        alt="InnovativeyoU"
+        width={48}
+        height={32}
+        className="iyu-logo-light h-8 w-12 shrink-0 rounded-lg object-contain"
+      />
+      <img
+        src="/images/logo.dark.svg"
         alt=""
-        width={36}
-        height={36}
-        className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain p-0.5 shadow-sm ring-1 ring-black/5"
+        aria-hidden="true"
+        width={48}
+        height={32}
+        className="iyu-logo-dark h-8 w-12 shrink-0 rounded-lg object-contain"
       />
       <span className="flex flex-col leading-none">
         <span>

@@ -1,13 +1,21 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/site-url";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const baseUrl = getSiteUrl();
   const staticRoutes = [
     "",
+    "/shop",
     "/categories",
     "/kits",
+    "/kits/build",
     "/compatibility",
+    "/ai",
     "/assistant",
+    "/custom",
+    "/custom/new",
+    "/pcb",
+    "/print",
     "/search",
     "/about",
     "/blog",

@@ -84,8 +84,8 @@ export function AiAssistantSection() {
                 style={{
                   borderRadius: "var(--iyu-r-md)",
                   padding: "16px 18px",
-                  background: "rgba(255, 255, 255, 0.52)",
-                  border: "1px solid rgba(255, 255, 255, 0.78)",
+                  background: "var(--iyu-glass)",
+                  border: "1px solid var(--iyu-glass-border)",
                 }}
               >
                 <h3

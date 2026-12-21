@@ -1,5 +1,7 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-color-scheme="dark"], [data-color-scheme="dark"] *));
 
+html[data-color-scheme="light"],
 html.light,
 :root {
   --bg: #eef2f7;
@@ -20,22 +22,23 @@ html.light,
   color-scheme: light;
 }
 
+html[data-color-scheme="dark"],
 html.dark {
-  --bg: #0B1220;
-  --surface: #111A2E;
-  --surface-2: #18233D;
-  --border: #243352;
-  --text: #E8EEF9;
-  --muted: #93A1BD;
-  --primary: #22D3EE;
-  --primary-fg: #06131C;
-  --accent: #F59E0B;
-  --accent-fg: #1C1002;
-  --ai: #8B5CF6;
-  --ai-fg: #F5F3FF;
-  --success: #10B981;
-  --warning: #F59E0B;
-  --danger: #EF4444;
+  --bg: #0a0f1c;
+  --surface: #121a2e;
+  --surface-2: #18233d;
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #e8edf7;
+  --muted: #9aa7c2;
+  --primary: #7091ff;
+  --primary-fg: #0a0f1c;
+  --accent: #f59e0b;
+  --accent-fg: #1c1002;
+  --ai: #a78bfa;
+  --ai-fg: #0a0f1c;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #fca5a5;
   color-scheme: dark;
 }
 
@@ -91,8 +94,24 @@ code, pre, kbd, samp {
   outline-offset: 2px;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--primary) 26%, transparent);
+  color: var(--text);
+}
+
+html.iyu-theme-transitioning,
+html.iyu-theme-transitioning * {
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *, *::before, *::after,
+  html.iyu-theme-transitioning,
+  html.iyu-theme-transitioning * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -148,6 +167,8 @@ code, pre, kbd, samp {
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
+html[data-color-scheme="dark"] .iyu-glass,
+html[data-color-scheme="dark"] .iyu-glass-nav,
 html.dark .iyu-glass,
 html.dark .iyu-glass-nav {
   background: linear-gradient(
@@ -171,6 +192,7 @@ html.dark .iyu-glass-nav {
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
+html[data-color-scheme="dark"] .iyu-glass-pill,
 html.dark .iyu-glass-pill {
   background: rgba(24, 35, 61, 0.68);
   border-color: rgba(255, 255, 255, 0.14);

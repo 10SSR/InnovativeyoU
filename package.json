@@ -10,7 +10,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/check-contrast.mjs && next build",
+    "check:contrast": "node scripts/check-contrast.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

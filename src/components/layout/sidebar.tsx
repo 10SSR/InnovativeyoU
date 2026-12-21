@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { getVisibleSidebarGroups, SIDEBAR_FOOTER_ITEMS, type NavItem } from "@/lib/nav";
+import { ThemeSwitch } from "@/components/layout/theme-toggle";
 
 function isItemActive(item: NavItem, pathname: string, domainParam: string | null): boolean {
   if (item.href === "/") return pathname === "/";
@@ -99,11 +100,19 @@ export function Sidebar({
         <div className="iyu-sidebar__panel iyu-glass">
           <Link className="iyu-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
             <img
-              className="iyu-brand__mark"
-              src="/images/brand-mark.png"
+              className="iyu-brand__mark iyu-logo-light"
+              src="/images/logo.light.svg"
+              alt="InnovativeyoU"
+              width={48}
+              height={32}
+            />
+            <img
+              className="iyu-brand__mark iyu-logo-dark"
+              src="/images/logo.dark.svg"
               alt=""
-              width={40}
-              height={40}
+              aria-hidden="true"
+              width={48}
+              height={32}
             />
             <span className="iyu-brand__text">
               <span className="iyu-brand__name">InnovativeyoU</span>
@@ -143,6 +152,9 @@ export function Sidebar({
           </nav>
 
           <div className="iyu-side__foot">
+            <div className="px-1 pb-2">
+              <ThemeSwitch variant="labeled" />
+            </div>
             <ul className="iyu-side__group">
               {SIDEBAR_FOOTER_ITEMS.map((item) => {
                 const active = isItemActive(item, pathname, domainParam);

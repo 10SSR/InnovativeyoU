@@ -10,7 +10,7 @@ export function HomeHeroClient() {
   return (
     <section className="relative overflow-hidden">
       <div className="mx-auto max-w-7xl px-4 pt-5 pb-4 sm:px-6">
-        <div className="relative overflow-hidden rounded-3xl border border-white/80 shadow-xl min-h-[380px] sm:min-h-[430px] flex items-center">
+        <div className="relative overflow-hidden rounded-3xl border border-[var(--iyu-glass-border)] shadow-xl min-h-[380px] sm:min-h-[430px] flex items-center">
           {/* Local generated robotics lab workbench background */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
