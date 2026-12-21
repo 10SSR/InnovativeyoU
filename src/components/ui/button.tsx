@@ -8,13 +8,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-primary text-primary-fg hover:brightness-110 dark:bg-[#d4af37] dark:bg-[linear-gradient(135deg,#f3d778_0%,#d4af37_48%,#b68924_100%)] dark:border dark:border-[#e8c766] dark:text-[#0a0a0a] dark:hover:brightness-105 shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] glow-primary font-semibold",
+          "bg-primary text-primary-fg hover:brightness-110 dark:bg-[#e5a928] dark:bg-[linear-gradient(135deg,#fff0a8_0%,#f5c451_28%,#e5a928_62%,#b8760b_100%)] dark:border dark:border-[#ffd978] dark:text-[#0a0a0a] dark:hover:brightness-105 shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,250,220,0.55)] glow-primary font-semibold",
         secondary:
           "bg-surface-2 text-text border border-border hover:bg-border/60 dark:bg-transparent dark:border-[#333333] dark:hover:bg-surface-2",
         outline:
           "border border-border bg-transparent text-text hover:bg-surface-2",
         ghost: "text-text hover:bg-surface-2",
-        ai: "bg-ai text-ai-fg hover:brightness-110 shadow-sm glow-ai dark:bg-[#d4af37] dark:bg-[linear-gradient(135deg,#f3d778_0%,#d4af37_48%,#b68924_100%)] dark:border dark:border-[#e8c766] dark:text-[#0a0a0a] dark:hover:brightness-105 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] font-semibold",
+        ai: "bg-ai text-ai-fg hover:brightness-110 shadow-sm glow-ai dark:bg-[#e5a928] dark:bg-[linear-gradient(135deg,#fff0a8_0%,#f5c451_28%,#e5a928_62%,#b8760b_100%)] dark:border dark:border-[#ffd978] dark:text-[#0a0a0a] dark:hover:brightness-105 dark:shadow-[inset_0_1px_0_rgba(255,250,220,0.55)] font-semibold",
         accent: "bg-accent text-accent-fg hover:brightness-110 font-semibold",
         danger: "bg-danger text-white hover:brightness-110 font-semibold",
       },

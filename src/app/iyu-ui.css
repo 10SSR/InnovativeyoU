@@ -97,8 +97,8 @@
   --iyu-border-strong: #333333;
   --iyu-focus-ring: #f5f5f5;
 
-  --iyu-navy: #d4af37;
-  --iyu-navy-2: #e5c158;
+  --iyu-navy: #e5a928;
+  --iyu-navy-2: #f5c451;
   --iyu-navy-fg: #0a0a0a;
   --iyu-blue: #e5e5e5;
   --iyu-violet: #c4b5fd;
@@ -133,12 +133,12 @@
   --iyu-shimmer-b: #181818;
   --iyu-img-tile: #f4f4f4;
 
-  --iyu-launcher-bg: #d4af37;
+  --iyu-launcher-bg: #e5a928;
   --iyu-launcher-fg: #0a0a0a;
-  --iyu-launcher-border: #e8c766;
-  --iyu-launcher-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(232, 199, 102, 0.25);
-  --iyu-launcher-hover-bg: #e5c158;
-  --iyu-launcher-hover-shadow: 0 10px 32px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(243, 215, 120, 0.4);
+  --iyu-launcher-border: #ffd978;
+  --iyu-launcher-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 217, 120, 0.28);
+  --iyu-launcher-hover-bg: #f5c451;
+  --iyu-launcher-hover-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 240, 168, 0.45);
 }
 
 /* Per-feature accents. Put data-theme on <body> or a section wrapper. */
@@ -248,14 +248,14 @@
 .iyu-btn--glass { background: var(--iyu-surface-control); border-color: var(--iyu-glass-border); color: var(--iyu-ink); box-shadow: var(--iyu-shadow-sm); }
 .iyu-btn--glass:hover { background: var(--iyu-surface-hover); }
 :root[data-color-scheme="dark"] .iyu-btn--primary {
-  background-color: #d4af37;
-  background-image: linear-gradient(135deg, #f3d778 0%, #d4af37 48%, #b68924 100%);
-  border-color: #e8c766;
+  background-color: #e5a928;
+  background-image: linear-gradient(135deg, #fff0a8 0%, #f5c451 28%, #e5a928 62%, #b8760b 100%);
+  border-color: #ffd978;
   color: #0a0a0a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 220, 0.55);
 }
 :root[data-color-scheme="dark"] .iyu-btn--primary:hover {
-  background-image: linear-gradient(135deg, #f9e396 0%, #e0bc49 50%, #c6982e 100%);
+  background-image: linear-gradient(135deg, #fff5c0 0%, #ffd266 30%, #f0b636 65%, #c98312 100%);
 }
 :root[data-color-scheme="dark"] .iyu-btn--glass { background: transparent; border-color: var(--iyu-border-strong); color: var(--iyu-ink); box-shadow: none; }
 :root[data-color-scheme="dark"] .iyu-btn--glass:hover { background: var(--iyu-surface-2); }

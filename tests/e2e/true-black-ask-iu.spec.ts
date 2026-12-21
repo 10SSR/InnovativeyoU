@@ -84,7 +84,7 @@ test.describe("True-black dark mode & Ask IU launcher", () => {
       const cs = getComputedStyle(el);
       return { bg: cs.backgroundColor, color: cs.color };
     });
-    expect(styles.bg).toBe("rgb(212, 175, 55)");
+    expect(styles.bg).toBe("rgb(229, 169, 40)");
     expect(styles.color).toBe("rgb(10, 10, 10)");
   });
 
@@ -120,7 +120,7 @@ test.describe("True-black dark mode & Ask IU launcher", () => {
     await page.locator("header").getByTestId("theme-switch").getByTestId("theme-dark").click();
     await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "dark");
 
-    await expect(launcher).toHaveCSS("background-color", "rgb(212, 175, 55)");
+    await expect(launcher).toHaveCSS("background-color", "rgb(229, 169, 40)");
     await expect(launcher).toHaveCSS("color", "rgb(10, 10, 10)");
 
     // Open panel and verify title

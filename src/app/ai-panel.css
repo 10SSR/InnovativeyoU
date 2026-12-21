@@ -227,17 +227,17 @@
 
 :root[data-color-scheme="dark"] .iyu-ai-launcher,
 html.dark .iyu-ai-launcher {
-  background-color: #d4af37;
-  background-image: linear-gradient(135deg, #f3d778 0%, #d4af37 48%, #b68924 100%);
-  border-color: #e8c766;
+  background-color: #e5a928;
+  background-image: linear-gradient(135deg, #fff0a8 0%, #f5c451 28%, #e5a928 62%, #b8760b 100%);
+  border-color: #ffd978;
   color: #0a0a0a;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 250, 220, 0.55);
 }
 
 :root[data-color-scheme="dark"] .iyu-ai-launcher:hover,
 html.dark .iyu-ai-launcher:hover {
-  background-image: linear-gradient(135deg, #f9e396 0%, #e0bc49 50%, #c6982e 100%);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background-image: linear-gradient(135deg, #fff5c0 0%, #ffd266 30%, #f0b636 65%, #c98312 100%);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 252, 230, 0.65);
 }
 
 /* ---------- Reduced motion ---------- */
