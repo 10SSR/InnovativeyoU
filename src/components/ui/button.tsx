@@ -8,13 +8,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-primary text-primary-fg hover:brightness-110 shadow-sm glow-primary font-semibold",
+          "bg-primary text-primary-fg hover:brightness-110 dark:hover:bg-white shadow-sm dark:shadow-none glow-primary font-semibold",
         secondary:
-          "bg-surface-2 text-text border border-border hover:bg-border/60",
+          "bg-surface-2 text-text border border-border hover:bg-border/60 dark:bg-transparent dark:border-[#333333] dark:hover:bg-surface-2",
         outline:
           "border border-border bg-transparent text-text hover:bg-surface-2",
         ghost: "text-text hover:bg-surface-2",
-        ai: "bg-ai text-ai-fg hover:brightness-110 shadow-sm glow-ai font-semibold",
+        ai: "bg-ai text-ai-fg hover:brightness-110 shadow-sm glow-ai dark:bg-primary dark:text-primary-fg dark:hover:bg-white dark:shadow-none font-semibold",
         accent: "bg-accent text-accent-fg hover:brightness-110 font-semibold",
         danger: "bg-danger text-white hover:brightness-110 font-semibold",
       },

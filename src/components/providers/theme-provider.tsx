@@ -21,7 +21,7 @@ export const COLOR_SCHEME_TS_KEY = "iyu-color-scheme-ts";
 const LEGACY_STORAGE_KEY = "iyou-theme";
 
 const THEME_COLOR_LIGHT = "#e9edf5";
-const THEME_COLOR_DARK = "#0a0f1c";
+const THEME_COLOR_DARK = "#000000";
 
 interface ColorSchemeContextValue {
   colorScheme: ColorSchemePreference;

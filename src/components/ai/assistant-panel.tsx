@@ -918,7 +918,7 @@ export function AssistantPanel({
               <Sparkles className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-heading text-sm font-semibold">Ask InnovativeyoU AI</p>
+              <p className="truncate font-heading text-sm font-semibold">Ask IU</p>
               <p className="truncate text-[11px] text-muted">
                 Grounded in real catalogue &amp; compatibility rules
               </p>

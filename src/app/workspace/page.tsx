@@ -99,7 +99,7 @@ async function WorkspaceContent() {
 
 export default function WorkspacePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#07090c]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-black" />}>
       <WorkspaceContent />
     </Suspense>
   );

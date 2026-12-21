@@ -1,6 +1,6 @@
 /* InnovativeyoU Workspace Theme — Original Gold-on-Black Maker Lab HUD */
 [data-theme="workspace"] {
-  --ws-bg: #07090c;
+  --ws-bg: #000000;
   --ws-panel: rgba(14, 16, 20, 0.72);
   --ws-panel-solid: #0e1014;
   --ws-gold: #e8b04a;
@@ -32,7 +32,7 @@
   z-index: 0;
   background-color: var(--ws-bg);
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(232, 176, 74, 0.08) 0%, rgba(7, 9, 12, 0.92) 65%),
+    radial-gradient(circle at 50% 42%, rgba(232, 176, 74, 0.08) 0%, rgba(0, 0, 0, 0.92) 65%),
     linear-gradient(to right, rgba(232, 176, 74, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(232, 176, 74, 0.05) 1px, transparent 1px);
   background-size: 100% 100%, 40px 40px, 40px 40px;

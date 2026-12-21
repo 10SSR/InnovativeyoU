@@ -29,7 +29,7 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    const launcher = page.getByTestId("ai-launcher-btn");
+    const launcher = page.getByTestId("ask-iu-launcher");
     await launcher.click();
 
     const panel = page.getByTestId("ai-floating-panel");
@@ -78,7 +78,7 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const panel = page.getByTestId("ai-floating-panel");
     await expect(panel).toBeVisible();
 
@@ -110,7 +110,7 @@ test.describe("Floating AI Panel", () => {
     }).toPass();
 
     // 5. Double-click header toggles maximize
-    const headerTitle = panel.getByText("Ask InnovativeyoU AI", { exact: true });
+    const headerTitle = panel.getByText("Ask IU", { exact: true });
     await headerTitle.dblclick();
     await expect(panel).toHaveAttribute("data-maximized", "true");
     await headerTitle.dblclick();
@@ -119,7 +119,7 @@ test.describe("Floating AI Panel", () => {
     // Double-click a header button does NOT toggle maximize
     await page.getByTestId("ai-minimize-btn").dblclick();
     // Minimize hid it; reopen and verify it did not maximize
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     await expect(panel).toHaveAttribute("data-maximized", "false");
 
     // 6. Esc when maximized restores, Esc again closes
@@ -136,7 +136,7 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const panel = page.getByTestId("ai-floating-panel");
     await dragHandle(page, "panel-resize-nw", -120, -100);
     const resizedBox = await panel.boundingBox();
@@ -146,9 +146,9 @@ test.describe("Floating AI Panel", () => {
 
     await page.getByTestId("ai-minimize-btn").click();
     await expect(panel).toBeHidden();
-    await expect(page.getByTestId("ai-launcher-btn")).toBeVisible();
+    await expect(page.getByTestId("ask-iu-launcher")).toBeVisible();
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     await expect(panel).toBeVisible();
     await expect(input).toHaveValue("ESP32 wiring check");
 
@@ -161,14 +161,14 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const panel = page.getByTestId("ai-floating-panel");
     await dragHandle(page, "panel-resize-nw", -150, -120);
     const savedBox = await panel.boundingBox();
 
     // Reload and verify restored size
     await page.reload();
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const restoredBox = await panel.boundingBox();
     expect(Math.round(restoredBox!.width)).toBe(Math.round(savedBox!.width));
     expect(Math.round(restoredBox!.height)).toBe(Math.round(savedBox!.height));
@@ -195,7 +195,7 @@ test.describe("Floating AI Panel", () => {
       };
     });
     await page.goto("/");
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     await expect(panel).toBeVisible();
     const fallbackBox = await panel.boundingBox();
     expect(Math.round(fallbackBox!.width)).toBe(460);
@@ -207,7 +207,7 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const panel = page.getByTestId("ai-floating-panel");
     await dragHandle(page, "panel-resize-nw", -400, -250);
 
@@ -229,7 +229,7 @@ test.describe("Floating AI Panel", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
 
-    await page.getByTestId("ai-launcher-btn").click();
+    await page.getByTestId("ask-iu-launcher").click();
     const panel = page.getByTestId("ai-floating-panel");
     await expect(panel).toBeVisible();
 

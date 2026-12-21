@@ -3,7 +3,10 @@ import { BrandLogo } from "./brand-logo";
 
 export function Footer() {
   return (
-    <footer className="mt-auto border-t border-border bg-surface">
+    <footer
+      className="mt-auto border-t border-border bg-surface"
+      style={{ paddingBottom: "calc(72px + env(safe-area-inset-bottom, 0px))" }}
+    >
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">

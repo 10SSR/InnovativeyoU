@@ -24,18 +24,18 @@ html.light,
 
 html[data-color-scheme="dark"],
 html.dark {
-  --bg: #0a0f1c;
-  --surface: #121a2e;
-  --surface-2: #18233d;
-  --border: rgba(255, 255, 255, 0.12);
-  --text: #e8edf7;
-  --muted: #9aa7c2;
-  --primary: #7091ff;
-  --primary-fg: #0a0f1c;
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #111111;
+  --border: #242424;
+  --text: #f5f5f5;
+  --muted: #8c8c8c;
+  --primary: #f5f5f5;
+  --primary-fg: #0a0a0a;
   --accent: #f59e0b;
   --accent-fg: #1c1002;
-  --ai: #a78bfa;
-  --ai-fg: #0a0f1c;
+  --ai: #c4b5fd;
+  --ai-fg: #0a0a0a;
   --success: #4ade80;
   --warning: #fbbf24;
   --danger: #fca5a5;
@@ -94,6 +94,12 @@ code, pre, kbd, samp {
   outline-offset: 2px;
 }
 
+html[data-color-scheme="dark"] :focus-visible,
+html.dark :focus-visible {
+  outline: 2px solid #f5f5f5;
+  outline-offset: 2px;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--primary) 26%, transparent);
   color: var(--text);
@@ -125,6 +131,19 @@ html.iyu-theme-transitioning * {
 
 .glow-ai {
   box-shadow: 0 0 24px -6px color-mix(in srgb, var(--ai) 40%, transparent);
+}
+
+html[data-color-scheme="dark"] .glow-primary,
+html[data-color-scheme="dark"] .glow-ai,
+html.dark .glow-primary,
+html.dark .glow-ai {
+  box-shadow: none;
+}
+
+html[data-color-scheme="dark"] .iyu-canvas,
+html.dark .iyu-canvas {
+  background-color: #000000;
+  background-image: none;
 }
 
 /* Apple-style Liquid Glass Design System (Light default + Dark mode safe) */
@@ -171,15 +190,11 @@ html[data-color-scheme="dark"] .iyu-glass,
 html[data-color-scheme="dark"] .iyu-glass-nav,
 html.dark .iyu-glass,
 html.dark .iyu-glass-nav {
-  background: linear-gradient(
-    135deg,
-    rgba(24, 35, 61, 0.78) 0%,
-    rgba(17, 26, 46, 0.62) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow:
-    0 24px 60px -15px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: #0a0a0a;
+  border-color: #242424;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .iyu-glass-pill {
@@ -194,8 +209,11 @@ html.dark .iyu-glass-nav {
 
 html[data-color-scheme="dark"] .iyu-glass-pill,
 html.dark .iyu-glass-pill {
-  background: rgba(24, 35, 61, 0.68);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #111111;
+  border-color: #242424;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .iyu-gradient-word {
@@ -210,6 +228,20 @@ html.dark .iyu-glass-pill {
   border: 1px solid rgba(129, 140, 248, 0.28);
   color: #f8fafc;
   box-shadow: 0 22px 48px -14px rgba(15, 23, 42, 0.42);
+}
+
+html[data-color-scheme="dark"] .iyu-bento-dark,
+html.dark .iyu-bento-dark {
+  background: #0a0a0a;
+  border-color: #242424;
+  color: #f5f5f5;
+  box-shadow: none;
+}
+
+html[data-color-scheme="dark"] footer a:hover,
+html.dark footer a:hover {
+  color: #f5f5f5;
+  text-decoration: underline;
 }
 
 .no-scrollbar::-webkit-scrollbar {

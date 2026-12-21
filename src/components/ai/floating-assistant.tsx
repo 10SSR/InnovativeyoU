@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink, Maximize2, Minimize2, Minus, Sparkles, X } from "lucide-react";
+import { ExternalLink, Maximize2, MessageCircle, Minimize2, Minus, X } from "lucide-react";
 import { AssistantPanel } from "./assistant-panel";
 import { Button } from "@/components/ui/button";
 import { PanelResizeHandles } from "@/components/ui/panel-resize-handles";
@@ -178,7 +178,7 @@ export function FloatingAssistant() {
         <div
           ref={panelRef}
           role="dialog"
-          aria-label="Ask InnovativeyoU AI"
+          aria-label="Ask IU"
           aria-modal={isMaximizedDesktop || isMobile ? "true" : undefined}
           data-theme="ai"
           data-testid="ai-floating-panel"
@@ -270,13 +270,14 @@ export function FloatingAssistant() {
         ref={launcherRef}
         type="button"
         onClick={toggleLauncher}
-        aria-label="Toggle Ask InnovativeyoU AI"
+        hidden={open}
+        aria-label="Open Ask IU assistant"
         aria-expanded={open}
-        data-testid="ai-launcher-btn"
-        className="iyu-ai-launcher inline-flex items-center gap-2 rounded-full bg-ai px-4 py-3 text-sm font-semibold text-ai-fg shadow-lg glow-ai hover:brightness-110 transition-all cursor-pointer"
+        data-testid="ask-iu-launcher"
+        className="iyu-ai-launcher"
       >
-        <Sparkles className="h-4 w-4" />
-        <span className="hidden sm:inline">Ask AI</span>
+        <MessageCircle className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+        <span>Ask IU</span>
       </button>
     </>
   );
