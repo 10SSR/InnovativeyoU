@@ -96,8 +96,8 @@ test.describe("True-black dark mode & Ask IU launcher", () => {
     await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "light");
     const sendBtn = page.getByRole("button", { name: "Send Message" });
     const btnBg = await sendBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
-    // Light mode --primary is #4f6ef7 = rgb(79, 110, 247)
-    expect(btnBg).toBe("rgb(79, 110, 247)");
+    // Light mode --primary is #0d1015 = rgb(13, 16, 21)
+    expect(btnBg).toBe("rgb(13, 16, 21)");
   });
 
   test("4-5. Launcher text, aria-label, panel title, and theme colours without reload", async ({

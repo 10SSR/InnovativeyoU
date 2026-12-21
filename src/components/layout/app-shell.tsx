@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./topbar";
 
@@ -14,13 +14,27 @@ export function AppShell({
   availableDomains?: string[];
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [deviceVariant, setDeviceVariant] = useState<"desktop" | "mobile">("desktop");
   const menuToggleRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 768px)");
+    const update = () => {
+      const next = mq.matches ? "mobile" : "desktop";
+      setDeviceVariant(next);
+      document.documentElement.setAttribute("data-device", next);
+    };
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
 
   return (
-    <div className="iyu-app">
+    <div className="iyu-app" data-device={deviceVariant}>
       <Suspense fallback={<aside className="iyu-sidebar" aria-label="Site" />}>
         <Sidebar
           open={sidebarOpen}
@@ -36,6 +50,8 @@ export function AppShell({
             sidebarOpen={sidebarOpen}
             onToggleSidebar={toggleSidebar}
             menuToggleRef={menuToggleRef}
+            availableDomains={availableDomains}
+            deviceVariant={deviceVariant}
           />
         </Suspense>
 

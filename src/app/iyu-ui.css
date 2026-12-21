@@ -286,14 +286,16 @@
 }
 .iyu-badge[hidden] { display: none; }
 
-/* ---------- App shell: sidebar + main ---------- */
-.iyu-app { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 0; min-height: 100vh; }
+/* ---------- App shell: full-width top-nav layout ---------- */
+.iyu-app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 100vh; }
 .iyu-app__main { min-width: 0; }
 
 .iyu-sidebar {
-  position: sticky; top: 0; align-self: start; height: 100vh; z-index: 80;
-  display: flex; flex-direction: column; padding: 14px 0 14px 14px;
+  position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); height: auto; z-index: 90;
+  display: flex; flex-direction: column; padding: 10px 0 10px 10px;
+  transform: translateX(-105%); transition: transform var(--iyu-t) var(--iyu-ease);
 }
+.iyu-sidebar[data-open="true"] { transform: none; }
 .iyu-sidebar__panel {
   display: flex; flex-direction: column; min-height: 0; height: 100%;
   border-radius: 28px; padding: 14px 10px 10px;
@@ -367,6 +369,9 @@
 .iyu-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .iyu-signin { min-height: 40px; padding: 0 20px; font-size: 14px; margin-left: 4px; }
 .iyu-menu-btn { display: none; }
+@media (max-width: 1180px) {
+  .iyu-menu-btn { display: inline-flex; }
+}
 
 /* ---------- Hero ---------- */
 .iyu-hero { position: relative; padding: 20px 0 0; }

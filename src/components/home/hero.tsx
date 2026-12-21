@@ -5,8 +5,93 @@ import Link from "next/link";
 
 const DEMO_VIDEO_URL = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL;
 
-export function Hero() {
+export function Hero({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const [videoOpen, setVideoOpen] = useState(false);
+
+  if (variant === "mobile") {
+    return (
+      <>
+        <div className="iyu-hero__grid">
+          <div className="iyu-hero__panel iyu-glass">
+            <span className="iyu-chip">
+              <span className="iyu-chip__dot" aria-hidden="true" />
+              Build Smarter. Build Better.
+            </span>
+
+            <h1 className="iyu-h1" id="hero-title">
+              Turn Ideas into <span className="iyu-gradient-text">Innovations</span>
+            </h1>
+
+            <p className="iyu-lead">
+              Explore electronics, robotics and engineering projects with the power of AI.
+            </p>
+
+            <div className="iyu-hero__actions">
+              <Link
+                className="iyu-btn iyu-btn--primary"
+                href="/shop"
+                data-testid="hero-start-exploring"
+              >
+                Start Exploring
+                <svg width="18" height="18" aria-hidden="true">
+                  <use href="#i-arrow" />
+                </svg>
+              </Link>
+              {DEMO_VIDEO_URL ? (
+                <button
+                  type="button"
+                  className="iyu-btn iyu-btn--glass"
+                  data-testid="hero-watch-demo"
+                  onClick={() => setVideoOpen(true)}
+                >
+                  Watch Demo
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="iyu-hero__media">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/hero-rover.jpg"
+              alt=""
+              width={680}
+              height={340}
+              data-testid="hero-image"
+              data-source="cms-or-static-asset"
+            />
+          </div>
+        </div>
+
+        {DEMO_VIDEO_URL && videoOpen && (
+          <div
+            className="iyu-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Product demo"
+            onClick={() => setVideoOpen(false)}
+          >
+            <div className="iyu-modal iyu-solid-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="iyu-modal__head">
+                <h2 className="iyu-modal__title">InnovativeyoU Walkthrough</h2>
+                <button
+                  type="button"
+                  className="iyu-iconbtn"
+                  aria-label="Close"
+                  onClick={() => setVideoOpen(false)}
+                >
+                  <svg width="18" height="18" aria-hidden="true">
+                    <use href="#i-close" />
+                  </svg>
+                </button>
+              </div>
+              <video src={DEMO_VIDEO_URL} controls autoPlay style={{ width: "100%", borderRadius: 12 }} />
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
 
   useEffect(() => {
     if (!videoOpen) return;
@@ -19,8 +104,24 @@ export function Hero() {
 
   return (
     <>
-      <div className="iyu-hero__grid">
-        <div className="iyu-hero__panel iyu-glass">
+      <div className="iyu-hero__grid iyu-hero__grid--banner">
+        {/* Desktop: exact reference banner with locked button hitboxes */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/hero-banner.jpg"
+          alt="Turn Ideas Into Intelligent Innovations — robotics rover"
+          className="iyu-hero__banner-img iyu-hero__banner-img--desktop"
+          data-testid="hero-image"
+          data-source="cms-or-static-asset"
+        />
+
+        {/* Mobile: clean text-free studio rover photo above mobile hero copy */}
+        <div className="iyu-hero__mobile-media">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/hero-rover.jpg" alt="InnovativeyoU robotics rover" />
+        </div>
+
+        <div className="iyu-hero__panel">
           <span className="iyu-chip">
             <span className="iyu-chip__dot" aria-hidden="true" />
             Build Smarter. Build Better.
@@ -39,7 +140,17 @@ export function Hero() {
               href="/shop"
               data-testid="hero-start-exploring"
             >
-              Start Exploring
+              Explore Components
+              <svg width="18" height="18" aria-hidden="true">
+                <use href="#i-arrow" />
+              </svg>
+            </Link>
+            <Link
+              className="iyu-btn iyu-btn--outline-light"
+              href="/kits"
+              data-testid="hero-explore-projects"
+            >
+              Explore Projects
               <svg width="18" height="18" aria-hidden="true">
                 <use href="#i-arrow" />
               </svg>
@@ -59,18 +170,6 @@ export function Hero() {
               </button>
             ) : null}
           </div>
-        </div>
-
-        <div className="iyu-hero__media">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/hero-rover.jpg"
-            alt=""
-            width={680}
-            height={340}
-            data-testid="hero-image"
-            data-source="cms-or-static-asset"
-          />
         </div>
       </div>
 

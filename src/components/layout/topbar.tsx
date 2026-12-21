@@ -19,6 +19,8 @@ import {
 import { FEATURES } from "@/lib/flags";
 import { formatINR } from "@/lib/utils/format";
 import { SignInModal } from "@/components/auth/signin-modal";
+import { ChevronDown } from "lucide-react";
+import { getVisibleSidebarGroups, SIDEBAR_FOOTER_ITEMS } from "@/lib/nav";
 import { ThemeSwitch } from "@/components/layout/theme-toggle";
 
 interface SearchRowOption {
@@ -30,10 +32,14 @@ export function TopBar({
   sidebarOpen,
   onToggleSidebar,
   menuToggleRef,
+  availableDomains = [],
+  deviceVariant = "desktop",
 }: {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   menuToggleRef: React.RefObject<HTMLButtonElement | null>;
+  availableDomains?: string[];
+  deviceVariant?: "desktop" | "mobile";
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -45,6 +51,39 @@ export function TopBar({
 
   const [mounted, setMounted] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [openNavMenu, setOpenNavMenu] = useState<string | null>(null);
+
+  const visibleGroups = useMemo(
+    () => getVisibleSidebarGroups(availableDomains),
+    [availableDomains]
+  );
+
+  const navMenus = useMemo(() => {
+    const explore = visibleGroups.find((g) => g.label === "Explore")?.items.filter((i) => i.href !== "/") ?? [];
+    const sections = visibleGroups.find((g) => g.label === "Sections")?.items ?? [];
+    const buildWithIu = visibleGroups.find((g) => g.label === "Build with IU")?.items ?? [];
+    const makeIt = visibleGroups.find((g) => g.label === "Make it")?.items ?? [];
+    const community = visibleGroups.find((g) => g.label === "Community")?.items ?? [];
+    const you = visibleGroups.find((g) => g.label === "You")?.items ?? [];
+    const footerResources = SIDEBAR_FOOTER_ITEMS.filter((i) => i.href !== "/about");
+
+    return [
+      { id: "shop", label: "Shop", items: [...explore, ...sections] },
+      { id: "build", label: "AI & Workspace", items: buildWithIu },
+      { id: "make", label: "Projects", items: makeIt },
+      {
+        id: "resources",
+        label: "Resources",
+        items: [
+          ...you,
+          ...community,
+          { testId: "nav-blog", label: "Engineering Guides", href: "/blog", icon: "#i-info" },
+          { testId: "nav-faq", label: "FAQ", href: "/faq", icon: "#i-help" },
+          ...footerResources,
+        ],
+      },
+    ].filter((m) => m.items.length > 0);
+  }, [visibleGroups]);
 
   // Auth state
   const [signedIn, setSignedIn] = useState(false);
@@ -86,6 +125,7 @@ export function TopBar({
   useEffect(() => {
     setAccountMenuOpen(false);
     setSearchOpen(false);
+    setOpenNavMenu(null);
   }, [pathname]);
 
   useEffect(() => {
@@ -93,12 +133,15 @@ export function TopBar({
       if (topbarRef.current && !topbarRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
         setSearchOpen(false);
+        setOpenNavMenu(null);
         setActiveRowIndex(-1);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (accountMenuOpen) {
+        if (openNavMenu) {
+          setOpenNavMenu(null);
+        } else if (accountMenuOpen) {
           setAccountMenuOpen(false);
           accountTriggerRef.current?.focus();
         } else if (searchOpen) {
@@ -114,7 +157,7 @@ export function TopBar({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [accountMenuOpen, searchOpen]);
+  }, [accountMenuOpen, searchOpen, openNavMenu]);
 
   // Debounced live search (200ms after 2 chars)
   useEffect(() => {
@@ -233,11 +276,13 @@ export function TopBar({
   const trimmedQuery = sanitizeSearchQuery(query);
   const hasMatches = searchResults.kits.length > 0 || searchResults.products.length > 0;
 
+  const isMobile = deviceVariant === "mobile";
+
   return (
     <>
       <header className="iyu-topbar" ref={topbarRef}>
-        <div className="iyu-wrap">
-          <div className="iyu-topbar__bar iyu-glass">
+        <div className={isMobile ? "iyu-wrap" : "iyu-topbar__inner"}>
+          <div className={isMobile ? "iyu-topbar__bar iyu-glass" : "iyu-topbar__bar"}>
             <button
               ref={menuToggleRef}
               className="iyu-iconbtn iyu-menu-btn"
@@ -252,6 +297,91 @@ export function TopBar({
                 <use href="#i-menu" />
               </svg>
             </button>
+
+            {!isMobile && (
+              <>
+                <Link className="iyu-topnav-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="iyu-topnav-brand__mark iyu-topnav-brand__mark--dark"
+                    src="/images/logo.dark.svg"
+                    alt="InnovativeyoU"
+                    width={40}
+                    height={28}
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="iyu-topnav-brand__mark iyu-topnav-brand__mark--light"
+                    src="/images/logo.light.svg"
+                    alt="InnovativeyoU"
+                    width={40}
+                    height={28}
+                  />
+                  <span className="iyu-topnav-brand__text">
+                    <span className="iyu-topnav-brand__name">InnovativeyoU</span>
+                    <span className="iyu-topnav-brand__tag">Build · Learn · Innovate</span>
+                  </span>
+                </Link>
+
+                <nav className="iyu-topnav" aria-label="Main navigation">
+                  <Link
+                    href="/"
+                    className={`iyu-topnav__link${pathname === "/" ? " is-active" : ""}`}
+                    data-testid="topnav-home"
+                  >
+                    <svg width="15" height="15" aria-hidden="true">
+                      <use href="#i-home" />
+                    </svg>
+                    Home
+                  </Link>
+
+                  {navMenus.map((menu) => {
+                    const isOpen = openNavMenu === menu.id;
+                    const isGroupActive = menu.items.some(
+                      (item) => pathname === item.href || (item.href !== "/" && pathname.startsWith(`${item.href}/`))
+                    );
+                    return (
+                      <div key={menu.id} className="iyu-topnav__item">
+                        <button
+                          type="button"
+                          className={`iyu-topnav__btn${isGroupActive ? " is-active" : ""}`}
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenNavMenu(isOpen ? null : menu.id)}
+                        >
+                          {menu.label}
+                          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                        </button>
+                        {isOpen && (
+                          <div className="iyu-topnav__menu" role="menu">
+                            {menu.items.map((item) => (
+                              <Link
+                                key={item.testId}
+                                href={item.href}
+                                role="menuitem"
+                                className={`iyu-topnav__menu-link${pathname === item.href ? " is-active" : ""}`}
+                                onClick={() => setOpenNavMenu(null)}
+                              >
+                                <svg width="16" height="16" aria-hidden="true">
+                                  <use href={item.icon} />
+                                </svg>
+                                <span>{item.label}</span>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  <Link
+                    href="/about"
+                    className={`iyu-topnav__link${pathname === "/about" ? " is-active" : ""}`}
+                  >
+                    About
+                  </Link>
+                </nav>
+              </>
+            )}
 
             <form
               className="iyu-search"
@@ -272,7 +402,7 @@ export function TopBar({
                 id="site-search"
                 name="q"
                 type="search"
-                placeholder="Search for components, kits or projects..."
+                placeholder="Search components, kits or projects..."
                 autoComplete="off"
                 aria-controls="search-panel"
                 aria-expanded={searchOpen}
@@ -467,12 +597,16 @@ export function TopBar({
               ) : (
                 <button
                   ref={signinTriggerRef}
-                  className="iyu-btn iyu-btn--primary iyu-signin"
+                  className="iyu-iconbtn iyu-signin-icon"
                   type="button"
+                  aria-label="Sign In"
+                  title="Sign In"
                   data-testid="signin-button"
                   onClick={() => openSignIn()}
                 >
-                  Sign In
+                  <svg aria-hidden="true">
+                    <use href="#i-user" />
+                  </svg>
                 </button>
               )}
             </div>

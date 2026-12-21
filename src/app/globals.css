@@ -4,17 +4,17 @@
 html[data-color-scheme="light"],
 html.light,
 :root {
-  --bg: #eef2f7;
+  --bg: #eaedf2;
   --surface: #ffffff;
-  --surface-2: #e6ecf5;
-  --border: #dce3ef;
-  --text: #0f172a;
-  --muted: #526077;
-  --primary: #4f6ef7;
+  --surface-2: #e2e6ee;
+  --border: #d5dbe5;
+  --text: #0d1015;
+  --muted: #4b5563;
+  --primary: #0d1015;
   --primary-fg: #ffffff;
-  --accent: #d97706;
+  --accent: #b8860b;
   --accent-fg: #ffffff;
-  --ai: #6366f1;
+  --ai: #0d1015;
   --ai-fg: #ffffff;
   --success: #059669;
   --warning: #b45309;
@@ -149,11 +149,6 @@ html.dark .iyu-canvas {
 /* Apple-style Liquid Glass Design System (Light default + Dark mode safe) */
 .iyu-canvas {
   background-color: var(--bg);
-  background-image:
-    radial-gradient(950px 520px at 8% 4%, rgba(79, 110, 247, 0.16), transparent 60%),
-    radial-gradient(800px 480px at 92% 12%, rgba(56, 189, 248, 0.14), transparent 58%),
-    radial-gradient(720px 460px at 50% 55%, rgba(167, 139, 250, 0.10), transparent 62%),
-    radial-gradient(650px 420px at 12% 94%, rgba(99, 102, 241, 0.14), transparent 55%);
 }
 
 .iyu-glass {
@@ -217,7 +212,7 @@ html.dark .iyu-glass-pill {
 }
 
 .iyu-gradient-word {
-  background: linear-gradient(95deg, #4f6ef7 0%, #7c8cff 100%);
+  background: linear-gradient(95deg, #b8860b 0%, #e5a928 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

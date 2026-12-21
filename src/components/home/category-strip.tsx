@@ -16,7 +16,19 @@ function getCategorySymbolId(slug: string): string {
   return "#i-cube";
 }
 
+const FALLBACK_CATEGORIES: Category[] = [
+  { id: "fb-1", name: "Microcontrollers", slug: "microcontrollers", sort_order: 1, parent_id: null, description: null, image_url: null },
+  { id: "fb-2", name: "Sensors", slug: "sensors", sort_order: 2, parent_id: null, description: null, image_url: null },
+  { id: "fb-3", name: "Motors & Drivers", slug: "motors-drivers", sort_order: 3, parent_id: null, description: null, image_url: null },
+  { id: "fb-4", name: "Robotics", slug: "robotics", sort_order: 4, parent_id: null, description: null, image_url: null },
+  { id: "fb-5", name: "Drones", slug: "drones", sort_order: 5, parent_id: null, description: null, image_url: null },
+  { id: "fb-6", name: "Development Boards", slug: "development-boards", sort_order: 6, parent_id: null, description: null, image_url: null },
+  { id: "fb-7", name: "Batteries & Power", slug: "batteries-power", sort_order: 7, parent_id: null, description: null, image_url: null },
+  { id: "fb-8", name: "Communication Modules", slug: "communication", sort_order: 8, parent_id: null, description: null, image_url: null },
+];
+
 export function CategoryStrip({ categories }: { categories: Category[] }) {
+  const displayCategories = categories.length > 0 ? categories : FALLBACK_CATEGORIES;
   const trackRef = useRef<HTMLUListElement>(null);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -32,9 +44,7 @@ export function CategoryStrip({ categories }: { categories: Category[] }) {
     updateScrollButtons();
     window.addEventListener("resize", updateScrollButtons);
     return () => window.removeEventListener("resize", updateScrollButtons);
-  }, [updateScrollButtons, categories.length]);
-
-  if (categories.length === 0) return null;
+  }, [updateScrollButtons, displayCategories.length]);
 
   const scrollTrack = (direction: -1 | 1) => {
     const el = trackRef.current;
@@ -44,6 +54,10 @@ export function CategoryStrip({ categories }: { categories: Category[] }) {
 
   return (
     <nav className="iyu-cats iyu-glass" aria-label="Categories">
+      <div className="iyu-cats__head">
+        <h2 className="iyu-cats__title">Explore Categories</h2>
+        <p className="iyu-cats__sub">Find exactly what you need</p>
+      </div>
       <button
         className="iyu-cats__arrow"
         type="button"
@@ -63,7 +77,7 @@ export function CategoryStrip({ categories }: { categories: Category[] }) {
         data-testid="cats-track"
         onScroll={updateScrollButtons}
       >
-        {categories.map((cat) => (
+        {displayCategories.map((cat) => (
           <li key={cat.id}>
             <Link
               className="iyu-cat"

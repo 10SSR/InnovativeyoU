@@ -3,27 +3,43 @@ import { connection } from "next/server";
 import { getActiveKits, getCategories, getFilteredProducts } from "@/lib/catalogue/queries";
 import { Hero } from "@/components/home/hero";
 import { CategoryStrip } from "@/components/home/category-strip";
-import { FeatureCards } from "@/components/home/feature-cards";
+import { FeatureCards, MeetIuCard } from "@/components/home/feature-cards";
 import { TrustBar } from "@/components/home/trust-bar";
 import { ExploreProducts } from "@/components/home/explore-products";
 import { ProjectKitsSection } from "@/components/home/project-kits-section";
 import { AiAssistantSection } from "@/components/home/ai-assistant-section";
+import { ResponsiveHome } from "@/components/home/responsive-home";
 
 async function CategoryStripLoader() {
   await connection();
   const categories = await getCategories();
-  // Put Project Kits first if present, otherwise preserve Firestore sort_order
-  const ordered = [...categories].sort((a, b) => {
-    const aIsKit = /kit/i.test(a.slug) || /kit/i.test(a.name);
-    const bIsKit = /kit/i.test(b.slug) || /kit/i.test(b.name);
-    if (aIsKit && !bIsKit) return -1;
-    if (!aIsKit && bIsKit) return 1;
-    return (a.sort_order ?? 0) - (b.sort_order ?? 0);
-  });
+  const ordered = [...categories].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   return <CategoryStrip categories={ordered} />;
 }
 
-async function BelowFoldLoader() {
+async function DesktopFeaturedSplitLoader() {
+  await connection();
+  const [categories, { products }, kits] = await Promise.all([
+    getCategories(),
+    getFilteredProducts({ page: 1, pageSize: 12 }),
+    getActiveKits(),
+  ]);
+
+  return (
+    <>
+      <div className="iyu-wrap">
+        <div className="iyu-home-split">
+          <ExploreProducts products={products} categories={categories} compact />
+          <MeetIuCard />
+        </div>
+        <TrustBar />
+      </div>
+      <ProjectKitsSection kits={kits} />
+    </>
+  );
+}
+
+async function MobileBelowFoldLoader() {
   await connection();
   const [categories, { products }, kits] = await Promise.all([
     getCategories(),
@@ -40,18 +56,47 @@ async function BelowFoldLoader() {
 }
 
 export default function HomePage() {
-  return (
+  const desktopView = (
+    <>
+      <section className="iyu-hero" aria-labelledby="hero-title">
+        <Hero variant="desktop" />
+        <div className="iyu-wrap">
+          <Suspense
+            fallback={
+              <div
+                className="iyu-skeleton"
+                style={{ height: 74, marginTop: 14, borderRadius: 20 }}
+              />
+            }
+          >
+            <CategoryStripLoader />
+          </Suspense>
+        </div>
+      </section>
+
+      <Suspense
+        fallback={
+          <div className="iyu-wrap" style={{ marginTop: 24 }}>
+            <div className="iyu-skeleton" style={{ height: 320, borderRadius: 24 }} />
+          </div>
+        }
+      >
+        <DesktopFeaturedSplitLoader />
+      </Suspense>
+    </>
+  );
+
+  const mobileView = (
     <>
       <section className="iyu-hero" aria-labelledby="hero-title">
         <div className="iyu-wrap">
-          <Hero />
+          <Hero variant="mobile" />
 
           <Suspense
             fallback={
               <div
-                className="iyu-cats iyu-glass iyu-skeleton"
-                style={{ height: 80 }}
-                aria-hidden="true"
+                className="iyu-skeleton"
+                style={{ height: 74, marginTop: 14, borderRadius: 20 }}
               />
             }
           >
@@ -65,15 +110,17 @@ export default function HomePage() {
 
       <Suspense
         fallback={
-          <div className="iyu-wrap" style={{ paddingBottom: 32 }}>
-            <div className="iyu-glass iyu-skeleton" style={{ height: 240 }} aria-hidden="true" />
+          <div className="iyu-wrap" style={{ marginTop: 24 }}>
+            <div className="iyu-skeleton" style={{ height: 320, borderRadius: 24 }} />
           </div>
         }
       >
-        <BelowFoldLoader />
+        <MobileBelowFoldLoader />
       </Suspense>
 
       <AiAssistantSection />
     </>
   );
+
+  return <ResponsiveHome desktop={desktopView} mobile={mobileView} />;
 }

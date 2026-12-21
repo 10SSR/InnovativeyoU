@@ -10,9 +10,11 @@ type SortTab = "featured" | "new";
 export function ExploreProducts({
   products,
   categories,
+  compact = false,
 }: {
   products: Product[];
   categories: Category[];
+  compact?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<SortTab>("featured");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -37,8 +39,44 @@ export function ExploreProducts({
         (b.created_at || "").localeCompare(a.created_at || "")
       );
     }
-    return list.slice(0, 8);
-  }, [products, selectedCategory, activeTab]);
+    return list.slice(0, compact ? 5 : 8);
+  }, [products, selectedCategory, activeTab, compact]);
+
+  if (compact) {
+    return (
+      <section
+        className="iyu-card iyu-glass iyu-featured-card"
+        aria-labelledby="explore-products-title"
+        data-testid="section-explore-products"
+      >
+        <div className="iyu-featured-card__head">
+          <h2 className="iyu-featured-card__title" id="explore-products-title">
+            Featured Products
+          </h2>
+          <Link href="/shop" className="iyu-featured-card__link">
+            View All Products
+            <svg width="15" height="15" aria-hidden="true">
+              <use href="#i-arrow" />
+            </svg>
+          </Link>
+        </div>
+        {filtered.length === 0 ? (
+          <div className="iyu-empty">
+            <p style={{ margin: "0 0 12px" }}>Browse our hardware catalogue.</p>
+            <Link href="/shop" className="iyu-btn iyu-btn--primary iyu-btn--sm">
+              Browse Full Catalogue
+            </Link>
+          </div>
+        ) : (
+          <div className="iyu-featured-card__grid">
+            {filtered.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section

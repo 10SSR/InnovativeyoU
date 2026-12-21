@@ -1,5 +1,40 @@
 import Link from "next/link";
 
+export function MeetIuCard() {
+  return (
+    <article
+      className="iyu-card iyu-meet-iu"
+      style={{ "--iyu-ai-art": "url(/images/ai-chip-bg.jpg)" } as React.CSSProperties}
+    >
+      <span className="iyu-meet-iu__pill">
+        <svg width="13" height="13" aria-hidden="true">
+          <use href="#i-spark" />
+        </svg>
+        Meet IU
+      </span>
+      <h2 className="iyu-meet-iu__title">
+        Your Ideas. Your Tools.
+        <br />
+        Your Engineering Assistant.
+      </h2>
+      <p className="iyu-meet-iu__text">
+        Plan projects, discover compatible components, understand connections, and troubleshoot your
+        builds.
+      </p>
+      <Link
+        className="iyu-btn iyu-btn--primary iyu-btn--sm iyu-meet-iu__cta"
+        href="/ai"
+        data-testid="card-ai-cta"
+      >
+        Try AI Assistant
+        <svg width="16" height="16" aria-hidden="true">
+          <use href="#i-arrow" />
+        </svg>
+      </Link>
+    </article>
+  );
+}
+
 export function FeatureCards() {
   return (
     <div className="iyu-features">
