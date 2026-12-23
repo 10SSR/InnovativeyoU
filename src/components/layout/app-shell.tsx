@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./topbar";
+import { LogoLightbox } from "./logo-lightbox";
 
 export function AppShell({
   children,
@@ -14,6 +15,7 @@ export function AppShell({
   availableDomains?: string[];
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
   const [deviceVariant, setDeviceVariant] = useState<"desktop" | "mobile">("desktop");
   const menuToggleRef = useRef<HTMLButtonElement>(null);
 
@@ -41,6 +43,7 @@ export function AppShell({
           onClose={closeSidebar}
           availableDomains={availableDomains}
           menuToggleRef={menuToggleRef}
+          onExpandLogo={() => setLogoOpen(true)}
         />
       </Suspense>
 
@@ -52,6 +55,7 @@ export function AppShell({
             menuToggleRef={menuToggleRef}
             availableDomains={availableDomains}
             deviceVariant={deviceVariant}
+            onExpandLogo={() => setLogoOpen(true)}
           />
         </Suspense>
 
@@ -61,6 +65,8 @@ export function AppShell({
 
         {footer}
       </div>
+
+      <LogoLightbox open={logoOpen} onClose={() => setLogoOpen(false)} />
     </div>
   );
 }

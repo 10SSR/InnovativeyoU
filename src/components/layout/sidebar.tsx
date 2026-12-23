@@ -25,11 +25,13 @@ export function Sidebar({
   onClose,
   availableDomains = [],
   menuToggleRef,
+  onExpandLogo,
 }: {
   open: boolean;
   onClose: () => void;
   availableDomains?: string[];
   menuToggleRef: React.RefObject<HTMLButtonElement | null>;
+  onExpandLogo?: () => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -98,27 +100,34 @@ export function Sidebar({
         data-open={open ? "true" : undefined}
       >
         <div className="iyu-sidebar__panel iyu-glass">
-          <Link className="iyu-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
-            <img
-              className="iyu-brand__mark iyu-logo-light"
-              src="/images/logo.light.svg"
-              alt="InnovativeyoU"
-              width={38}
-              height={38}
-            />
-            <img
-              className="iyu-brand__mark iyu-logo-dark"
-              src="/images/logo.dark.svg"
-              alt=""
-              aria-hidden="true"
-              width={38}
-              height={38}
-            />
-            <span className="iyu-brand__text">
+          <div className="iyu-brand" data-testid="brand">
+            <button
+              type="button"
+              className="iyu-topnav-brand__logo-btn"
+              onClick={onExpandLogo}
+              aria-label="Expand InnovativeyoU logo"
+            >
+              <img
+                className="iyu-brand__mark iyu-logo-light"
+                src="/images/logo.light.svg"
+                alt="InnovativeyoU"
+                width={38}
+                height={38}
+              />
+              <img
+                className="iyu-brand__mark iyu-logo-dark"
+                src="/images/logo.dark.svg"
+                alt=""
+                aria-hidden="true"
+                width={38}
+                height={38}
+              />
+            </button>
+            <Link className="iyu-brand__text" href="/" aria-label="InnovativeyoU home" onClick={onClose}>
               <span className="iyu-brand__name">InnovativeyoU</span>
               <span className="iyu-brand__tag">Dream · Design · Build</span>
-            </span>
-          </Link>
+            </Link>
+          </div>
 
           <nav className="iyu-side" aria-label="Main" data-testid="sidebar-nav">
             {groups.map((group) => (

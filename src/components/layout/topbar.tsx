@@ -34,12 +34,14 @@ export function TopBar({
   menuToggleRef,
   availableDomains = [],
   deviceVariant = "desktop",
+  onExpandLogo,
 }: {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   menuToggleRef: React.RefObject<HTMLButtonElement | null>;
   availableDomains?: string[];
   deviceVariant?: "desktop" | "mobile";
+  onExpandLogo?: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -298,28 +300,36 @@ export function TopBar({
               </svg>
             </button>
 
-            <Link className="iyu-topnav-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className="iyu-topnav-brand__mark iyu-topnav-brand__mark--dark"
-                src="/images/logo.dark.svg"
-                alt="InnovativeyoU"
-                width={36}
-                height={36}
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className="iyu-topnav-brand__mark iyu-topnav-brand__mark--light"
-                src="/images/logo.light.svg"
-                alt="InnovativeyoU"
-                width={36}
-                height={36}
-              />
-              <span className="iyu-topnav-brand__text">
+            <div className="iyu-topnav-brand" data-testid="brand">
+              <button
+                type="button"
+                className="iyu-topnav-brand__logo-btn"
+                onClick={onExpandLogo}
+                aria-label="Expand InnovativeyoU logo"
+                data-testid="brand-logo-expand"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="iyu-topnav-brand__mark iyu-topnav-brand__mark--dark"
+                  src="/images/logo.dark.svg"
+                  alt="InnovativeyoU"
+                  width={36}
+                  height={36}
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className="iyu-topnav-brand__mark iyu-topnav-brand__mark--light"
+                  src="/images/logo.light.svg"
+                  alt="InnovativeyoU"
+                  width={36}
+                  height={36}
+                />
+              </button>
+              <Link className="iyu-topnav-brand__text" href="/" aria-label="InnovativeyoU home">
                 <span className="iyu-topnav-brand__name">InnovativeyoU</span>
                 <span className="iyu-topnav-brand__tag">Build · Learn · Innovate</span>
-              </span>
-            </Link>
+              </Link>
+            </div>
 
             {!isMobile && (
               <>
