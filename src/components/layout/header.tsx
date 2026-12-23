@@ -278,7 +278,7 @@ export function SiteHeader() {
               data-testid="brand"
             >
               <img
-                className="iyu-brand__mark"
+                className="iyu-brand__mark rounded-lg object-contain"
                 src="/images/brand-mark.png"
                 alt=""
                 width={40}

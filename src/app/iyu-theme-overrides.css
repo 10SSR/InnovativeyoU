@@ -239,8 +239,9 @@
   text-decoration: none;
 }
 .iyu-topnav-brand__mark {
-  width: 40px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   object-fit: contain;
   flex: none;
 }
@@ -372,6 +373,9 @@
 @media (max-width: 640px) {
   .iyu-topnav-brand__tag {
     display: none;
+  }
+  .iyu-topnav-brand__name {
+    font-size: 15px;
   }
 }
 
@@ -646,6 +650,15 @@
 }
 
 @media (max-width: 768px) {
+  :root:not([data-color-scheme="dark"]) .iyu-topnav-brand__name {
+    color: var(--iyu-ink);
+  }
+  :root:not([data-color-scheme="dark"]) .iyu-topnav-brand .iyu-topnav-brand__mark--dark {
+    display: none;
+  }
+  :root:not([data-color-scheme="dark"]) .iyu-topnav-brand .iyu-topnav-brand__mark--light {
+    display: block;
+  }
   :root:not([data-color-scheme="dark"]) .iyu-footer {
     background: rgba(255, 255, 255, 0.72);
     border-top-color: rgba(15, 27, 51, 0.1);

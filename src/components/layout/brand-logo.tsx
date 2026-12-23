@@ -29,17 +29,17 @@ export function BrandLogo({
       <img
         src="/images/logo.light.svg"
         alt="InnovativeyoU"
-        width={48}
-        height={32}
-        className="iyu-logo-light h-8 w-12 shrink-0 rounded-lg object-contain"
+        width={36}
+        height={36}
+        className="iyu-logo-light h-9 w-9 shrink-0 rounded-lg object-contain"
       />
       <img
         src="/images/logo.dark.svg"
         alt=""
         aria-hidden="true"
-        width={48}
-        height={32}
-        className="iyu-logo-dark h-8 w-12 shrink-0 rounded-lg object-contain"
+        width={36}
+        height={36}
+        className="iyu-logo-dark h-9 w-9 shrink-0 rounded-lg object-contain"
       />
       <span className="flex flex-col leading-none">
         <span>

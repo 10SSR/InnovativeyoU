@@ -45,9 +45,12 @@ export const metadata: Metadata = {
   description:
     "Explore electronics, robotics and engineering projects with the power of AI.",
   metadataBase: new URL(getSiteUrl()),
+  manifest: "/site.webmanifest",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/favicon-16.png", type: "image/png", sizes: "16x16" },
       { url: "/images/brand-mark.png", type: "image/png", sizes: "180x180" },
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],

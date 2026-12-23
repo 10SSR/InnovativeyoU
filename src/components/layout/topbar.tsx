@@ -298,31 +298,31 @@ export function TopBar({
               </svg>
             </button>
 
+            <Link className="iyu-topnav-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                className="iyu-topnav-brand__mark iyu-topnav-brand__mark--dark"
+                src="/images/logo.dark.svg"
+                alt="InnovativeyoU"
+                width={36}
+                height={36}
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                className="iyu-topnav-brand__mark iyu-topnav-brand__mark--light"
+                src="/images/logo.light.svg"
+                alt="InnovativeyoU"
+                width={36}
+                height={36}
+              />
+              <span className="iyu-topnav-brand__text">
+                <span className="iyu-topnav-brand__name">InnovativeyoU</span>
+                <span className="iyu-topnav-brand__tag">Build · Learn · Innovate</span>
+              </span>
+            </Link>
+
             {!isMobile && (
               <>
-                <Link className="iyu-topnav-brand" href="/" aria-label="InnovativeyoU home" data-testid="brand">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    className="iyu-topnav-brand__mark iyu-topnav-brand__mark--dark"
-                    src="/images/logo.dark.svg"
-                    alt="InnovativeyoU"
-                    width={40}
-                    height={28}
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    className="iyu-topnav-brand__mark iyu-topnav-brand__mark--light"
-                    src="/images/logo.light.svg"
-                    alt="InnovativeyoU"
-                    width={40}
-                    height={28}
-                  />
-                  <span className="iyu-topnav-brand__text">
-                    <span className="iyu-topnav-brand__name">InnovativeyoU</span>
-                    <span className="iyu-topnav-brand__tag">Build · Learn · Innovate</span>
-                  </span>
-                </Link>
-
                 <nav className="iyu-topnav" aria-label="Main navigation">
                   <Link
                     href="/"

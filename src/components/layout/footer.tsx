@@ -14,17 +14,17 @@ export function Footer() {
               <img
                 src="/images/logo.dark.svg"
                 alt="InnovativeyoU"
-                width={40}
-                height={28}
-                className="iyu-footer__logo-dark"
+                width={36}
+                height={36}
+                className="iyu-footer__logo-dark rounded-lg object-contain"
               />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/logo.light.svg"
                 alt="InnovativeyoU"
-                width={40}
-                height={28}
-                className="iyu-footer__logo-light"
+                width={36}
+                height={36}
+                className="iyu-footer__logo-light rounded-lg object-contain"
               />
               <span className="iyu-footer__brand-name font-heading text-base font-bold text-white">
                 InnovativeyoU

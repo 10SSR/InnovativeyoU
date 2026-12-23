@@ -103,16 +103,16 @@ export function Sidebar({
               className="iyu-brand__mark iyu-logo-light"
               src="/images/logo.light.svg"
               alt="InnovativeyoU"
-              width={48}
-              height={32}
+              width={38}
+              height={38}
             />
             <img
               className="iyu-brand__mark iyu-logo-dark"
               src="/images/logo.dark.svg"
               alt=""
               aria-hidden="true"
-              width={48}
-              height={32}
+              width={38}
+              height={38}
             />
             <span className="iyu-brand__text">
               <span className="iyu-brand__name">InnovativeyoU</span>
