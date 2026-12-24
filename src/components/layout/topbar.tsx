@@ -384,6 +384,14 @@ export function TopBar({
                   })}
 
                   <Link
+                    href="/community"
+                    className={`iyu-topnav__link${pathname.startsWith("/community") ? " is-active" : ""}`}
+                    data-testid="topnav-community"
+                  >
+                    Community
+                  </Link>
+
+                  <Link
                     href="/about"
                     className={`iyu-topnav__link${pathname === "/about" ? " is-active" : ""}`}
                   >

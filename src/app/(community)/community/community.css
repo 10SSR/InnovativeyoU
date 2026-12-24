@@ -1,0 +1,383 @@
+/* InnovativeyoU Community ("Innovators")
+ * EXACT color match to the mobile Home page (/):
+ * - Light mode: cool silver-blue-lavender frosted canvas (--iyu-bg-1 #e9edf5),
+ *   luminous frosted white glass cards, MIDNIGHT NAVY (#101a33) primary buttons with white text,
+ *   electric blue/violet (#3b5bff -> #7c6cff) brand accents.
+ * - Dark mode: true-black #000000 canvas, #0a0a0a cards, #242424 hairlines,
+ *   rich GOLD gradient (#f5c451 -> #e5a928) primary buttons with #0a0a0a dark text.
+ * - Mobile layout pattern matches the uploaded reference:
+ *   Top bar: [ + ]   Innovators v   [ Heart ]
+ *   Stories row directly below
+ *   Floating frosted pill bottom bar: [ Home | Demos | Messages | Explore | Profile ]
+ */
+
+.iyu-comm-shell {
+  /* Radius tokens */
+  --r-xs: 10px;
+  --r-sm: 14px;
+  --r-md: 20px;
+  --r-lg: 28px;
+  --r-xl: 32px;
+  --r-full: 999px;
+
+  /* Type scale */
+  --comm-fs-xs: 12px;
+  --comm-fs-sm: 14px;
+  --comm-fs-md: 16px;
+  --comm-fs-lg: 20px;
+  --comm-fs-xl: 28px;
+
+  /* Light mode — EXACT match to mobile Home (/) */
+  --comm-bg: #e9edf5;
+  --comm-bg-canvas:
+    radial-gradient(620px 360px at 88% 0%, rgba(124, 108, 255, 0.14), transparent 62%),
+    radial-gradient(520px 380px at 0% 70%, rgba(59, 91, 255, 0.1), transparent 60%),
+    linear-gradient(180deg, #eef1f7 0%, #e4e9f3 55%, #dce2ee 100%);
+  --comm-surface: rgba(255, 255, 255, 0.72);
+  --comm-surface-solid: #ffffff;
+  --comm-surface-2: rgba(255, 255, 255, 0.54);
+  --comm-border: rgba(255, 255, 255, 0.88);
+  --comm-border-hairline: rgba(15, 27, 51, 0.09);
+  --comm-text: #0f1b33;
+  --comm-text-2: #4b5a75;
+  --comm-accent-1: #3b5bff;
+  --comm-accent-2: #7c6cff;
+  --comm-story-ring: linear-gradient(135deg, #3b5bff 0%, #7c6cff 100%);
+  --comm-btn-primary-bg: #101a33;
+  --comm-btn-primary-grad: linear-gradient(135deg, #101a33 0%, #1c2a52 100%);
+  --comm-btn-primary-fg: #ffffff;
+  --comm-shadow-sm: 0 4px 18px rgba(30, 41, 90, 0.08);
+  --comm-shadow-md: 0 12px 36px rgba(30, 41, 90, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* Override semantic tokens inside community scope */
+  --bg: var(--comm-bg);
+  --surface: var(--comm-surface-solid);
+  --surface-2: #e6ebf4;
+  --border: var(--comm-border-hairline);
+  --text: var(--comm-text);
+  --muted: var(--comm-text-2);
+
+  min-height: calc(100vh - 64px);
+  background: var(--comm-bg-canvas);
+  color: var(--comm-text);
+  font-size: var(--comm-fs-sm);
+}
+
+/* Dark mode — EXACT match to mobile Home (/) */
+html[data-color-scheme="dark"] .iyu-comm-shell,
+html.dark .iyu-comm-shell {
+  --comm-bg: #000000;
+  --comm-bg-canvas: #000000;
+  --comm-surface: #0a0a0a;
+  --comm-surface-solid: #0a0a0a;
+  --comm-surface-2: #141416;
+  --comm-border: rgba(255, 255, 255, 0.1);
+  --comm-border-hairline: #242424;
+  --comm-text: #f5f5f5;
+  --comm-text-2: #8c8c8c;
+  --comm-accent-1: #f5c451;
+  --comm-accent-2: #e5a928;
+  --comm-story-ring: linear-gradient(135deg, #f5c451 0%, #e5a928 60%, #b8860b 100%);
+  --comm-btn-primary-bg: #e5a928;
+  --comm-btn-primary-grad: linear-gradient(135deg, #f8d474 0%, #e5a928 58%, #c98f16 100%);
+  --comm-btn-primary-fg: #0a0a0a;
+  --comm-shadow-sm: none;
+  --comm-shadow-md: none;
+
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #141416;
+  --border: #242424;
+  --text: #f5f5f5;
+  --muted: #8c8c8c;
+}
+
+/* Mobile (< 768px): immersive community mode — hide global topbar, hamburger, footer, AI FAB */
+@media (max-width: 767px) {
+  html[data-in-community="true"] .iyu-topbar,
+  html[data-in-community="true"] .iyu-footer,
+  html[data-in-community="true"] .iyu-sidebar,
+  html[data-in-community="true"] .iyu-ai-launcher {
+    display: none !important;
+  }
+
+  html[data-in-community="true"] [aria-label="Cookie consent"] {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 18px) !important;
+  }
+
+  .iyu-comm-shell {
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  .iyu-comm-main-pad {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 20px);
+  }
+
+  .iyu-comm-main-pad[data-bar-hidden="true"] {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* Mobile Top Bar — clean reference layout: [ + ]   Innovators v   [ Heart ] */
+.iyu-comm-m-topbar {
+  height: 52px;
+  border-bottom: 1px solid var(--comm-border-hairline);
+  background: rgba(238, 241, 247, 0.78);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+
+html[data-color-scheme="dark"] .iyu-comm-m-topbar,
+html.dark .iyu-comm-m-topbar {
+  background: rgba(0, 0, 0, 0.88);
+  border-bottom-color: #1c1c1e;
+}
+
+/* Floating frosted glass pill bottom bar — exact reference pattern */
+.iyu-comm-m-tabbar {
+  left: 14px;
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  height: 60px;
+  padding: 6px;
+  border-radius: var(--r-full);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: 0 12px 34px rgba(15, 27, 51, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+html[data-color-scheme="dark"] .iyu-comm-m-tabbar,
+html.dark .iyu-comm-m-tabbar {
+  background: rgba(24, 24, 26, 0.84);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.iyu-comm-m-tab {
+  flex: 1;
+  height: 48px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-full);
+  color: var(--comm-text);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.iyu-comm-m-tab:active {
+  transform: scale(0.94);
+}
+
+/* Soft rounded active capsule inside the pill (matches reference screenshot!) */
+.iyu-comm-m-tab[data-active="true"] {
+  background: rgba(16, 26, 51, 0.1);
+  color: #101a33;
+}
+
+html[data-color-scheme="dark"] .iyu-comm-m-tab[data-active="true"],
+html.dark .iyu-comm-m-tab[data-active="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.iyu-comm-m-avatar-ring {
+  padding: 2px;
+  border-radius: var(--r-full);
+  background: var(--comm-story-ring);
+  display: inline-flex;
+}
+
+/* Story ring using InnovativeyoU brand gradient (blue-violet light / gold dark) */
+.iyu-comm-story-ring {
+  padding: 2.5px;
+  border-radius: var(--r-full);
+  background: var(--comm-story-ring);
+}
+
+.iyu-comm-story-ring--seen {
+  background: var(--comm-border-hairline);
+}
+
+.iyu-comm-story-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-full);
+  background: var(--comm-bg);
+  padding: 2.5px;
+}
+
+/* Desktop left sidebar */
+.iyu-comm-sidebar {
+  border-right: 1px solid var(--comm-border-hairline);
+  background: var(--comm-surface);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+
+html[data-color-scheme="dark"] .iyu-comm-sidebar,
+html.dark .iyu-comm-sidebar {
+  background: #0a0a0a;
+  border-right-color: #242424;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.iyu-comm-nav-item {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: var(--r-sm);
+  color: var(--comm-text);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.iyu-comm-nav-item:hover {
+  background: var(--comm-surface-2);
+}
+
+.iyu-comm-nav-item[data-active="true"] {
+  background: var(--comm-surface-2);
+  font-weight: 600;
+}
+
+/* Frosted glass cards (light) / neutral dark #0a0a0a cards (dark) */
+.iyu-comm-card {
+  background: var(--comm-surface);
+  border: 1px solid var(--comm-border);
+  border-radius: var(--r-md);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--comm-shadow-sm), var(--comm-shadow-md);
+}
+
+html[data-color-scheme="dark"] .iyu-comm-card,
+html.dark .iyu-comm-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Primary CTA — Midnight Navy (light) / Gold Gradient (dark) — EXACT match to mobile Home (/) */
+.iyu-comm-btn-primary {
+  min-height: 44px;
+  background-color: var(--comm-btn-primary-bg);
+  background-image: var(--comm-btn-primary-grad);
+  color: var(--comm-btn-primary-fg);
+  border: 0;
+  border-radius: var(--r-full);
+  font-weight: 600;
+  box-shadow: 0 8px 20px -6px rgba(16, 26, 51, 0.35);
+  transition: opacity 150ms ease, transform 90ms ease;
+}
+
+html[data-color-scheme="dark"] .iyu-comm-btn-primary,
+html.dark .iyu-comm-btn-primary {
+  box-shadow: 0 8px 20px -8px rgba(229, 169, 40, 0.4);
+}
+
+.iyu-comm-btn-primary:hover:not(:disabled) {
+  opacity: 0.94;
+}
+
+.iyu-comm-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.iyu-comm-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.iyu-comm-btn-secondary {
+  min-height: 44px;
+  background: var(--comm-surface-solid);
+  color: var(--comm-text);
+  border: 1px solid var(--comm-border-hairline);
+  border-radius: var(--r-full);
+  font-weight: 500;
+  transition: background-color 150ms ease, transform 90ms ease;
+}
+
+.iyu-comm-btn-secondary:hover:not(:disabled) {
+  background: var(--comm-surface-2);
+}
+
+.iyu-comm-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.iyu-comm-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--comm-border-hairline);
+  background: var(--comm-surface-solid);
+  color: var(--comm-text);
+  font-size: var(--comm-fs-sm);
+}
+
+textarea.iyu-comm-input {
+  border-radius: var(--r-md);
+}
+
+.iyu-comm-input:focus-visible {
+  outline: 2px solid var(--comm-accent-1);
+  outline-offset: 2px;
+}
+
+@keyframes iyu-comm-like-pop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  40% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  70% {
+    transform: scale(0.95);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+.iyu-comm-like-overlay {
+  animation: iyu-comm-like-pop 700ms var(--iyu-ease, ease-out) forwards;
+}
+
+@keyframes iyu-comm-sheet-in {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.iyu-comm-sheet-in {
+  animation: iyu-comm-sheet-in 220ms var(--iyu-ease, ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iyu-comm-like-overlay,
+  .iyu-comm-sheet-in {
+    animation: none !important;
+  }
+  .iyu-comm-nav-item,
+  .iyu-comm-btn-primary,
+  .iyu-comm-btn-secondary,
+  .iyu-comm-m-tab {
+    transition: none !important;
+  }
+}

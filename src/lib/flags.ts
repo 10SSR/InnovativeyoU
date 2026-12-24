@@ -9,7 +9,7 @@ export const FEATURES = {
   customPcb: false,
   customProjects: true,
   packaging: false,
-  community: false,
+  community: true,
   marketplace: false,
   myStory: false,
   progress: false,

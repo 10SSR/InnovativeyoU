@@ -44,5 +44,16 @@ service firebase.storage {
       allow read: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
       allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 25 * 1024 * 1024;
     }
+
+    // Community uploads: images <= 8 MB, videos <= 50 MB, owner write (server route strips EXIF & validates)
+    match /community/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && (
+          (request.resource.contentType.matches('image/.*') && request.resource.size <= 8 * 1024 * 1024)
+          || (request.resource.contentType.matches('video/.*') && request.resource.size <= 50 * 1024 * 1024)
+        );
+    }
   }
 }

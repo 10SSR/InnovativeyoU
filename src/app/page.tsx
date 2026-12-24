@@ -8,6 +8,7 @@ import { TrustBar } from "@/components/home/trust-bar";
 import { ExploreProducts } from "@/components/home/explore-products";
 import { ProjectKitsSection } from "@/components/home/project-kits-section";
 import { AiAssistantSection } from "@/components/home/ai-assistant-section";
+import { CommunityJoinCard } from "@/components/home/community-join-card";
 import { ResponsiveHome } from "@/components/home/responsive-home";
 
 async function CategoryStripLoader() {
@@ -35,6 +36,7 @@ async function DesktopFeaturedSplitLoader() {
         <TrustBar />
       </div>
       <ProjectKitsSection kits={kits} />
+      <CommunityJoinCard />
     </>
   );
 }
@@ -119,6 +121,7 @@ export default function HomePage() {
       </Suspense>
 
       <AiAssistantSection />
+      <CommunityJoinCard />
     </>
   );
 
