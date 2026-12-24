@@ -39,7 +39,7 @@ export function ExploreProducts({
         (b.created_at || "").localeCompare(a.created_at || "")
       );
     }
-    return list.slice(0, compact ? 5 : 8);
+    return list.slice(0, compact ? 4 : 8);
   }, [products, selectedCategory, activeTab, compact]);
 
   if (compact) {
