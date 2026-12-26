@@ -88,8 +88,12 @@ test.describe("3D Concept Studio", () => {
     });
 
     await page.goto("/workspace/studio");
-    await page.getByTestId("studio-idea-input").fill("F1 STYLED RC CAR");
-    await page.getByTestId("studio-idea-submit").click();
+    const input = page.getByTestId("studio-idea-input");
+    await input.fill("F1 STYLED");
+    await input.press("Shift+Enter");
+    await input.type("RC CAR");
+    await expect(input).toHaveValue("F1 STYLED\nRC CAR");
+    await input.press("Enter");
 
     await expect(page.getByTestId("studio-draft-preview")).toBeVisible();
     await expect(page.getByTestId("studio-drawing-panel")).toBeVisible();

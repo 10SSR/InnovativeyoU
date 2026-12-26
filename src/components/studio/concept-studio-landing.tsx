@@ -166,6 +166,12 @@ export function ConceptStudioLanding({
           data-testid="studio-idea-input"
           value={idea}
           onChange={(e) => setIdea(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (!loading) void runPlanRequest(false);
+            }
+          }}
           rows={3}
           maxLength={1200}
           placeholder="Example: Two-wheel obstacle-avoiding robot car with Arduino Uno, HC-SR04 ultrasonic sensor at the front, L298N motor driver, and 18650 battery holder."
