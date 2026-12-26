@@ -33,6 +33,9 @@ export const STUDIO_CATALOG_SKU_MAP: Record<string, CatalogSkuMapping | null> = 
   sphere: null,
   plate: null,
   tube: null,
+  wing_plate: null,
+  axle: null,
+  shell_body: null,
 };
 
 export function getCatalogMappingForKey(libraryKey: string): CatalogSkuMapping | null {

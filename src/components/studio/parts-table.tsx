@@ -1,7 +1,7 @@
 "use client";
 
 import { ShoppingCart } from "lucide-react";
-import type { DesignSpec } from "@/lib/studio/spec-schema";
+import { CONNECTION_TYPE_META, type DesignSpec } from "@/lib/studio/spec-schema";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
 import { getPartDefinition } from "@/lib/studio/parts";
 import { formatINR } from "@/lib/utils/format";
@@ -171,6 +171,46 @@ export function StudioPartsTable({
           </tbody>
         </table>
       </div>
+
+      {spec.connections.length > 0 && (
+        <div
+          className="border-t border-border px-4 py-3 text-xs"
+          data-testid="studio-connections-list"
+        >
+          <div className="mb-1.5 font-semibold text-muted">
+            Connections ({spec.connections.length})
+          </div>
+          <ul className="space-y-1">
+            {spec.connections.map((conn, idx) => {
+              const fromLabel =
+                spec.parts.find((p) => p.id === conn.from)?.label ?? conn.from;
+              const toLabel =
+                spec.parts.find((p) => p.id === conn.to)?.label ?? conn.to;
+              const meta = CONNECTION_TYPE_META[conn.type] ?? CONNECTION_TYPE_META.other;
+              return (
+                <li
+                  key={`${conn.from}-${conn.to}-${conn.type}-${idx}`}
+                  className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]"
+                >
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-0.5 font-medium text-foreground"
+                    title={meta.label}
+                  >
+                    <span aria-hidden="true">{meta.symbol}</span>
+                    {meta.label}
+                  </span>
+                  <span className="text-foreground">{fromLabel}</span>
+                  <span className="text-muted">→</span>
+                  <span className="text-foreground">{toLabel}</span>
+                  {conn.note && (
+                    <span className="text-muted">({conn.note})</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

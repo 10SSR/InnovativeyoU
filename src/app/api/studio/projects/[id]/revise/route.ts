@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { checkRevisionLimit } from "@/lib/studio/limits";
-import { runPlannerAI } from "@/lib/studio/planner";
+import {
+  PlannerNeedsMoreInfoError,
+  PlannerValidationError,
+  runPlannerAI,
+} from "@/lib/studio/planner";
 import { appendStudioVersion, getStudioProjectWithVersions } from "@/lib/studio/storage";
 import { diffDesignSpecs } from "@/lib/studio/spec-schema";
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
@@ -69,6 +73,7 @@ export async function POST(
       spec: planned.spec,
       changeNote,
       createdBy: "planner",
+      normalizationLog: planned.normalizationLog,
     });
 
     if (!newVersion) {
@@ -81,8 +86,33 @@ export async function POST(
       catalogueByKey: planned.catalogueByKey,
       usage: planned.usage,
       latencyMs: planned.latencyMs,
+      attempts: planned.attempts,
+      repairAttempts: planned.repairAttempts,
+      salvaged: planned.salvaged,
     });
   } catch (err) {
+    if (err instanceof PlannerNeedsMoreInfoError) {
+      return NextResponse.json(
+        {
+          needsMoreInfo: true,
+          reason: err.reason,
+          questions: err.questions,
+          code: err.code,
+        },
+        { status: err.status }
+      );
+    }
+    if (err instanceof PlannerValidationError) {
+      return NextResponse.json(
+        {
+          error: err.userMessage,
+          details: err.technicalDetails,
+          attempts: err.attempts,
+          code: err.code,
+        },
+        { status: err.status }
+      );
+    }
     if (err instanceof StudioBusyError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 429 });
     }
@@ -90,7 +120,10 @@ export async function POST(
       return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not revise design spec" },
+      {
+        error: "Could not update the design spec right now. Please try again.",
+        details: err instanceof Error ? err.message : undefined,
+      },
       { status: 500 }
     );
   }

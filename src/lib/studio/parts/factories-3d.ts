@@ -194,6 +194,42 @@ export function buildPartObject3D(libraryKey: string, opts: Factory3DOptions): T
       addBox(g, tw * 0.45, th * 0.4, td * 0.5, 0, th * 0.3, 0, 0xef4444, 0.4, 0.05);
       return g;
     }
+    case "wing_plate": {
+      const wing = addBox(g, tw, th, td, 0, 0, 0, 0x1e293b, 0.35, 0.35);
+      wing.position.set(0, 0, 0);
+      const endH = Math.max(th * 2.2, Math.min(td * 0.45, 18));
+      addBox(g, Math.max(2, tw * 0.025), endH, td, -tw / 2, endH * 0.18, 0, 0xdc2626, 0.4, 0.2);
+      addBox(g, Math.max(2, tw * 0.025), endH, td, tw / 2, endH * 0.18, 0, 0xdc2626, 0.4, 0.2);
+      return fitGroupToSize(g, opts.size);
+    }
+    case "axle": {
+      const r = Math.max(1, Math.min(th, td) / 2);
+      const rod = addCyl(g, r, r, tw, 0, 0, 0, 0x94a3b8, 16, 0.25, 0.85);
+      rod.rotation.z = Math.PI / 2;
+      return g;
+    }
+    case "shell_body": {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.5, -0.5);
+      shape.lineTo(0.5, -0.5);
+      shape.lineTo(0.45, -0.1);
+      shape.lineTo(0.18, 0.42);
+      shape.lineTo(-0.18, 0.5);
+      shape.lineTo(-0.42, 0.08);
+      shape.lineTo(-0.5, -0.15);
+      shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: 1,
+        bevelEnabled: true,
+        bevelThickness: 0.04,
+        bevelSize: 0.03,
+        bevelSegments: 2,
+      });
+      geom.center();
+      const mesh = new THREE.Mesh(geom, mat(0xdc2626, 0.3, 0.25));
+      g.add(mesh);
+      return fitGroupToSize(g, opts.size);
+    }
     case "cylinder":
     case "tube": {
       addCyl(g, Math.min(tw, td) / 2, Math.min(tw, td) / 2, th, 0, 0, 0, 0x64748b, 24, 0.45, 0.3);

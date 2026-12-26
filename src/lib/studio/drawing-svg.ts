@@ -2,7 +2,13 @@ import { CONCEPT_DRAWING_LABEL } from "./config";
 import { getPartDefinition } from "./parts";
 import { getSilhouetteForKey } from "./parts/silhouettes";
 import type { SilhouetteShape } from "./parts/types";
-import { getSpecBounds, type DesignSpec, type SpecPart } from "./spec-schema";
+import {
+  CONNECTION_TYPE_META,
+  getSpecBounds,
+  type ConnectionType,
+  type DesignSpec,
+  type SpecPart,
+} from "./spec-schema";
 
 export interface DrawingRenderOptions {
   version?: number;
@@ -470,8 +476,18 @@ export function renderDesignSpecToSvg(
   partsOut.push(
     `<text x="${margin + 18}" y="${fmt(tbY + 56)}" fill="${pal.muted}" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">${esc(CONCEPT_DRAWING_LABEL)}  ·  Third-angle projection</text>`
   );
+  const uniqueConnTypes = Array.from(
+    new Set(spec.connections.map((c) => c.type))
+  ) as ConnectionType[];
+  const connLegendText =
+    uniqueConnTypes.length > 0
+      ? `CONNECTIONS: ${uniqueConnTypes
+          .map((t) => `${CONNECTION_TYPE_META[t]?.symbol ?? "·"} ${CONNECTION_TYPE_META[t]?.label ?? t}`)
+          .join("  ")}`
+      : "";
+
   partsOut.push(
-    `<text x="${margin + 18}" y="${fmt(tbY + 75)}" fill="${pal.muted}" font-family="ui-monospace, monospace" font-size="10">OVERALL ≈ ${Math.round(totalW)} × ${Math.round(totalH)} × ${Math.round(totalD)} mm  ·  ${spec.parts.length} parts (${spec.parts.filter((p) => p.generic || getPartDefinition(p.libraryKey)?.isGeneric).length} generic)</text>`
+    `<text x="${margin + 18}" y="${fmt(tbY + 75)}" fill="${pal.muted}" font-family="ui-monospace, monospace" font-size="10">OVERALL ≈ ${Math.round(totalW)} × ${Math.round(totalH)} × ${Math.round(totalD)} mm  ·  ${spec.parts.length} parts (${spec.parts.filter((p) => p.generic || getPartDefinition(p.libraryKey)?.isGeneric).length} generic)${connLegendText ? `  ·  ${esc(connLegendText)}` : ""}</text>`
   );
 
   // Middle & Right cells

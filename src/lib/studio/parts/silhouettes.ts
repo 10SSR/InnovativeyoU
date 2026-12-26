@@ -331,6 +331,52 @@ export const SILHOUETTES: Record<string, PartSilhouetteSet> = {
   cylinder: ROUND_CYLINDER_SILHOUETTE,
   sphere: SPHERE_SILHOUETTE,
   tube: ROUND_CYLINDER_SILHOUETTE,
+  wing_plate: {
+    front: [
+      rect(-0.5, -0.35, 1, 0.7, "solid", 0.08),
+      line(-0.5, 0, 0.5, 0, "center"),
+    ],
+    top: [
+      rect(-0.5, -0.5, 1, 1, "solid", 0.1),
+      rect(-0.5, -0.5, 0.08, 1, "solid"),
+      rect(0.42, -0.5, 0.08, 1, "solid"),
+    ],
+    side: [
+      rect(-0.5, -0.35, 1, 0.7, "solid", 0.2),
+      line(-0.5, 0, 0.5, 0, "center"),
+    ],
+  },
+  axle: {
+    isRound: true,
+    front: [
+      rect(-0.5, -0.4, 1, 0.8, "solid"),
+      line(-0.54, 0, 0.54, 0, "center"),
+    ],
+    top: [
+      rect(-0.5, -0.4, 1, 0.8, "solid"),
+      line(-0.54, 0, 0.54, 0, "center"),
+    ],
+    side: [
+      circle(0, 0, 0.45, "solid"),
+      line(-0.56, 0, 0.56, 0, "center"),
+      line(0, -0.56, 0, 0.56, "center"),
+    ],
+  },
+  shell_body: {
+    front: [
+      rect(-0.5, 0.0, 1, 0.5, "solid", 0.08),
+      rect(-0.28, -0.45, 0.56, 0.45, "solid", 0.18),
+    ],
+    top: [
+      rect(-0.5, -0.45, 1, 0.9, "solid", 0.18),
+      rect(-0.24, -0.24, 0.48, 0.48, "hidden", 0.2),
+      line(-0.54, 0, 0.54, 0, "center"),
+    ],
+    side: [
+      rect(-0.5, 0.0, 1, 0.5, "solid", 0.1),
+      rect(-0.22, -0.45, 0.48, 0.45, "solid", 0.22),
+    ],
+  },
 };
 
 export function getSilhouetteForKey(key: string): PartSilhouetteSet {

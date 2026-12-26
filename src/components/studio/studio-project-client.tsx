@@ -96,6 +96,7 @@ export function StudioProjectClient({
   );
   const [buildFailure, setBuildFailure] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(initialProject.title);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(
@@ -157,6 +158,7 @@ export function StudioProjectClient({
     if (!activeVersionDoc || revising) return;
     setRevising(true);
     setError(null);
+    setErrorDetails(null);
     const labelText = simplify ? "Simplify the design to fewer parts" : message.trim();
     setChatLog((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: labelText }]);
     setChatInput("");
@@ -172,7 +174,24 @@ export function StudioProjectClient({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Revision failed");
+      if (data.needsMoreInfo && Array.isArray(data.questions)) {
+        const promptText = [
+          data.reason || "Tell me a bit more about that change.",
+          ...data.questions.map((q: string) => `• ${q}`),
+        ].join("\n");
+        setChatLog((prev) => [
+          ...prev,
+          { id: `info-${Date.now()}`, role: "assistant", text: promptText },
+        ]);
+        return;
+      }
+      if (!res.ok) {
+        const friendly = data.error || "Could not update the design spec right now. Please try again.";
+        setError(friendly);
+        setErrorDetails(typeof data.details === "string" ? data.details : null);
+        setChatLog((prev) => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: friendly }]);
+        return;
+      }
 
       const newVer = data.version as StudioVersionDoc;
       setVersions((prev) => [newVer, ...prev]);
@@ -594,8 +613,18 @@ export function StudioProjectClient({
       )}
 
       {error && (
-        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-400">
-          {error}
+        <div role="alert" className="space-y-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-400">
+          <p>{error}</p>
+          {errorDetails && (
+            <details className="text-[11px] text-muted">
+              <summary className="cursor-pointer select-none hover:text-foreground">
+                Details for support
+              </summary>
+              <pre className="mt-1 max-h-36 overflow-auto rounded-lg border border-border bg-background p-2 font-mono text-[10px] whitespace-pre-wrap">
+                {errorDetails}
+              </pre>
+            </details>
+          )}
         </div>
       )}
 

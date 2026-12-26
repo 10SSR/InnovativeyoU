@@ -10,6 +10,7 @@ import type { StudioProjectDoc } from "@/lib/studio/storage";
 import { SAMPLE_SPECS } from "@/lib/studio/samples";
 import { CONCEPT_MODEL_LABEL } from "@/lib/studio/config";
 import { StudioPartsTable } from "./parts-table";
+import { StudioDrawingSheet } from "./drawing-sheet";
 import { toast } from "@/components/ui/toast";
 
 interface ConceptStudioLandingProps {
@@ -25,27 +26,45 @@ export function ConceptStudioLanding({
   const [idea, setIdea] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [needsMoreInfo, setNeedsMoreInfo] = useState<{
+    reason: string;
+    questions: string[];
+  } | null>(null);
   const [draftSpec, setDraftSpec] = useState<DesignSpec | null>(null);
   const [catalogueByKey, setCatalogueByKey] = useState<Record<string, CatalogueMatch | null>>({});
   const [showJson, setShowJson] = useState(false);
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (idea.trim().length < 5) {
-      setError("Please describe your project in at least 5 characters.");
+  const runPlanRequest = async (simplify = false) => {
+    if (idea.trim().length < 2) {
+      setError("Please describe your project idea first.");
+      setErrorDetails(null);
       return;
     }
     setLoading(true);
     setError(null);
+    setErrorDetails(null);
+    setNeedsMoreInfo(null);
     try {
       if (isAuthenticated) {
         const res = await fetch("/api/studio/projects", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idea: idea.trim() }),
+          body: JSON.stringify({ idea: idea.trim(), simplify }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Could not create concept");
+        if (data.needsMoreInfo && Array.isArray(data.questions)) {
+          setNeedsMoreInfo({
+            reason: data.reason || "Tell me a bit more about what you want to build.",
+            questions: data.questions,
+          });
+          return;
+        }
+        if (!res.ok) {
+          setError(data.error || "I couldn't create a concept spec right now. Please try again.");
+          setErrorDetails(typeof data.details === "string" ? data.details : null);
+          return;
+        }
         toast("Concept spec created!", { type: "success" });
         router.push(`/workspace/studio/${data.project.id}`);
         return;
@@ -54,17 +73,34 @@ export function ConceptStudioLanding({
       const res = await fetch("/api/studio/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idea: idea.trim() }),
+        body: JSON.stringify({ idea: idea.trim(), simplify }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not plan concept");
+      if (data.needsMoreInfo && Array.isArray(data.questions)) {
+        setNeedsMoreInfo({
+          reason: data.reason || "Tell me a bit more about what you want to build.",
+          questions: data.questions,
+        });
+        return;
+      }
+      if (!res.ok) {
+        setError(data.error || "I couldn't turn that idea into a concept drawing yet. Please try again.");
+        setErrorDetails(typeof data.details === "string" ? data.details : null);
+        return;
+      }
       setDraftSpec(data.spec);
       setCatalogueByKey(data.catalogueByKey ?? {});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError("Could not reach the Studio planner. Please try again.");
+      setErrorDetails(err instanceof Error ? err.message : null);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runPlanRequest(false);
   };
 
   const handleUseSample = async (sample: DesignSpec) => {
@@ -136,13 +172,69 @@ export function ConceptStudioLanding({
           className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm outline-none focus:border-primary"
         />
 
+        {needsMoreInfo && (
+          <div
+            data-testid="studio-needs-more-info"
+            className="space-y-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs"
+          >
+            <p className="font-medium text-foreground">{needsMoreInfo.reason}</p>
+            <div className="flex flex-wrap gap-2">
+              {needsMoreInfo.questions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  data-testid="studio-clarify-suggestion"
+                  onClick={() => {
+                    setIdea((prev) => (prev.trim() ? `${prev.trim()} — ${q}` : q));
+                    setNeedsMoreInfo(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-left text-[11px] font-medium hover:border-primary/60"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
             data-testid="studio-idea-error"
-            className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-400"
+            className="space-y-2.5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-400"
           >
-            {error}
+            <p>{error}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="studio-idea-retry"
+                disabled={loading}
+                onClick={() => runPlanRequest(false)}
+                className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                data-testid="studio-idea-simplify"
+                disabled={loading}
+                onClick={() => runPlanRequest(true)}
+                className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted/10 disabled:opacity-50"
+              >
+                Simplify the idea
+              </button>
+            </div>
+            {errorDetails && (
+              <details className="pt-1 text-[11px] text-muted" data-testid="studio-error-details">
+                <summary className="cursor-pointer select-none hover:text-foreground">
+                  Details for support
+                </summary>
+                <pre className="mt-1.5 max-h-40 overflow-auto rounded-lg border border-border bg-background p-2 font-mono text-[10px] whitespace-pre-wrap">
+                  {errorDetails}
+                </pre>
+              </details>
+            )}
           </div>
         )}
 
@@ -197,6 +289,8 @@ export function ConceptStudioLanding({
               {CONCEPT_MODEL_LABEL}
             </span>
           </div>
+
+          <StudioDrawingSheet spec={draftSpec} version={1} />
 
           <StudioPartsTable spec={draftSpec} catalogueByKey={catalogueByKey} />
 

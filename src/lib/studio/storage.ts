@@ -1,6 +1,6 @@
 import "server-only";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
-import type { DesignSpec } from "./spec-schema";
+import type { DesignSpec, NormalizationLogEntry } from "./spec-schema";
 import type { TokenUsage } from "./gemini-utils";
 
 export type StudioProjectStatus = "draft" | "approved" | "building" | "built" | "partial" | "failed";
@@ -23,6 +23,7 @@ export interface StudioVersionDoc {
   changeNote: string;
   createdBy: "user" | "planner";
   createdAt: string;
+  normalizationLog?: NormalizationLogEntry[];
 }
 
 export interface StudioBuildAttemptRecord {
@@ -52,11 +53,13 @@ export interface StudioBuildDoc {
   updatedAt: string;
 }
 
+export type StudioUsageStage = "planner" | "planner-repair" | "builder" | "reviewer";
+
 export interface StudioUsageRow {
   uid: string | null;
   ipHash?: string | null;
   projectId: string | null;
-  stage: "planner" | "builder" | "reviewer";
+  stage: StudioUsageStage;
   model: string;
   promptTokens: number | null;
   outputTokens: number | null;
@@ -91,6 +94,7 @@ export async function createStudioProject(input: {
   spec: DesignSpec;
   changeNote?: string;
   createdBy?: "user" | "planner";
+  normalizationLog?: NormalizationLogEntry[];
 }): Promise<{ project: StudioProjectDoc; version: StudioVersionDoc }> {
   const db = getAdminDb();
   const now = new Date().toISOString();
@@ -114,6 +118,9 @@ export async function createStudioProject(input: {
     changeNote: input.changeNote ?? "Initial concept spec",
     createdBy: input.createdBy ?? "planner",
     createdAt: now,
+    ...(input.normalizationLog && input.normalizationLog.length > 0
+      ? { normalizationLog: input.normalizationLog }
+      : {}),
   };
 
   const batch = db.batch();
@@ -170,6 +177,7 @@ export async function appendStudioVersion(input: {
   spec: DesignSpec;
   changeNote: string;
   createdBy: "user" | "planner";
+  normalizationLog?: NormalizationLogEntry[];
 }): Promise<StudioVersionDoc | null> {
   const db = getAdminDb();
   const ref = db.collection("studioProjects").doc(input.projectId);
@@ -188,6 +196,9 @@ export async function appendStudioVersion(input: {
       changeNote: input.changeNote,
       createdBy: input.createdBy,
       createdAt: now,
+      ...(input.normalizationLog && input.normalizationLog.length > 0
+        ? { normalizationLog: input.normalizationLog }
+        : {}),
     };
 
     tx.set(ref.collection("versions").doc(String(nextVersion)), versionDoc);

@@ -225,6 +225,31 @@ export const STUDIO_PARTS_LIBRARY: StudioPartDefinition[] = [
     isGeneric: true,
     labelAnchor: [0, 1.2, 0],
   }),
+  definePart({
+    key: "wing_plate",
+    name: "Wing plate",
+    category: "structure",
+    defaultSizeMm: [140, 4, 36],
+    isGeneric: true,
+    labelAnchor: [0, 1.8, 0],
+  }),
+  definePart({
+    key: "axle",
+    name: "Axle rod",
+    category: "structure",
+    defaultSizeMm: [120, 6, 6],
+    isGeneric: true,
+    labelAnchor: [0, 1.5, 0],
+    animationHint: "rotate_x",
+  }),
+  definePart({
+    key: "shell_body",
+    name: "Body shell (extruded profile)",
+    category: "structure",
+    defaultSizeMm: [240, 42, 96],
+    isGeneric: true,
+    labelAnchor: [0, 1.35, 0],
+  }),
 ];
 
 const PART_MAP = new Map<string, StudioPartDefinition>(

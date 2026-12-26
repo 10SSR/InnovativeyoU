@@ -3,7 +3,11 @@ import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getClientIp } from "@/lib/security/rate-limit";
 import { checkPlannerLimit, hashIp } from "@/lib/studio/limits";
-import { runPlannerAI } from "@/lib/studio/planner";
+import {
+  PlannerNeedsMoreInfoError,
+  PlannerValidationError,
+  runPlannerAI,
+} from "@/lib/studio/planner";
 import { createStudioProject, listStudioProjects } from "@/lib/studio/storage";
 import { validateDesignSpec } from "@/lib/studio/spec-schema";
 import { getLibraryKeySet } from "@/lib/studio/parts";
@@ -11,7 +15,8 @@ import { attachVerifiedSkusToSpec } from "@/lib/studio/catalogue-lookup";
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
 
 const createProjectSchema = z.object({
-  idea: z.string().trim().min(5).max(1200).optional(),
+  idea: z.string().trim().min(2).max(1200).optional(),
+  simplify: z.boolean().optional(),
   spec: z.unknown().optional(),
   imageBase64: z.string().max(3_000_000).optional(),
   imageMimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
@@ -72,6 +77,7 @@ export async function POST(request: Request) {
 
     const planned = await runPlannerAI({
       idea: parsed.data.idea,
+      simplify: parsed.data.simplify,
       imageBase64: parsed.data.imageBase64,
       imageMimeType: parsed.data.imageMimeType,
       uid: user.id,
@@ -81,8 +87,11 @@ export async function POST(request: Request) {
     const { project, version } = await createStudioProject({
       ownerUid: user.id,
       spec: planned.spec,
-      changeNote: "Initial concept from idea",
+      changeNote: parsed.data.simplify
+        ? "Simplified initial concept from idea"
+        : "Initial concept from idea",
       createdBy: "planner",
+      normalizationLog: planned.normalizationLog,
     });
 
     return NextResponse.json(
@@ -92,10 +101,35 @@ export async function POST(request: Request) {
         catalogueByKey: planned.catalogueByKey,
         usage: planned.usage,
         latencyMs: planned.latencyMs,
+        attempts: planned.attempts,
+        repairAttempts: planned.repairAttempts,
+        salvaged: planned.salvaged,
       },
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof PlannerNeedsMoreInfoError) {
+      return NextResponse.json(
+        {
+          needsMoreInfo: true,
+          reason: err.reason,
+          questions: err.questions,
+          code: err.code,
+        },
+        { status: err.status }
+      );
+    }
+    if (err instanceof PlannerValidationError) {
+      return NextResponse.json(
+        {
+          error: err.userMessage,
+          details: err.technicalDetails,
+          attempts: err.attempts,
+          code: err.code,
+        },
+        { status: err.status }
+      );
+    }
     if (err instanceof StudioBusyError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 429 });
     }
@@ -103,7 +137,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
     }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to create studio project" },
+      {
+        error: "Could not create studio project right now. Please try again.",
+        details: err instanceof Error ? err.message : undefined,
+      },
       { status: 500 }
     );
   }

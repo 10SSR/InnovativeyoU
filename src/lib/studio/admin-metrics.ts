@@ -1,5 +1,5 @@
 export interface RawUsageEntry {
-  stage: "planner" | "builder" | "reviewer";
+  stage: "planner" | "planner-repair" | "builder" | "reviewer";
   promptTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
@@ -57,8 +57,9 @@ export function computeStudioAdminMetrics(
     ? null
     : Number(((reviewerChangedCount / completedBuilds.length) * 100).toFixed(1));
 
-  const stageTotals: Record<"planner" | "builder" | "reviewer", { sum: number; count: number }> = {
+  const stageTotals: Record<"planner" | "planner-repair" | "builder" | "reviewer", { sum: number; count: number }> = {
     planner: { sum: 0, count: 0 },
+    "planner-repair": { sum: 0, count: 0 },
     builder: { sum: 0, count: 0 },
     reviewer: { sum: 0, count: 0 },
   };

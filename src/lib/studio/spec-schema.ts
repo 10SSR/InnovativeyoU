@@ -15,11 +15,43 @@ export const PART_ROLES = [
   "prototype",
   "other",
 ] as const;
+export type PartRole = (typeof PART_ROLES)[number];
 
-export const CONNECTION_TYPES = ["screw", "glue", "wire", "snap", "slot"] as const;
+export const CONNECTION_TYPES = [
+  "screw",
+  "bolt",
+  "glue",
+  "wire",
+  "solder",
+  "snap",
+  "slot",
+  "clip",
+  "tape",
+  "hinge",
+  "press-fit",
+  "other",
+] as const;
+export type ConnectionType = (typeof CONNECTION_TYPES)[number];
+
+export const CONNECTION_TYPE_META: Record<ConnectionType, { label: string; symbol: string }> = {
+  screw: { label: "Screw", symbol: "⊕" },
+  bolt: { label: "Bolt / nut", symbol: "⬡" },
+  glue: { label: "Glue / adhesive", symbol: "◇" },
+  wire: { label: "Wire", symbol: "〜" },
+  solder: { label: "Solder", symbol: "●" },
+  snap: { label: "Snap fit", symbol: "⊓" },
+  slot: { label: "Slot", symbol: "▭" },
+  clip: { label: "Clip", symbol: "⊃" },
+  tape: { label: "Tape", symbol: "═" },
+  hinge: { label: "Hinge", symbol: "⊘" },
+  "press-fit": { label: "Press fit", symbol: "⇄" },
+  other: { label: "Other", symbol: "·" },
+};
 
 export const ANIMATION_KINDS = ["rotate", "oscillate", "bob", "slide"] as const;
+export type AnimationKind = (typeof ANIMATION_KINDS)[number];
 export const AXES = ["x", "y", "z"] as const;
+export type Axis = (typeof AXES)[number];
 
 const finiteNumber = z
   .number()
@@ -47,7 +79,7 @@ export const specPartSchema = z.object({
   libraryKey: z.string().trim().min(1).max(60),
   sku: z.string().trim().min(1).max(60).nullable().default(null),
   label: z.string().trim().min(1).max(80),
-  role: z.string().trim().min(1).max(40).default("other"),
+  role: z.enum(PART_ROLES).default("other"),
   generic: z.boolean().optional(),
   size: z.tuple([sizeComponent, sizeComponent, sizeComponent]),
   position: z.tuple([positionComponent, positionComponent, positionComponent]),
@@ -148,6 +180,73 @@ export type SpecPart = z.infer<typeof specPartSchema>;
 export type SpecConnection = z.infer<typeof specConnectionSchema>;
 export type SpecAnimation = z.infer<typeof specAnimationSchema>;
 export type DesignSpec = z.infer<typeof designSpecSchema>;
+
+export interface NormalizationLogEntry {
+  field: string;
+  from: unknown;
+  to: unknown;
+  reason: string;
+}
+
+export const plannerNeedsMoreInfoSchema = z.object({
+  needsMoreInfo: z.literal(true),
+  reason: z.string().trim().min(1).max(240),
+  questions: z.array(z.string().trim().min(2).max(160)).min(2).max(3),
+});
+
+export type PlannerNeedsMoreInfo = z.infer<typeof plannerNeedsMoreInfoSchema>;
+
+export const plannerEnvelopeSchema = z.object({
+  needsMoreInfo: z.boolean().default(false),
+  reason: z.string().max(240).optional().default(""),
+  questions: z.array(z.string().max(160)).max(3).optional().default([]),
+  spec: designSpecSchema.nullable().optional().default(null),
+});
+
+/**
+ * Converts a Zod-generated JSON Schema into the subset accepted by Gemini's
+ * `responseJsonSchema` (strips `$schema` and rewrites `prefixItems` tuples
+ * into fixed-length homogeneous `items` arrays).
+ */
+function sanitizeJsonSchemaForGemini(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(sanitizeJsonSchemaForGemini);
+  }
+  if (!node || typeof node !== "object") {
+    return node;
+  }
+  const src = node as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+
+  for (const [key, val] of Object.entries(src)) {
+    if (key === "$schema") continue;
+    if (key === "prefixItems" && Array.isArray(val)) {
+      const first = sanitizeJsonSchemaForGemini(val[0]) as Record<string, unknown> | undefined;
+      if (first) {
+        out.items = first;
+      }
+      continue;
+    }
+    if (key === "items" && val === false && "prefixItems" in src) {
+      continue;
+    }
+    if (key === "additionalProperties" && val === false) {
+      continue;
+    }
+    out[key] = sanitizeJsonSchemaForGemini(val);
+  }
+  return out;
+}
+
+export function getDesignSpecJsonSchema(): Record<string, unknown> {
+  const raw = z.toJSONSchema(designSpecSchema, { unrepresentable: "any" });
+  return sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+}
+
+export function getPlannerResponseJsonSchema(): Record<string, unknown> {
+  const raw = z.toJSONSchema(plannerEnvelopeSchema, { unrepresentable: "any" });
+  return sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+}
 
 export interface ValidationIssue {
   path: string;

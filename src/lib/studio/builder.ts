@@ -10,7 +10,11 @@ import {
   withGeminiRetry,
   type TokenUsage,
 } from "./gemini-utils";
-import type { DesignSpec } from "./spec-schema";
+import {
+  CONNECTION_TYPES,
+  CONNECTION_TYPE_META,
+  type DesignSpec,
+} from "./spec-schema";
 import { logStudioUsage } from "./storage";
 
 export interface BuilderResult {
@@ -24,6 +28,9 @@ export interface BuilderResult {
 
 function buildBuilderSystemPrompt(): string {
   const keys = listLibraryKeys().join(", ");
+  const connDocs = CONNECTION_TYPES.map(
+    (t) => `${t} (${CONNECTION_TYPE_META[t].symbol} ${CONNECTION_TYPE_META[t].label})`
+  ).join(", ");
   return `You are the 3D Concept Studio Builder for InnovativeyoU.
 Convert the validated DesignSpec JSON into constrained scene code using ONLY the \`iyu\` helper API.
 
@@ -47,6 +54,9 @@ iyu.wire(id, [[x,y,z], ...], { radius })
 iyu.label(partId, text)
 iyu.animate(id, { targets: [partIds], kind, axis, speed })
 iyu.camera({ position: [x,y,z], target: [x,y,z] })
+
+CONNECTION TYPES (for reference/labeling):
+${connDocs}
 
 VALID libraryKey values:
 ${keys}`;

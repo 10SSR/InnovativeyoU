@@ -168,7 +168,7 @@ describe("Studio Phase 1: Foundations, Spec Schema, Parts Library & Catalogue Ma
           libraryKey: "sg90_servo",
           sku: null,
           label: "Pan servo",
-          role: "actuator",
+          role: "actuator" as const,
           size: [32, 28, 12] as [number, number, number],
           position: [85, 48, 0] as [number, number, number],
           rotation: [0, 0, 0] as [number, number, number],
