@@ -204,10 +204,28 @@ export const plannerEnvelopeSchema = z.object({
 });
 
 /**
- * Converts a Zod-generated JSON Schema into the subset accepted by Gemini's
- * `responseJsonSchema` (strips `$schema` and rewrites `prefixItems` tuples
- * into fixed-length homogeneous `items` arrays).
+ * Converts a Zod-generated JSON Schema into a lean subset accepted by Gemini's
+ * `responseJsonSchema` constrained decoder. Keeps all object structure, types,
+ * required fields, and `enum` constraints from Zod, while stripping heavy FSM
+ * bounds (`minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`,
+ * `minimum`, `maximum`, `default`) that cause Gemini 400 "too many states".
+ * All stripped bounds remain strictly enforced server-side by Zod validation.
  */
+const GEMINI_STRIPPED_SCHEMA_KEYS = new Set([
+  "$schema",
+  "additionalProperties",
+  "default",
+  "minLength",
+  "maxLength",
+  "pattern",
+  "minItems",
+  "maxItems",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+]);
+
 function sanitizeJsonSchemaForGemini(node: unknown): unknown {
   if (Array.isArray(node)) {
     return node.map(sanitizeJsonSchemaForGemini);
@@ -219,7 +237,11 @@ function sanitizeJsonSchemaForGemini(node: unknown): unknown {
   const out: Record<string, unknown> = {};
 
   for (const [key, val] of Object.entries(src)) {
-    if (key === "$schema") continue;
+    if (GEMINI_STRIPPED_SCHEMA_KEYS.has(key)) continue;
+    if (key === "const") {
+      out.enum = [val];
+      continue;
+    }
     if (key === "prefixItems" && Array.isArray(val)) {
       const first = sanitizeJsonSchemaForGemini(val[0]) as Record<string, unknown> | undefined;
       if (first) {
@@ -228,9 +250,6 @@ function sanitizeJsonSchemaForGemini(node: unknown): unknown {
       continue;
     }
     if (key === "items" && val === false && "prefixItems" in src) {
-      continue;
-    }
-    if (key === "additionalProperties" && val === false) {
       continue;
     }
     out[key] = sanitizeJsonSchemaForGemini(val);
@@ -272,11 +291,15 @@ export function validateDesignSpec(
   const normalizedParts = parsed.data.parts.map((part) => {
     const isGenericPrimitive = genericSet.has(part.libraryKey);
     const isUnknownKey = knownLibraryKeys ? !knownLibraryKeys.has(part.libraryKey) : false;
+    const isGeneric = isGenericPrimitive || isUnknownKey || part.generic === true;
+    const { generic: _ignoredGeneric, ...rest } = part;
+    void _ignoredGeneric;
     return {
-      ...part,
+      ...rest,
       // SKUs are strictly populated server-side from catalogue lookup; never trust AI-provided SKUs.
       sku: part.sku ?? null,
-      generic: isGenericPrimitive || isUnknownKey || part.generic === true ? true : undefined,
+      // Omit `generic` when false so Firestore never rejects an explicit `undefined` field.
+      ...(isGeneric ? { generic: true } : {}),
     };
   });
 

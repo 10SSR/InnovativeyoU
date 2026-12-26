@@ -12,7 +12,7 @@ test.describe("3D Concept Studio", () => {
     await page.getByTestId("studio-sample-0").click();
     await expect(page.getByTestId("studio-draft-preview")).toBeVisible();
     await expect(page.getByTestId("studio-parts-table")).toBeVisible();
-    await expect(page.getByText("Concept model. Sizes are approximate.")).toBeVisible();
+    await expect(page.getByTestId("studio-draft-preview").getByText("Concept model. Sizes are approximate.")).toBeVisible();
 
     // Raw JSON is hidden by default and toggles open
     await expect(page.getByTestId("studio-spec-json")).toBeHidden();
@@ -92,7 +92,7 @@ test.describe("3D Concept Studio", () => {
     await page.getByTestId("studio-idea-submit").click();
 
     await expect(page.getByTestId("studio-draft-preview")).toBeVisible();
-    await expect(page.getByTestId("studio-drawing-sheet")).toBeVisible();
+    await expect(page.getByTestId("studio-drawing-panel")).toBeVisible();
     await expect(page.getByTestId("studio-connections-list")).toBeVisible();
     await expect(page.getByTestId("studio-connections-list")).toContainText("Bolt / nut");
   });

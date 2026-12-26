@@ -136,6 +136,7 @@ export async function POST(request: Request) {
     if (err instanceof StudioUnavailableError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
     }
+    console.error("[studio-projects] POST failed:", err);
     return NextResponse.json(
       {
         error: "Could not create studio project right now. Please try again.",

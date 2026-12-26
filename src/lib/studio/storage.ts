@@ -89,6 +89,18 @@ export async function logStudioUsage(
   }
 }
 
+function sanitizeNormalizationLog(
+  log?: NormalizationLogEntry[]
+): NormalizationLogEntry[] {
+  if (!log || log.length === 0) return [];
+  return log.map((entry) => ({
+    field: entry.field,
+    from: entry.from === undefined ? null : entry.from,
+    to: entry.to === undefined ? null : entry.to,
+    reason: entry.reason,
+  }));
+}
+
 export async function createStudioProject(input: {
   ownerUid: string;
   spec: DesignSpec;
@@ -112,15 +124,14 @@ export async function createStudioProject(input: {
     updatedAt: now,
   };
 
+  const cleanLog = sanitizeNormalizationLog(input.normalizationLog);
   const version: StudioVersionDoc = {
     version: 1,
-    spec: input.spec,
+    spec: JSON.parse(JSON.stringify(input.spec)) as DesignSpec,
     changeNote: input.changeNote ?? "Initial concept spec",
     createdBy: input.createdBy ?? "planner",
     createdAt: now,
-    ...(input.normalizationLog && input.normalizationLog.length > 0
-      ? { normalizationLog: input.normalizationLog }
-      : {}),
+    ...(cleanLog.length > 0 ? { normalizationLog: cleanLog } : {}),
   };
 
   const batch = db.batch();
@@ -190,15 +201,14 @@ export async function appendStudioVersion(input: {
     if (data.ownerUid !== input.ownerUid) return null;
 
     const nextVersion = (data.currentVersion ?? 0) + 1;
+    const cleanLog = sanitizeNormalizationLog(input.normalizationLog);
     const versionDoc: StudioVersionDoc = {
       version: nextVersion,
-      spec: input.spec,
+      spec: JSON.parse(JSON.stringify(input.spec)) as DesignSpec,
       changeNote: input.changeNote,
       createdBy: input.createdBy,
       createdAt: now,
-      ...(input.normalizationLog && input.normalizationLog.length > 0
-        ? { normalizationLog: input.normalizationLog }
-        : {}),
+      ...(cleanLog.length > 0 ? { normalizationLog: cleanLog } : {}),
     };
 
     tx.set(ref.collection("versions").doc(String(nextVersion)), versionDoc);

@@ -213,6 +213,22 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
     expect(animEnum).toEqual([...ANIMATION_KINDS]);
     expect(axisEnum).toEqual([...AXES]);
 
+    // Ensure FSM-heavy bounds are stripped so Gemini never rejects with 400 "too many states"
+    const serialized = JSON.stringify(envSchema);
+    for (const banned of [
+      '"$schema"',
+      '"minItems"',
+      '"maxItems"',
+      '"minLength"',
+      '"maxLength"',
+      '"pattern"',
+      '"minimum"',
+      '"maximum"',
+      '"const"',
+    ]) {
+      expect(serialized).not.toContain(banned);
+    }
+
     // Every connection type has a label and symbol
     for (const t of CONNECTION_TYPES) {
       expect(CONNECTION_TYPE_META[t].label.length).toBeGreaterThan(0);
@@ -312,6 +328,13 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
     expect(result.spec.connections[7]!.type).toBe("other");
     expect(result.spec.connections[7]!.note).toContain("magnetic-lock");
     expect(result.normalizationLog.length).toBeGreaterThan(0);
+
+    // Ensure no part carries an explicit `undefined` value (Firestore rejects `undefined`)
+    for (const part of result.spec.parts) {
+      for (const [k, v] of Object.entries(part)) {
+        expect(v, `part ${part.id}.${k} must not be undefined`).not.toBeUndefined();
+      }
+    }
 
     // Ledger recorded 1 real planner call with real token counts
     expect(ledger.rows).toHaveLength(1);
