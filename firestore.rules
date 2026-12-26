@@ -502,5 +502,27 @@ service cloud.firestore {
     match /studioConfig/{docId} {
       allow read, write: if isAdmin();
     }
+
+    // Mini Engineering Tools: arenas, controller layouts, admin-editable parts/materials
+    match /arenas/{arenaId} {
+      allow read: if resource.data.visibility == 'public' || isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isOwner(request.resource.data.ownerUid);
+      allow update, delete: if isOwner(resource.data.ownerUid) || isAdmin();
+    }
+
+    match /controllerLayouts/{layoutId} {
+      allow read, update, delete: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isOwner(request.resource.data.ownerUid);
+    }
+
+    match /partsData/{partKey} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /materials/{materialKey} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
   }
 }

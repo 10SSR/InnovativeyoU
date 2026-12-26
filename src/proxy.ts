@@ -5,7 +5,10 @@ const PROTECTED_PREFIXES = ["/account", "/checkout", "/admin"];
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isPublicStudioLanding =
-    pathname === "/workspace/studio" || pathname === "/workspace/studio/";
+    pathname === "/workspace/studio" ||
+    pathname === "/workspace/studio/" ||
+    pathname === "/workspace/tools" ||
+    pathname.startsWith("/workspace/tools/");
   const isProtected =
     !isPublicStudioLanding &&
     (pathname.startsWith("/workspace/") ||

@@ -417,12 +417,12 @@ export function CommandDeck({
               {deviceNow ? deviceNow.clock : ""}
             </span>
             <Link
-              href="/workspace/studio"
-              data-testid="ws-open-concept-studio"
+              href="/workspace/tools"
+              data-testid="ws-open-mini-tools"
               className="ws-btn text-xs"
             >
               <Box className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Concept Studio</span>
+              <span>Engineering Tools</span>
             </Link>
             <button
               type="button"
