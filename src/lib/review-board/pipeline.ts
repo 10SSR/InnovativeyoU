@@ -9,6 +9,7 @@ import {
 import { runAiReviewers, type ReviewerModelCaller } from "./reviewers";
 import { runJudge } from "./judge";
 import { renderDraftToMarkdown } from "./render";
+import { autoFixStructuredDraft } from "@/lib/reliability/auto-fixer";
 import type { CompatComponentInput } from "@/lib/compat/types";
 import type {
   ModelCallUsage,
@@ -121,6 +122,18 @@ export async function runReviewBoard(
   const fixesApplied: string[] = [];
 
   let currentDraft = params.initialDraft;
+
+  // Phase 3: Programmatic auto-fixer (SKU hydration, pin alias normalisation, missing GND, standard cautions)
+  const autoFixed = autoFixStructuredDraft(
+    currentDraft,
+    params.userPrompt,
+    params.catalogueItems
+  );
+  currentDraft = autoFixed.draft;
+  if (autoFixed.fixes.length > 0) {
+    fixesApplied.push(...autoFixed.fixes);
+  }
+
   let repairRound = 0;
   let detReport = runDeterministicChecks(currentDraft, {
     tier: triage.tier,

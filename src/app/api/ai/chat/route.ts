@@ -34,6 +34,10 @@ import {
 } from "@/lib/review-board";
 import { generateStructuredDraftWithGemini } from "@/lib/review-board/drafter";
 import { recordPipelineTrace } from "@/lib/review-board/trace-store";
+import { filterAndSortChatProducts } from "@/lib/reliability/catalogue-hygiene";
+import { toCategorisedError } from "@/lib/reliability/errors";
+
+export const maxDuration = 60;
 
 const SAFETY_THROTTLE_MESSAGE =
   "We're getting a lot of requests right now. Please try again in a moment.";
@@ -198,7 +202,17 @@ export async function POST(request: Request) {
 
       try {
         // Phase 5: Conservative risk-tier triage (Review Board)
-        const triage = triageRequest(parsed.data.message, {
+        // If user sends a short retry/follow-up ("try again"), also inspect the previous user turn so it stays in the right risk tier.
+        const isShortRetry = /^(try\s+again|retry|redo|again|fix\s+it|continue)[\s!.]*$/i.test(
+          parsed.data.message.trim()
+        );
+        const lastUserHistory = isShortRetry
+          ? [...historyForGemini].reverse().find((h) => h.role === "user")?.content ?? ""
+          : "";
+        const triageText = lastUserHistory
+          ? `${lastUserHistory}\n${parsed.data.message}`
+          : parsed.data.message;
+        const triage = triageRequest(triageText, {
           hasProductContext: Boolean(parsed.data.productSlug),
         });
         const rbCfg = getReviewBoardConfig();
@@ -431,7 +445,11 @@ export async function POST(request: Request) {
           }
         }
 
-        const productList = Array.from(collectedProducts.values());
+        const productList = filterAndSortChatProducts(
+          Array.from(collectedProducts.values()),
+          parsed.data.message,
+          9
+        );
         if (productList.length > 0) {
           send({ type: "products", items: productList });
         }
@@ -466,17 +484,23 @@ export async function POST(request: Request) {
           send({ type: "done" });
         } else {
           await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
+          const ce = toCategorisedError(new Error("Empty assistant output"), "schema");
           send({
             type: "error",
-            error: "The AI assistant encountered an error. Please try again in a moment.",
+            error: ce.userMessage,
+            category: ce.category,
+            referenceId: ce.referenceId,
           });
         }
       } catch (err) {
-        console.error("Gemini AI error:", err instanceof Error ? err.message : "unknown");
+        const ce = toCategorisedError(err);
+        console.error("Gemini AI error:", ce.referenceId, ce.category, ce.technicalDetail);
         await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
         send({
           type: "error",
-          error: "The AI assistant encountered an error. Please try again in a moment.",
+          error: ce.userMessage,
+          category: ce.category,
+          referenceId: ce.referenceId,
         });
       } finally {
         controller.close();

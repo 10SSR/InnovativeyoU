@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminDb, getAdminStorage, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
+import { renderGuidePdf } from "@/lib/guides/pdf-renderer";
+import type { Guide } from "@/lib/guides/schema";
 
 export async function GET(
   request: Request,
@@ -24,22 +26,27 @@ export async function GET(
   }
 
   const data = snap.data()!;
-  const storagePath = String(data.storagePath ?? `guides/${user.id}/${id}.pdf`);
-  if (!storagePath.startsWith(`guides/${user.id}/`)) {
+  const storagePath = data.storagePath ? String(data.storagePath) : null;
+  if (storagePath && !storagePath.startsWith(`guides/${user.id}/`)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const bucket = getAdminStorage().bucket();
-  const fileRef = bucket.file(storagePath);
   const mode = new URL(request.url).searchParams.get("mode");
   const safeTitle = String(data.title ?? id)
     .replace(/[^a-zA-Z0-9._ -]/g, "")
     .trim()
     .slice(0, 64) || id;
 
-  if (mode === "download" || mode === "inline") {
-    const [bytes] = await fileRef.download();
-    return new NextResponse(new Uint8Array(bytes), {
+  const renderFallbackFromFirestore = async () => {
+    if (!data.guideData) {
+      return NextResponse.json({ error: "Guide file unavailable" }, { status: 404 });
+    }
+    const pdfBytes = await renderGuidePdf(data.guideData as Guide, {
+      guideId: id,
+      warnings: Array.isArray(data.warnings) ? (data.warnings as string[]) : [],
+      cataloguePricing: new Map(),
+    });
+    return new NextResponse(new Uint8Array(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
@@ -47,15 +54,51 @@ export async function GET(
         "Cache-Control": "private, max-age=300",
       },
     });
+  };
+
+  if (mode === "download" || mode === "inline") {
+    if (storagePath) {
+      try {
+        const bucket = getAdminStorage().bucket();
+        const [bytes] = await bucket.file(storagePath).download();
+        return new NextResponse(new Uint8Array(bytes), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": `${mode === "inline" ? "inline" : "attachment"}; filename="${safeTitle}.pdf"`,
+            "Cache-Control": "private, max-age=300",
+          },
+        });
+      } catch {
+        return renderFallbackFromFirestore();
+      }
+    }
+    return renderFallbackFromFirestore();
   }
 
-  const [url] = await fileRef.getSignedUrl({
-    action: "read",
-    expires: Date.now() + 15 * 60 * 1000,
-    responseDisposition: `attachment; filename="${safeTitle}.pdf"`,
-  });
+  if (storagePath) {
+    try {
+      const [url] = await getAdminStorage()
+        .bucket()
+        .file(storagePath)
+        .getSignedUrl({
+          action: "read",
+          expires: Date.now() + 15 * 60 * 1000,
+          responseDisposition: `attachment; filename="${safeTitle}.pdf"`,
+        });
+      return NextResponse.json({ url, title: data.title ?? "Guide" });
+    } catch {
+      return NextResponse.json({
+        url: `/api/guides/${id}/download?mode=download`,
+        title: data.title ?? "Guide",
+      });
+    }
+  }
 
-  return NextResponse.json({ url, title: data.title ?? "Guide" });
+  return NextResponse.json({
+    url: `/api/guides/${id}/download?mode=download`,
+    title: data.title ?? "Guide",
+  });
 }
 
 export async function DELETE(

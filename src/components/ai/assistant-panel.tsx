@@ -30,6 +30,7 @@ import { SignupGateModal } from "./signup-gate-modal";
 import { GuideCard, type GuideCardState } from "./guide-card";
 import { ReviewBoardSummary, ReviewStageChips } from "./review-board-badge";
 import type { PublicReviewMeta, StageEvent } from "@/lib/review-board/types";
+import { filterAndSortChatProducts } from "@/lib/reliability/catalogue-hygiene";
 
 interface ChatMessage {
   id: string;
@@ -139,13 +140,14 @@ export function AssistantPanel({
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [guideCards, setGuideCards] = useState<Record<string, GuideCardState>>({});
 
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const msgCounter = useRef(0);
 
   useEffect(() => {
@@ -153,7 +155,13 @@ export function AssistantPanel({
   }, [conversationId, onConversationChange]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollContainerRef.current;
+    if (!el || messages.length === 0) return;
+    // Scroll ONLY the inner chat container, and only if the user is already near the bottom.
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom <= 140) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
   }, [messages]);
 
   const fetchConversations = useCallback(async () => {
@@ -873,7 +881,7 @@ export function AssistantPanel({
         )}
       </div>
 
-      {!isAuthenticated && (
+      {!loadingHistory && !isAuthenticated && (
         <div className="border-t border-border px-3 py-2 text-[11px] text-muted">
           <Link href={signUpHref} className="text-ai hover:underline">
             Sign up free
@@ -965,6 +973,7 @@ export function AssistantPanel({
 
         {/* Messages */}
         <div
+          ref={scrollContainerRef}
           data-testid="ai-messages-list"
           className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4"
         >
@@ -1134,11 +1143,17 @@ export function AssistantPanel({
                               {prod.name}
                             </Link>
                             <div className="flex items-center gap-2 text-[11px] text-muted">
-                              <span className="font-mono text-text">
-                                {formatINR(prod.price_paise)}
-                              </span>
-                              <span>&bull;</span>
-                              <span>{prod.stock_qty > 0 ? "In Stock" : "Out of Stock"}</span>
+                              {prod.stock_qty > 0 && (prod.price_paise ?? 0) > 0 ? (
+                                <>
+                                  <span className="font-mono text-text">
+                                    {formatINR(prod.price_paise)}
+                                  </span>
+                                  <span>&bull;</span>
+                                  <span className="text-success">In Stock</span>
+                                </>
+                              ) : (
+                                <span>Out of stock</span>
+                              )}
                             </div>
                           </div>
                         </div>

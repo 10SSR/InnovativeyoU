@@ -836,15 +836,53 @@ export async function generateStructuredGuide(
   }
 
   // Review Board whole-document check before releasing PDF bytes
-  const wholeDocCheck = runGuideWholeDocumentCheck(
-    finalZod.data,
-    params.catalogueItems.map((c) => ({
-      sku: c.sku,
-      name: c.name,
-      priceInr: c.priceInr,
-      availability: c.availability,
-    }))
-  );
+  const catFacts = params.catalogueItems.map((c) => ({
+    sku: c.sku,
+    name: c.name,
+    priceInr: c.priceInr,
+    availability: c.availability,
+  }));
+  let wholeDocCheck = runGuideWholeDocumentCheck(finalZod.data, catFacts);
+
+  // If code pins or board target don't match the wiring table, run ONE targeted repair on `extras`
+  // WITHOUT weakening any safety check.
+  if (!wholeDocCheck.allPassed) {
+    const failedChecks = wholeDocCheck.checks.filter((c) => c.status === "fail");
+    const onlyCodeMismatch = failedChecks.every(
+      (c) => c.id === "code_pin_mismatch" || c.id === "code_board_mismatch"
+    );
+    if (onlyCodeMismatch) {
+      params.onStage?.("extras", "Aligning code pins with wiring table...");
+      const repairExtras = await callPieceWithRepair({
+        stage: "extras",
+        prompt: [
+          `Project: ${plan.title}`,
+          `Parts: ${plan.parts.map((p) => p.name).join(", ")}`,
+          `Wiring table (STRICT SOURCE OF TRUTH — use ONLY these exact pin numbers and board):\n${wiringSummary}`,
+          `Previous code failed verification — FIX ALL OF THESE:`,
+          ...failedChecks.map((f) => `- ${f.explanation} (${f.fixHint ?? "Match wiring table exactly."})`),
+          "Return code[] (complete commented sketch using ONLY the pins listed in the wiring table above), troubleshooting[] (4-6 symptoms), commonMistakesOverall[], cautionsOverall[], techniques[].",
+        ].join("\n"),
+        systemInstruction: baseSystem,
+        schema: ExtrasPieceSchema,
+        responseSchema: EXTRAS_RESPONSE_SCHEMA,
+        primaryModel,
+        fallbackModel,
+        maxOutputTokens: 3072,
+        caller,
+      });
+      if (repairExtras.ok) {
+        extras = repairExtras.data;
+        await saveDraftCache(params.userId, params.guideId, { extras });
+        const repairedGuide = { ...finalZod.data, code: extras.code };
+        wholeDocCheck = runGuideWholeDocumentCheck(repairedGuide, catFacts);
+        if (wholeDocCheck.allPassed) {
+          finalZod.data.code = extras.code;
+        }
+      }
+    }
+  }
+
   if (!wholeDocCheck.allPassed) {
     const failedMessages = wholeDocCheck.checks
       .filter((c) => c.status === "fail")

@@ -16,6 +16,10 @@ import {
   getGuideLimitsConfig,
   refundGuideQuota,
 } from "@/lib/guides/limits";
+import { renderGuideWithFallback } from "@/lib/reliability/pdf-fallback";
+import { toCategorisedError } from "@/lib/reliability/errors";
+
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   const { user } = await getCurrentUserAndProfile(request);
@@ -187,29 +191,43 @@ export async function POST(request: Request) {
 
         send({ type: "stage", stage: "pdf", message: "Rendering PDF..." });
 
-        const pdfBytes = await renderGuidePdf(gen.guide, {
+        const rendered = await renderGuideWithFallback(gen.guide, {
           guideId,
           warnings: gen.warnings,
           cataloguePricing: pricingMap,
         });
-        const loadedPdf = await PDFDocument.load(pdfBytes);
-        const pageCount = loadedPdf.getPageCount();
+        const pdfBytes = rendered.bytes;
+        const pageCount = rendered.pageCount;
 
-        const storagePath = `guides/${user.id}/${guideId}.pdf`;
-        let downloadUrl = `/api/guides/${guideId}/download?mode=download`;
+        const storagePath = `guides/${user.id}/${guideId}.${rendered.extension}`;
+        const downloadUrl = `/api/guides/${guideId}/download?mode=download`;
 
         if (isFirebaseAdminConfigured()) {
-          const bucket = getAdminStorage().bucket();
-          const fileRef = bucket.file(storagePath);
-          await fileRef.save(Buffer.from(pdfBytes), {
-            contentType: "application/pdf",
-            metadata: {
-              cacheControl: "private, max-age=300",
-            },
-          });
-          const [meta] = await fileRef.getMetadata();
+          let savedStoragePath: string | null = null;
+          let sizeBytes = pdfBytes.byteLength;
+
+          try {
+            const bucket = getAdminStorage().bucket();
+            const fileRef = bucket.file(storagePath);
+            await fileRef.save(Buffer.from(pdfBytes), {
+              contentType: rendered.contentType,
+              metadata: {
+                cacheControl: "private, max-age=300",
+              },
+            });
+            const [meta] = await fileRef.getMetadata();
+            sizeBytes = Number(meta.size ?? pdfBytes.byteLength);
+            savedStoragePath = storagePath;
+          } catch (storageErr) {
+            console.warn(
+              "Guide Storage upload failed, falling back to on-demand render from Firestore guideData:",
+              storageErr instanceof Error ? storageErr.message : "unknown"
+            );
+          }
 
           const db = getAdminDb();
+          // Strip any nested undefined fields before writing to Firestore
+          const cleanGuideData = JSON.parse(JSON.stringify(gen.guide));
           await db
             .collection("users")
             .doc(user.id)
@@ -224,12 +242,14 @@ export async function POST(request: Request) {
               modelId: gen.guide.modelId,
               version: gen.guide.guideVersion,
               status: "ready",
+              pdfTier: rendered.tier,
+              pdfTierNote: rendered.tierNote,
               warnings: gen.warnings,
-              storagePath,
-              sizeBytes: Number(meta.size ?? pdfBytes.byteLength),
+              storagePath: savedStoragePath,
+              sizeBytes,
               pageCount,
               conversationId: parsed.data.conversationId ?? null,
-              guideData: gen.guide,
+              guideData: cleanGuideData,
             });
         }
 
@@ -238,6 +258,8 @@ export async function POST(request: Request) {
           guideId,
           title: gen.guide.title,
           downloadUrl,
+          pdfTier: rendered.tier,
+          pdfTierNote: rendered.tierNote,
           warnings: gen.warnings,
           guide: gen.guide,
           remainingToday: quota.remaining,
@@ -246,11 +268,14 @@ export async function POST(request: Request) {
         });
       } catch (err) {
         await refundGuideQuota(user.id);
-        console.error("Guide generation error:", err instanceof Error ? err.message : "unknown");
+        const ce = toCategorisedError(err, "pdf-render");
+        console.error("Guide generation error:", ce.referenceId, ce.category, ce.technicalDetail);
         send({
           type: "error",
           code: "GENERATION_FAILED",
-          error: "Could not build the PDF guide. Please try again.",
+          category: ce.category,
+          referenceId: ce.referenceId,
+          error: ce.userMessage,
         });
       } finally {
         controller.close();

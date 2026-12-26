@@ -115,7 +115,7 @@ describe("Review Board Core Mechanics", () => {
 
   it("pipeline runs repair loop (max 2) and releases fixed draft", async () => {
     const brokenDraft: StructuredDraft = {
-      answerMarkdown: "Initial draft missing GND.",
+      answerMarkdown: "Initial draft with code pin mismatch.",
       assumptions: [],
       hazards: [],
       parts: [
@@ -124,19 +124,17 @@ describe("Review Board Core Mechanics", () => {
       ],
       wiring: [
         { from: { part: "uno", pin: "5V" }, to: { part: "hcsr04", pin: "VCC" }, signal: "power", voltage: "5V" },
+        { from: { part: "uno", pin: "GND" }, to: { part: "hcsr04", pin: "GND" }, signal: "ground", voltage: "0V" },
         { from: { part: "uno", pin: "D9" }, to: { part: "hcsr04", pin: "TRIG" }, signal: "digital", voltage: "5V" },
       ],
       power: [],
-      code: [],
+      code: [{ language: "cpp", filename: "sonar.ino", content: "const int TRIG_PIN = 7;\nvoid setup(){ pinMode(7, OUTPUT); }" }],
       steps: [],
       testPlan: [],
     };
     const fixedDraft: StructuredDraft = {
       ...brokenDraft,
-      wiring: [
-        ...brokenDraft.wiring,
-        { from: { part: "uno", pin: "GND" }, to: { part: "hcsr04", pin: "GND" }, signal: "ground", voltage: "0V" },
-      ],
+      code: [{ language: "cpp", filename: "sonar.ino", content: "const int TRIG_PIN = 9;\nvoid setup(){ pinMode(9, OUTPUT); }" }],
     };
 
     const res = await runReviewBoard({
@@ -160,7 +158,7 @@ describe("Review Board Core Mechanics", () => {
     expect(res.outcome).toBe("fixed");
     expect(res.meta.statusLabel).toBe("Fixed after checking");
     expect(res.meta.repairRounds).toBe(1);
-    expect(res.releasedMarkdown).toContain("GND");
+    expect(res.releasedMarkdown).toContain("TRIG_PIN = 9");
   });
 
   it("Tier 3 holds back unreviewed high-risk content when AI reviewers fail", async () => {
