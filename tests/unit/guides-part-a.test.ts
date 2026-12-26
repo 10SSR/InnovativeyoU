@@ -257,4 +257,13 @@ describe("Part A: Golden Fixture, Diagrams, Piece-by-Piece & Safety", () => {
     expect(res.valid).toBe(false);
     expect(res.blockers.some((b) => /statistical claims/i.test(b))).toBe(true);
   });
+
+  it("13. Trademarked terms like 'Formula 1' in a user guide warn instead of blocking PDF generation", () => {
+    const guide = loadGoldenFixture();
+    guide.title = "Formula 1 Style RC Car";
+    guide.summary = "A beginner build inspired by Formula 1 aerodynamics with ESP32.";
+    const res = validateGuide(guide);
+    expect(res.valid).toBe(true);
+    expect(res.warnings.some((w) => /naming note/i.test(w))).toBe(true);
+  });
 });

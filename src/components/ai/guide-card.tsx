@@ -96,11 +96,17 @@ export function GuideCard({
           <span>{state.error || "Could not create PDF guide."}</span>
         </div>
         {state.blockers && state.blockers.length > 0 && (
-          <ul className="list-disc pl-5 space-y-1 text-text">
-            {state.blockers.map((b, idx) => (
-              <li key={idx}>{b}</li>
-            ))}
-          </ul>
+          (() => {
+            const extraBlockers = state.blockers.filter((b) => b !== state.error);
+            if (extraBlockers.length === 0) return null;
+            return (
+              <ul className="list-disc pl-5 space-y-1 text-text">
+                {extraBlockers.map((b, idx) => (
+                  <li key={idx}>{b}</li>
+                ))}
+              </ul>
+            );
+          })()
         )}
         <div className="pt-1">
           <Button

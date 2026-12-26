@@ -314,6 +314,23 @@ async function saveDraftCache(
   }
 }
 
+async function clearDraftCache(
+  userId: string | undefined,
+  guideId: string | undefined
+): Promise<void> {
+  if (!userId || !guideId || !isFirebaseAdminConfigured()) return;
+  try {
+    await getAdminDb()
+      .collection("users")
+      .doc(userId)
+      .collection("guideDrafts")
+      .doc(guideId)
+      .delete();
+  } catch {
+    // non-blocking
+  }
+}
+
 // ---------------- Default Gemini Caller ----------------
 
 const defaultPieceCaller: PieceModelCaller = async ({
@@ -501,7 +518,7 @@ export async function generateStructuredGuide(
     )
     .join("\n");
 
-  const baseSystem = `You are InnovativeyoU AI's hardware guide builder. Return ONLY valid JSON. Never invent statistics (no "90% of beginners").`;
+  const baseSystem = `You are InnovativeyoU AI's hardware guide builder. Return ONLY valid JSON. Never invent statistics (no "90% of beginners"). Use generic descriptive project names (for example, "Open-Wheel RC Racer" instead of trademarked brand/franchise names).`;
 
   // 1. PLAN
   let plan = draft.plan;
@@ -570,18 +587,20 @@ export async function generateStructuredGuide(
     await saveDraftCache(params.userId, params.guideId, { wiringTable });
   }
 
-  // Early wiring safety validation (Phase 4) before spending tokens on steps
-  const earlyGuide: Guide = {
-    title: plan.title,
-    summary: plan.summary,
-    difficulty: plan.difficulty,
-    estimatedTime: plan.estimatedTime,
-    skillsNeeded: plan.skillsNeeded,
-    parts: plan.parts,
-    tools: plan.tools,
-    safety: plan.safety,
-    wiringTable,
-    steps: plan.steps.map((s) => ({
+  const buildEarlyGuide = (
+    currentPlan: z.infer<typeof PlanPieceSchema>,
+    currentWiring: z.infer<typeof GuideWiringRowSchema>[]
+  ): Guide => ({
+    title: currentPlan.title,
+    summary: currentPlan.summary,
+    difficulty: currentPlan.difficulty,
+    estimatedTime: currentPlan.estimatedTime,
+    skillsNeeded: currentPlan.skillsNeeded,
+    parts: currentPlan.parts,
+    tools: currentPlan.tools,
+    safety: currentPlan.safety,
+    wiringTable: currentWiring,
+    steps: currentPlan.steps.map((s) => ({
       n: s.n,
       title: s.title,
       instruction: [s.title],
@@ -601,9 +620,54 @@ export async function generateStructuredGuide(
     generatedAt: new Date().toISOString(),
     modelId: modelUsed,
     guideVersion: GUIDE_SCHEMA_VERSION,
-  };
-  const earlyCheck = validateGuide(earlyGuide);
+  });
+
+  // Early wiring safety validation (Phase 4) before spending tokens on steps
+  let earlyCheck = validateGuide(buildEarlyGuide(plan, wiringTable));
   if (!earlyCheck.valid) {
+    // Attempt one targeted wiring repair before failing
+    const isWiringFixable = earlyCheck.blockers.every(
+      (b) =>
+        /wiring row|common ground|logic-level|motor/i.test(b)
+    );
+    if (isWiringFixable) {
+      params.onStage?.("wiring", "Refining wiring & safety checks...");
+      const partListStr = plan.parts
+        .map((p) => `${p.id ?? p.name}: ${p.name}`)
+        .join(", ");
+      const repairRes = await callPieceWithRepair({
+        stage: "wiring",
+        prompt: [
+          `Project: ${plan.title}`,
+          `Parts (use EXACT part names in fromPart/toPart): ${partListStr}`,
+          `Steps: ${plan.steps.map((s) => `${s.n}. ${s.title}`).join(" | ")}`,
+          `The previous wiring table failed these checks — FIX ALL OF THEM:`,
+          ...earlyCheck.blockers.map((b) => `- ${b}`),
+          "Return wiringTable[] rows with id ('w1', 'w2', ...), fromPart, fromPin, toPart, toPin, role ('power' | 'ground' | 'signal').",
+          "Ensure a common GND row exists, every fromPart/toPart matches a listed part name exactly, motors go through a motor driver (never MCU GPIO), and 5V sensor ECHO signals into 3.3V MCUs use a voltage divider or level shifter noted in `note`.",
+        ].join("\n"),
+        systemInstruction: baseSystem,
+        schema: WiringPieceSchema,
+        responseSchema: WIRING_RESPONSE_SCHEMA,
+        primaryModel,
+        fallbackModel,
+        maxOutputTokens: 2048,
+        caller,
+      });
+      if (repairRes.ok) {
+        wiringTable = repairRes.data.wiringTable.map((w, idx) => ({
+          ...w,
+          id: w.id || `w${idx + 1}`,
+        }));
+        await saveDraftCache(params.userId, params.guideId, { wiringTable });
+        earlyCheck = validateGuide(buildEarlyGuide(plan, wiringTable));
+      }
+    }
+  }
+
+  if (!earlyCheck.valid) {
+    // Clear poisoned draft cache so pressing Retry regenerates fresh content instead of repeating the same error
+    await clearDraftCache(params.userId, params.guideId);
     return {
       ok: false,
       stage: "validating",
@@ -761,6 +825,7 @@ export async function generateStructuredGuide(
 
   const finalValidation = validateGuide(finalZod.data);
   if (!finalValidation.valid) {
+    await clearDraftCache(params.userId, params.guideId);
     return {
       ok: false,
       stage: "validating",

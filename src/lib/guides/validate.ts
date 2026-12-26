@@ -83,7 +83,9 @@ export function validateGuide(
     description: guide.summary,
   });
   if (!ipCheck.passed) {
-    blockers.push(`Naming policy check failed: ${ipCheck.violations.join("; ")}`);
+    warnings.push(
+      `Naming note: Uses trademarked term(s) (${ipCheck.violations.join("; ")}). Consider a generic name if publishing or selling a kit.`
+    );
   }
 
   // 2. Invented statistics check
