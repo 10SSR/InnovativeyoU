@@ -1,0 +1,296 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { Download, FileText, Grid3x3, Maximize2, Minus, Plus, RotateCcw, Ruler } from "lucide-react";
+import { renderDesignSpecToSvg } from "@/lib/studio/drawing-svg";
+import { CONCEPT_DRAWING_LABEL } from "@/lib/studio/config";
+import type { DesignSpec } from "@/lib/studio/spec-schema";
+
+interface DrawingSheetProps {
+  spec: DesignSpec;
+  version: number;
+  selectedPartId?: string | null;
+  onSelectPart?: (partId: string) => void;
+  theme?: "light" | "dark";
+}
+
+export function StudioDrawingSheet({
+  spec,
+  version,
+  selectedPartId = null,
+  onSelectPart,
+  theme = "dark",
+}: DrawingSheetProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragOrigin = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+
+  const [showFront, setShowFront] = useState(true);
+  const [showTop, setShowTop] = useState(true);
+  const [showSide, setShowSide] = useState(true);
+  const [showIso, setShowIso] = useState(true);
+  const [showDimensions, setShowDimensions] = useState(true);
+  const [showPartSizes, setShowPartSizes] = useState(false);
+  const [showHiddenLines, setShowHiddenLines] = useState(true);
+  const [showGrid, setShowGrid] = useState(true);
+
+  const dateLabel = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const svgMarkup = useMemo(
+    () =>
+      renderDesignSpecToSvg(spec, {
+        version,
+        dateLabel,
+        theme,
+        showFront,
+        showTop,
+        showSide,
+        showIso,
+        showDimensions,
+        showPartSizes,
+        showHiddenLines,
+        showGrid,
+        selectedPartId,
+        width: 1200,
+        height: 820,
+      }),
+    [
+      spec,
+      version,
+      dateLabel,
+      theme,
+      showFront,
+      showTop,
+      showSide,
+      showIso,
+      showDimensions,
+      showPartSizes,
+      showHiddenLines,
+      showGrid,
+      selectedPartId,
+    ]
+  );
+
+  const handleExportSvg = () => {
+    const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-v${version}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPdf = async () => {
+    const { jsPDF } = await import("jspdf");
+    const lightSvg = renderDesignSpecToSvg(spec, {
+      version,
+      dateLabel,
+      theme: "light",
+      showFront,
+      showTop,
+      showSide,
+      showIso,
+      showDimensions,
+      showPartSizes,
+      showHiddenLines,
+      showGrid,
+      selectedPartId: null,
+      width: 1200,
+      height: 820,
+    });
+    const svgBlob = new Blob([lightSvg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2400;
+      canvas.height = 1640;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const pngData = canvas.toDataURL("image/png");
+        const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+        doc.addImage(pngData, "PNG", 6, 6, 285, 195);
+        doc.save(`${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-v${version}.pdf`);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  };
+
+  const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onSelectPart) return;
+    const target = (e.target as HTMLElement).closest("[data-part-id]");
+    const partId = target?.getAttribute("data-part-id");
+    if (partId) onSelectPart(partId);
+  };
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-border bg-surface overflow-hidden" data-testid="studio-drawing-panel">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { key: "front", label: "Front", active: showFront, toggle: () => setShowFront((v) => !v) },
+            { key: "top", label: "Top", active: showTop, toggle: () => setShowTop((v) => !v) },
+            { key: "side", label: "Side", active: showSide, toggle: () => setShowSide((v) => !v) },
+            { key: "iso", label: "Iso", active: showIso, toggle: () => setShowIso((v) => !v) },
+          ].map((btn) => (
+            <button
+              key={btn.key}
+              type="button"
+              data-testid={`studio-drawing-toggle-${btn.key}`}
+              onClick={btn.toggle}
+              className={`rounded-full px-2.5 py-1 font-medium border transition-colors ${
+                btn.active
+                  ? "border-primary bg-primary/15 text-foreground"
+                  : "border-border text-muted hover:text-foreground"
+              }`}
+            >
+              {btn.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            data-testid="studio-drawing-toggle-dimensions"
+            onClick={() => setShowDimensions((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border ${
+              showDimensions ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            }`}
+          >
+            <Ruler className="h-3 w-3" /> Dims
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-toggle-part-sizes"
+            onClick={() => setShowPartSizes((v) => !v)}
+            className={`rounded-full px-2.5 py-1 border ${
+              showPartSizes ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            }`}
+          >
+            Part sizes
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-toggle-hidden"
+            onClick={() => setShowHiddenLines((v) => !v)}
+            className={`rounded-full px-2.5 py-1 border ${
+              showHiddenLines ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            }`}
+          >
+            Hidden
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-toggle-grid"
+            onClick={() => setShowGrid((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border ${
+              showGrid ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            }`}
+          >
+            <Grid3x3 className="h-3 w-3" /> Grid
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            data-testid="studio-drawing-zoom-out"
+            onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
+            className="rounded-full border border-border p-1.5 hover:bg-muted/10"
+          >
+            <Minus className="h-3 w-3" />
+          </button>
+          <span className="w-10 text-center font-mono text-[11px]">{Math.round(zoom * 100)}%</span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            data-testid="studio-drawing-zoom-in"
+            onClick={() => setZoom((z) => Math.min(2.8, Number((z + 0.15).toFixed(2))))}
+            className="rounded-full border border-border p-1.5 hover:bg-muted/10"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            aria-label="Reset view"
+            data-testid="studio-drawing-reset"
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
+            className="rounded-full border border-border p-1.5 hover:bg-muted/10"
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-export-svg"
+            onClick={handleExportSvg}
+            className="ml-1 inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
+          >
+            <Download className="h-3 w-3" /> SVG
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-export-pdf"
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
+          >
+            <FileText className="h-3 w-3" /> PDF
+          </button>
+        </div>
+      </div>
+
+      {/* Interactive pan/zoom canvas */}
+      <div
+        ref={containerRef}
+        className={`relative h-[480px] sm:h-[540px] overflow-hidden select-none ${
+          dragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+        onPointerDown={(e) => {
+          setDragging(true);
+          dragOrigin.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+        }}
+        onPointerMove={(e) => {
+          if (!dragging || !dragOrigin.current) return;
+          setPan({
+            x: dragOrigin.current.px + (e.clientX - dragOrigin.current.x),
+            y: dragOrigin.current.py + (e.clientY - dragOrigin.current.y),
+          });
+        }}
+        onPointerUp={() => {
+          setDragging(false);
+          dragOrigin.current = null;
+        }}
+        onPointerLeave={() => {
+          setDragging(false);
+          dragOrigin.current = null;
+        }}
+        onClick={handleSvgClick}
+      >
+        <div
+          className="flex h-full w-full items-center justify-center transition-transform duration-75"
+          style={{
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          }}
+        >
+          <div
+            className="w-full max-w-[1200px] [&>svg]:h-auto [&>svg]:w-full"
+            dangerouslySetInnerHTML={{ __html: svgMarkup }}
+          />
+        </div>
+        <div className="pointer-events-none absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-[10px] text-muted">
+          <Maximize2 className="h-3 w-3" />
+          {CONCEPT_DRAWING_LABEL}
+        </div>
+      </div>
+    </div>
+  );
+}

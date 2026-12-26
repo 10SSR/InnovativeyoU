@@ -10,6 +10,7 @@ import {
   MicOff,
   FolderOpen,
   Cpu,
+  Box,
   Compass,
   StickyNote,
   CalendarClock,
@@ -120,16 +121,21 @@ export function CommandDeck({
       return;
     }
     setBooting(true);
-    const t = window.setTimeout(() => setBooting(false), 750);
-    const skip = () => setBooting(false);
-    window.addEventListener("keydown", skip, { once: true });
-    window.addEventListener("pointerdown", skip, { once: true });
+  }, []);
+
+  // Separate effect so React Strict Mode re-mounts always re-attach timer & skip listeners
+  useEffect(() => {
+    if (!booting) return;
+    const dismiss = () => setBooting(false);
+    const t = window.setTimeout(dismiss, 750);
+    window.addEventListener("keydown", dismiss, { once: true });
+    window.addEventListener("pointerdown", dismiss, { once: true });
     return () => {
       window.clearTimeout(t);
-      window.removeEventListener("keydown", skip);
-      window.removeEventListener("pointerdown", skip);
+      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("pointerdown", dismiss);
     };
-  }, []);
+  }, [booting]);
 
   // Ctrl/Cmd + K focuses bottom command bar
   useEffect(() => {
@@ -374,11 +380,12 @@ export function CommandDeck({
           data-testid="ws-boot-overlay"
           role="status"
           aria-live="polite"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#07090c]/95 text-[#e8b04a]"
+          onClick={() => setBooting(false)}
+          className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-[#07090c]/95 text-[#e8b04a]"
         >
           <IuCoreRing size={120} working />
           <p className="ws-display mt-4 text-sm tracking-widest">IU CORE INITIALIZING</p>
-          <p className="mt-1 text-xs text-[#a79f8f]">Click or press any key to skip</p>
+          <p className="mt-2 text-xs text-[#f3ece0]/80">Click or press any key to skip</p>
         </div>
       )}
 
@@ -405,10 +412,18 @@ export function CommandDeck({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <span className="ws-mono text-xs text-[var(--ws-muted)]" data-testid="ws-clock">
               {deviceNow ? deviceNow.clock : ""}
             </span>
+            <Link
+              href="/workspace/studio"
+              data-testid="ws-open-concept-studio"
+              className="ws-btn text-xs"
+            >
+              <Box className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Concept Studio</span>
+            </Link>
             <button
               type="button"
               data-testid="ws-customize-toggle"

@@ -1,0 +1,176 @@
+"use client";
+
+import { ShoppingCart } from "lucide-react";
+import type { DesignSpec } from "@/lib/studio/spec-schema";
+import type { CatalogueMatch } from "@/lib/studio/parts/types";
+import { getPartDefinition } from "@/lib/studio/parts";
+import { formatINR } from "@/lib/utils/format";
+
+export interface AggregatedPartRow {
+  index: number;
+  partIds: string[];
+  libraryKey: string;
+  label: string;
+  qty: number;
+  sizeMm: [number, number, number];
+  isGeneric: boolean;
+  sku: string | null;
+  catalogue: CatalogueMatch | null;
+}
+
+export function aggregateSpecParts(
+  spec: DesignSpec,
+  catalogueByKey: Record<string, CatalogueMatch | null> = {}
+): AggregatedPartRow[] {
+  const rows: AggregatedPartRow[] = [];
+  const byKey = new Map<string, AggregatedPartRow>();
+
+  for (const part of spec.parts) {
+    const def = getPartDefinition(part.libraryKey);
+    const sizeKey = part.size.map((v) => Math.round(v)).join("x");
+    const groupKey = `${part.libraryKey}|${sizeKey}|${part.label}`;
+    const existing = byKey.get(groupKey);
+    if (existing) {
+      existing.qty += 1;
+      existing.partIds.push(part.id);
+      continue;
+    }
+
+    const cat = catalogueByKey[part.libraryKey] ?? null;
+    const isGeneric = Boolean(part.generic || def?.isGeneric || !def);
+    const row: AggregatedPartRow = {
+      index: rows.length + 1,
+      partIds: [part.id],
+      libraryKey: part.libraryKey,
+      label: part.label,
+      qty: 1,
+      sizeMm: part.size,
+      isGeneric,
+      sku: cat?.sku ?? part.sku ?? null,
+      catalogue: cat,
+    };
+    byKey.set(groupKey, row);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+interface PartsTableProps {
+  spec: DesignSpec;
+  catalogueByKey?: Record<string, CatalogueMatch | null>;
+  selectedPartId?: string | null;
+  onSelectPart?: (partId: string) => void;
+  onAddToCart?: (match: CatalogueMatch, qty: number) => void;
+  onAddAllToCart?: () => void;
+  compact?: boolean;
+}
+
+export function StudioPartsTable({
+  spec,
+  catalogueByKey = {},
+  selectedPartId = null,
+  onSelectPart,
+  onAddToCart,
+  onAddAllToCart,
+  compact = false,
+}: PartsTableProps) {
+  const rows = aggregateSpecParts(spec, catalogueByKey);
+  const availableRows = rows.filter((r) => r.catalogue && r.catalogue.stockQty > 0);
+
+  return (
+    <div
+      className="flex flex-col rounded-2xl border border-border bg-surface text-foreground"
+      data-testid="studio-parts-table"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold">Parts list ({spec.parts.length})</h3>
+          <p className="text-xs text-muted">Approximate sizes · Live store availability</p>
+        </div>
+        {onAddAllToCart && availableRows.length > 0 && (
+          <button
+            type="button"
+            data-testid="studio-parts-add-all-cart"
+            onClick={onAddAllToCart}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            Add all ({availableRows.length})
+          </button>
+        )}
+      </div>
+
+      <div className={compact ? "max-h-[420px] overflow-auto" : "overflow-x-auto"}>
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 border-b border-border bg-surface/95 text-muted">
+            <tr>
+              <th className="px-3 py-2 font-medium">No.</th>
+              <th className="px-3 py-2 font-medium">Part</th>
+              <th className="px-3 py-2 font-medium text-right">Qty</th>
+              <th className="px-3 py-2 font-medium whitespace-nowrap">Size (≈ mm)</th>
+              <th className="px-3 py-2 font-medium">SKU / Store</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {rows.map((row) => {
+              const isSelected = selectedPartId ? row.partIds.includes(selectedPartId) : false;
+              return (
+                <tr
+                  key={`${row.index}-${row.libraryKey}`}
+                  data-testid={`studio-parts-row-${row.index}`}
+                  onClick={() => onSelectPart?.(row.partIds[0]!)}
+                  className={`transition-colors ${onSelectPart ? "cursor-pointer hover:bg-muted/10" : ""} ${
+                    isSelected ? "bg-primary/10" : ""
+                  }`}
+                >
+                  <td className="px-3 py-2.5 font-mono text-muted">{row.index}</td>
+                  <td className="px-3 py-2.5">
+                    <div className="font-medium text-foreground">{row.label}</div>
+                    <div className="text-[11px] text-muted">
+                      {row.isGeneric ? "generic shape" : row.libraryKey}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-mono">{row.qty}</td>
+                  <td className="px-3 py-2.5 font-mono whitespace-nowrap text-muted">
+                    ≈ {Math.round(row.sizeMm[0])}×{Math.round(row.sizeMm[1])}×{Math.round(row.sizeMm[2])}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {row.catalogue ? (
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[11px]">{row.catalogue.sku}</span>
+                          <span className="font-medium text-foreground">
+                            {formatINR(row.catalogue.pricePaise)}
+                          </span>
+                        </div>
+                        {onAddToCart && (
+                          <button
+                            type="button"
+                            data-testid={`studio-parts-add-cart-${row.index}`}
+                            disabled={row.catalogue.stockQty <= 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAddToCart(row.catalogue!, row.qty);
+                            }}
+                            className="w-fit rounded-full border border-border px-2 py-0.5 text-[11px] font-medium hover:bg-primary/10 disabled:opacity-50"
+                          >
+                            {row.catalogue.stockQty > 0 ? "Add to cart" : "Out of stock"}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-muted">
+                        {row.isGeneric ? "generic" : "Not sold by us yet"}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

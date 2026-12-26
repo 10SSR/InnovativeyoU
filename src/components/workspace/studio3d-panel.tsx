@@ -227,6 +227,18 @@ export function Studio3DPanel({ projectName }: { projectName: string }) {
 
   return (
     <div className="space-y-4">
+      <div className="ws-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span>
+          <strong>New:</strong> Try the <strong>3D Concept Studio</strong> to describe a project, review a CAD-style multi-view drawing, and generate an interactive 3D concept.
+        </span>
+        <Link
+          href="/workspace/studio"
+          data-testid="workspace-open-concept-studio"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ws-gold)] bg-[var(--ws-gold-soft)] px-3 py-1 font-medium text-[var(--ws-gold)] hover:opacity-90"
+        >
+          Open Concept Studio <ExternalLink className="h-3 w-3" />
+        </Link>
+      </div>
       <section className="ws-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="ws-display font-bold text-[var(--ws-gold)] flex items-center gap-1.5">

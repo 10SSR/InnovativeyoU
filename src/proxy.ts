@@ -4,11 +4,14 @@ const PROTECTED_PREFIXES = ["/account", "/checkout", "/admin"];
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isPublicStudioLanding =
+    pathname === "/workspace/studio" || pathname === "/workspace/studio/";
   const isProtected =
-    pathname.startsWith("/workspace/") ||
-    PROTECTED_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    );
+    !isPublicStudioLanding &&
+    (pathname.startsWith("/workspace/") ||
+      PROTECTED_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+      ));
 
   if (isProtected) {
     const session = request.cookies.get("__session")?.value;

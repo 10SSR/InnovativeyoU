@@ -73,13 +73,29 @@ export function SiteHeader() {
     setMounted(true);
   }, []);
 
-  // Auth subscription
+  // Auth subscription + automatic server __session cookie sync when client is signed in
+  const syncedUidRef = useRef<string | null>(null);
   useEffect(() => {
     try {
       const auth = getFirebaseAuth();
-      return onAuthStateChanged(auth, (user) => {
+      return onAuthStateChanged(auth, async (user) => {
         setSignedIn(Boolean(user));
         setUserLabel(user?.displayName || user?.email?.split("@")[0] || "Account");
+        if (user && syncedUidRef.current !== user.uid) {
+          syncedUidRef.current = user.uid;
+          try {
+            const idToken = await user.getIdToken();
+            await fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ idToken }),
+            });
+          } catch {
+            // Non-fatal: keep client UI responsive
+          }
+        } else if (!user) {
+          syncedUidRef.current = null;
+        }
       });
     } catch {
       return undefined;

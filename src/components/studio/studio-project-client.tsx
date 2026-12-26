@@ -1,0 +1,820 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Box,
+  CheckCircle2,
+  History,
+  MessageSquare,
+  Pencil,
+  Redo2,
+  RotateCcw,
+  Send,
+  Share2,
+  Sparkles,
+  Trash2,
+  Undo2,
+  XCircle,
+} from "lucide-react";
+import type { SpecDiffSummary } from "@/lib/studio/spec-schema";
+import type { CatalogueMatch } from "@/lib/studio/parts/types";
+import type {
+  StudioBuildDoc,
+  StudioProjectDoc,
+  StudioVersionDoc,
+} from "@/lib/studio/storage";
+import { useCartStore } from "@/stores/cart-store";
+import { toast } from "@/components/ui/toast";
+import { StudioDrawingSheet } from "./drawing-sheet";
+import { StudioPartsTable, aggregateSpecParts } from "./parts-table";
+
+const Studio3DViewer = dynamic(
+  () => import("./studio-3d-viewer").then((m) => m.Studio3DViewer),
+  { ssr: false, loading: () => <div className="h-[500px] rounded-2xl border border-border bg-surface animate-pulse" /> }
+);
+
+interface ChatEntry {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  diff?: SpecDiffSummary;
+}
+
+type BuildStepKey = "preparing" | "building" | "checking" | "finishing" | "done" | "failed";
+
+interface StudioProjectClientProps {
+  initialProject: StudioProjectDoc;
+  initialVersions: StudioVersionDoc[];
+  initialBuilds: StudioBuildDoc[];
+  initialCatalogueByKey: Record<string, CatalogueMatch | null>;
+}
+
+export function StudioProjectClient({
+  initialProject,
+  initialVersions,
+  initialBuilds,
+  initialCatalogueByKey,
+}: StudioProjectClientProps) {
+  const router = useRouter();
+  const [project, setProject] = useState<StudioProjectDoc>(initialProject);
+  const [versions, setVersions] = useState<StudioVersionDoc[]>(initialVersions);
+  const [catalogueByKey, setCatalogueByKey] =
+    useState<Record<string, CatalogueMatch | null>>(initialCatalogueByKey);
+  const [activeVersionNum, setActiveVersionNum] = useState<number>(
+    initialVersions[0]?.version ?? initialProject.currentVersion
+  );
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [mainMode, setMainMode] = useState<"drawing" | "3d">(
+    initialBuilds[0]?.finalCode ? "3d" : "drawing"
+  );
+  const [mobileTab, setMobileTab] = useState<"drawing" | "parts" | "chat" | "3d">("drawing");
+  const [showHistory, setShowHistory] = useState(false);
+
+  const [chatInput, setChatInput] = useState("");
+  const [chatLog, setChatLog] = useState<ChatEntry[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      text: "Review the 2D drawing and parts list. Tell me what to change, or click Approve and build 3D when you're ready.",
+    },
+  ]);
+  const [revising, setRevising] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [buildStep, setBuildStep] = useState<BuildStepKey | null>(null);
+  const [buildAttempt, setBuildAttempt] = useState(0);
+  const [builtCode, setBuiltCode] = useState<string | null>(
+    initialBuilds[0]?.finalCode ?? null
+  );
+  const [isPartialBuild, setIsPartialBuild] = useState(
+    initialBuilds[0]?.status === "partial"
+  );
+  const [buildFailure, setBuildFailure] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(initialProject.title);
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(
+    initialProject.thumbnailUrl ?? null
+  );
+  const [sharing, setSharing] = useState(false);
+
+  const cancelBuildRef = useRef(false);
+  const addItem = useCartStore((s) => s.addItem);
+
+  const sortedVersionsDesc = useMemo(
+    () => [...versions].sort((a, b) => b.version - a.version),
+    [versions]
+  );
+  const activeVersionDoc = useMemo(
+    () => sortedVersionsDesc.find((v) => v.version === activeVersionNum) ?? sortedVersionsDesc[0],
+    [sortedVersionsDesc, activeVersionNum]
+  );
+  const activeIdx = sortedVersionsDesc.findIndex((v) => v.version === activeVersionDoc?.version);
+  const canUndo = activeIdx >= 0 && activeIdx < sortedVersionsDesc.length - 1;
+  const canRedo = activeIdx > 0;
+  const isApproved =
+    activeVersionDoc != null && project.approvedVersion === activeVersionDoc.version;
+
+  const handleAddToCart = (match: CatalogueMatch, qty: number) => {
+    addItem(
+      {
+        productId: match.productId,
+        slug: match.slug,
+        name: match.name,
+        sku: match.sku,
+        pricePaise: match.pricePaise,
+        mrpPaise: match.mrpPaise,
+        gstRate: match.gstRate,
+        imageUrl: match.imageUrl,
+        stockQty: match.stockQty,
+      },
+      qty
+    );
+    toast(`Added ${match.name} to cart`, { type: "success" });
+  };
+
+  const handleAddAllToCart = () => {
+    if (!activeVersionDoc) return;
+    const rows = aggregateSpecParts(activeVersionDoc.spec, catalogueByKey);
+    let addedCount = 0;
+    for (const row of rows) {
+      if (row.catalogue && row.catalogue.stockQty > 0) {
+        handleAddToCart(row.catalogue, row.qty);
+        addedCount += 1;
+      }
+    }
+    if (addedCount > 0) {
+      toast(`Added ${addedCount} available part line(s) to cart`, { type: "success" });
+    }
+  };
+
+  const sendRevision = async (message: string, simplify = false) => {
+    if (!activeVersionDoc || revising) return;
+    setRevising(true);
+    setError(null);
+    const labelText = simplify ? "Simplify the design to fewer parts" : message.trim();
+    setChatLog((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: labelText }]);
+    setChatInput("");
+
+    try {
+      const res = await fetch(`/api/studio/projects/${project.id}/revise`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: simplify ? undefined : labelText,
+          simplify,
+          baseVersion: activeVersionDoc.version,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Revision failed");
+
+      const newVer = data.version as StudioVersionDoc;
+      setVersions((prev) => [newVer, ...prev]);
+      setActiveVersionNum(newVer.version);
+      if (data.catalogueByKey) setCatalogueByKey(data.catalogueByKey);
+      setProject((prev) => ({
+        ...prev,
+        title: newVer.spec.title,
+        currentVersion: newVer.version,
+        status: "draft",
+      }));
+      setMainMode("drawing");
+      setChatLog((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: `Saved v${newVer.version}. Please review the updated drawing and re-approve before rebuilding 3D.`,
+          diff: data.diff as SpecDiffSummary,
+        },
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not revise design";
+      setError(msg);
+      setChatLog((prev) => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: msg }]);
+    } finally {
+      setRevising(false);
+    }
+  };
+
+  const runBuildLoop = async (versionNum: number) => {
+    cancelBuildRef.current = false;
+    setBuilding(true);
+    setBuildFailure(null);
+    setError(null);
+    setIsPartialBuild(false);
+
+    let buildId: string | undefined;
+    let lastFailureReport: string | null = null;
+    let bestPartialCode: string | null = null;
+    const maxAttempts = 3; // 2 repair rounds max
+
+    try {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (cancelBuildRef.current) {
+          setBuildStep("failed");
+          setBuildFailure("Build cancelled.");
+          return;
+        }
+        setBuildAttempt(attempt);
+        setBuildStep(attempt === 1 ? "preparing" : "building");
+
+        const res: Response = await fetch(`/api/studio/projects/${project.id}/build`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            version: versionNum,
+            attempt,
+            buildId,
+            failureReport: lastFailureReport,
+          }),
+        });
+        const data = (await res.json()) as {
+          buildId?: string;
+          code?: string;
+          staticValidationOk?: boolean;
+          staticErrors?: string[];
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(data.error || "Build failed");
+        }
+        buildId = data.buildId;
+        setBuildStep("checking");
+
+        if (data.staticValidationOk && data.code) {
+          bestPartialCode = data.code;
+          setBuiltCode(data.code);
+          setBuildStep("finishing");
+          setMainMode("3d");
+          setMobileTab("3d");
+          setBuildStep("done");
+          setProject((prev) => ({ ...prev, status: "built" }));
+          toast("3D concept model ready!", { type: "success" });
+          return;
+        }
+
+        lastFailureReport = (data.staticErrors ?? []).join("; ");
+      }
+
+      // Still failed after 2 repair rounds
+      setBuildStep("failed");
+      setIsPartialBuild(Boolean(bestPartialCode));
+      setBuildFailure(
+        `Could not produce a fully validated 3D model after 2 repair rounds. Last issue: ${
+          lastFailureReport || "Unknown build error."
+        }`
+      );
+      setProject((prev) => ({ ...prev, status: bestPartialCode ? "partial" : "failed" }));
+    } catch (err) {
+      setBuildStep("failed");
+      setBuildFailure(err instanceof Error ? err.message : "Build failed unexpectedly.");
+    } finally {
+      setBuilding(false);
+    }
+  };
+
+  const handleApproveAndBuild = async () => {
+    if (!activeVersionDoc || approving || building) return;
+    setApproving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/studio/projects/${project.id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: activeVersionDoc.version }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not approve version");
+      setProject(data.project);
+      setApproving(false);
+      await runBuildLoop(activeVersionDoc.version);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Approval failed");
+      setApproving(false);
+    }
+  };
+
+  const handleRestoreVersion = async (verNum: number) => {
+    try {
+      const res = await fetch(`/api/studio/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duplicateVersion: verNum }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not restore version");
+      const restored = data.version as StudioVersionDoc;
+      setVersions((prev) => [restored, ...prev]);
+      setActiveVersionNum(restored.version);
+      setProject((prev) => ({ ...prev, currentVersion: restored.version, status: "draft" }));
+      toast(`Restored v${verNum} as v${restored.version}`, { type: "success" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Restore failed");
+    }
+  };
+
+  const handleRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (renameDraft.trim().length < 2) return;
+    try {
+      const res = await fetch(`/api/studio/projects/${project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: renameDraft.trim() }),
+      });
+      if (!res.ok) throw new Error("Rename failed");
+      setProject((prev) => ({ ...prev, title: renameDraft.trim() }));
+      setRenaming(false);
+      toast("Project renamed", { type: "success" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Rename failed");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Delete this Studio project and all its versions?")) return;
+    const res = await fetch(`/api/studio/projects/${project.id}`, { method: "DELETE" });
+    if (res.ok) {
+      toast("Project deleted", { type: "success" });
+      router.push("/workspace/studio");
+    } else {
+      toast("Could not delete project", { type: "error" });
+    }
+  };
+
+  const handleSaveThumbnail = async (dataUrl: string) => {
+    setThumbnailUrl(dataUrl);
+    await fetch(`/api/studio/projects/${project.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ thumbnailDataUrl: dataUrl }),
+    }).catch(() => {});
+  };
+
+  const handleShareToCommunity = async () => {
+    if (!activeVersionDoc || sharing) return;
+    setSharing(true);
+    try {
+      const linkedSkus = aggregateSpecParts(activeVersionDoc.spec, catalogueByKey)
+        .filter((r) => r.catalogue)
+        .map((r) => `${r.qty}× ${r.catalogue!.name} (${r.catalogue!.sku})`);
+
+      const caption = [
+        `${activeVersionDoc.spec.title} — ${activeVersionDoc.spec.summary}`,
+        linkedSkus.length > 0 ? `\nParts used:\n${linkedSkus.join("\n")}` : "",
+        "\nConcept model. Sizes are approximate.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const res = await fetch("/api/community/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "project",
+          title: activeVersionDoc.spec.title,
+          caption,
+          media: thumbnailUrl ? [{ url: thumbnailUrl, type: "image" }] : [],
+          visibility: "public",
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || "Could not create Community post");
+      }
+      toast("Shared to Community!", { type: "success" });
+    } catch (err) {
+      toast("Share unavailable", {
+        description: err instanceof Error ? err.message : undefined,
+        type: "error",
+      });
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  if (!activeVersionDoc) {
+    return (
+      <div className="mx-auto max-w-4xl p-8 text-center text-sm text-muted">
+        No design spec versions found for this project.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-6 sm:px-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/workspace/studio"
+            data-testid="studio-back-list"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface hover:bg-muted/10"
+            aria-label="Back to Concept Studio"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div>
+            {renaming ? (
+              <form onSubmit={handleRename} className="flex items-center gap-2">
+                <input
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1 text-sm"
+                />
+                <button type="submit" className="rounded-full bg-primary px-3 py-1 text-xs text-primary-fg">
+                  Save
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center gap-2">
+                <h1 className="font-heading text-xl font-bold">{project.title}</h1>
+                <button
+                  type="button"
+                  aria-label="Rename project"
+                  data-testid="studio-rename-btn"
+                  onClick={() => {
+                    setRenameDraft(project.title);
+                    setRenaming(true);
+                  }}
+                  className="rounded-full p-1 text-muted hover:text-foreground"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[11px] text-muted">
+                  v{activeVersionDoc.version}
+                </span>
+                {isApproved && (
+                  <span
+                    data-testid="studio-approved-badge"
+                    className="inline-flex items-center gap-1 rounded-full bg-green-500/15 px-2.5 py-0.5 text-[11px] font-medium text-green-400"
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> Approved
+                  </span>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted line-clamp-1">{activeVersionDoc.spec.summary}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="studio-version-undo"
+            disabled={!canUndo}
+            onClick={() => canUndo && setActiveVersionNum(sortedVersionsDesc[activeIdx + 1]!.version)}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Undo
+          </button>
+          <button
+            type="button"
+            data-testid="studio-version-redo"
+            disabled={!canRedo}
+            onClick={() => canRedo && setActiveVersionNum(sortedVersionsDesc[activeIdx - 1]!.version)}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
+          >
+            <Redo2 className="h-3.5 w-3.5" /> Redo
+          </button>
+          <button
+            type="button"
+            data-testid="studio-version-history-toggle"
+            onClick={() => setShowHistory((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10"
+          >
+            <History className="h-3.5 w-3.5" /> History ({versions.length})
+          </button>
+          {builtCode && (
+            <button
+              type="button"
+              data-testid="studio-share-community"
+              disabled={sharing}
+              onClick={handleShareToCommunity}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
+            >
+              <Share2 className="h-3.5 w-3.5" /> Share
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="studio-delete-btn"
+            onClick={handleDelete}
+            aria-label="Delete project"
+            className="inline-flex items-center justify-center rounded-full border border-border bg-surface p-1.5 text-muted hover:text-red-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="studio-approve-btn"
+            disabled={approving || building}
+            onClick={handleApproveAndBuild}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-fg hover:opacity-90 disabled:opacity-50"
+          >
+            <Box className="h-3.5 w-3.5" />
+            {building
+              ? "Building 3D…"
+              : isApproved && builtCode
+                ? "Rebuild 3D"
+                : "Approve and build 3D"}
+          </button>
+        </div>
+      </div>
+
+      {/* Real Build Progress Bar */}
+      {(building || buildStep === "failed") && (
+        <div
+          data-testid="studio-build-progress"
+          className="rounded-2xl border border-border bg-surface p-4 text-xs space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold">
+              {buildStep === "failed" ? (
+                <XCircle className="h-4 w-4 text-red-400" />
+              ) : (
+                <Sparkles className="h-4 w-4 animate-pulse" />
+              )}
+              <span>
+                {buildStep === "preparing" && "Preparing parts…"}
+                {buildStep === "building" && `Building the model (attempt ${buildAttempt}/3)…`}
+                {buildStep === "checking" && "Checking it…"}
+                {buildStep === "finishing" && "Finishing touches…"}
+                {buildStep === "failed" && "Build stopped"}
+              </span>
+            </div>
+            {building && (
+              <button
+                type="button"
+                data-testid="studio-build-cancel"
+                onClick={() => {
+                  cancelBuildRef.current = true;
+                }}
+                className="rounded-full border border-border px-3 py-1 hover:bg-muted/10"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+
+          {buildFailure && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-2 text-amber-200">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <p>{buildFailure}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="studio-build-retry"
+                  onClick={() => runBuildLoop(activeVersionDoc.version)}
+                  className="rounded-full bg-primary px-3 py-1 text-primary-fg font-medium"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  data-testid="studio-build-simplify"
+                  onClick={() => sendRevision("", true)}
+                  className="rounded-full border border-border px-3 py-1 text-foreground hover:bg-muted/10"
+                >
+                  Simplify the design
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-400">
+          {error}
+        </div>
+      )}
+
+      {showHistory && (
+        <div className="rounded-2xl border border-border bg-surface p-4" data-testid="studio-version-history">
+          <div className="mb-2 text-xs font-semibold">Version history</div>
+          <div className="flex flex-wrap gap-2">
+            {sortedVersionsDesc.map((v) => (
+              <div
+                key={v.version}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+                  v.version === activeVersionDoc.version ? "border-primary bg-primary/10" : "border-border"
+                }`}
+              >
+                <button
+                  type="button"
+                  data-testid={`studio-version-select-${v.version}`}
+                  onClick={() => setActiveVersionNum(v.version)}
+                  className="text-left"
+                >
+                  <div className="font-mono font-semibold">
+                    v{v.version}
+                    {project.approvedVersion === v.version ? " ✓" : ""}
+                  </div>
+                  <div className="max-w-[180px] truncate text-[11px] text-muted">{v.changeNote}</div>
+                </button>
+                {v.version !== sortedVersionsDesc[0]?.version && (
+                  <button
+                    type="button"
+                    data-testid={`studio-version-restore-${v.version}`}
+                    onClick={() => handleRestoreVersion(v.version)}
+                    title="Restore this version"
+                    className="rounded-full border border-border p-1 hover:bg-muted/10"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop View Mode Toggle */}
+      <div className="hidden lg:flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="studio-mode-drawing"
+          onClick={() => setMainMode("drawing")}
+          className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
+            mainMode === "drawing"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted"
+          }`}
+        >
+          2D Drawing Sheet
+        </button>
+        <button
+          type="button"
+          data-testid="studio-mode-3d"
+          disabled={!builtCode}
+          onClick={() => setMainMode("3d")}
+          className={`rounded-full border px-4 py-1.5 text-xs font-medium disabled:opacity-40 ${
+            mainMode === "3d"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted"
+          }`}
+        >
+          Interactive 3D View
+        </button>
+      </div>
+
+      {/* Mobile Tabs */}
+      <div className="flex gap-1.5 lg:hidden" data-testid="studio-mobile-tabs">
+        {(["drawing", "parts", "chat", "3d"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            disabled={tab === "3d" && !builtCode}
+            data-testid={`studio-mobile-tab-${tab}`}
+            onClick={() => setMobileTab(tab)}
+            className={`flex-1 rounded-full border py-2 text-xs font-medium capitalize disabled:opacity-40 ${
+              mobileTab === tab
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border text-muted"
+            }`}
+          >
+            {tab === "3d" ? "3D" : tab}
+          </button>
+        ))}
+      </div>
+
+      {/* Main 3-column layout: Parts | Drawing or 3D | Chat */}
+      <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)_320px]">
+        <div className={mobileTab === "parts" ? "block" : "hidden lg:block"}>
+          <StudioPartsTable
+            spec={activeVersionDoc.spec}
+            catalogueByKey={catalogueByKey}
+            selectedPartId={selectedPartId}
+            onSelectPart={setSelectedPartId}
+            onAddToCart={handleAddToCart}
+            onAddAllToCart={handleAddAllToCart}
+            compact
+          />
+        </div>
+
+        <div className={mobileTab === "drawing" || mobileTab === "3d" ? "block" : "hidden lg:block"}>
+          {(mainMode === "3d" || mobileTab === "3d") && builtCode ? (
+            <Studio3DViewer
+              spec={activeVersionDoc.spec}
+              code={builtCode}
+              catalogueByKey={catalogueByKey}
+              isPartial={isPartialBuild}
+              selectedPartId={selectedPartId}
+              onSelectPart={setSelectedPartId}
+              onAddToCart={handleAddToCart}
+              onCaptureThumbnail={handleSaveThumbnail}
+            />
+          ) : (
+            <StudioDrawingSheet
+              spec={activeVersionDoc.spec}
+              version={activeVersionDoc.version}
+              selectedPartId={selectedPartId}
+              onSelectPart={setSelectedPartId}
+            />
+          )}
+        </div>
+
+        <div
+          className={`${mobileTab === "chat" ? "flex" : "hidden lg:flex"} flex-col rounded-2xl border border-border bg-surface h-[590px]`}
+          data-testid="studio-chat-panel"
+        >
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-semibold">
+            <MessageSquare className="h-4 w-4" />
+            Tell IU what to change
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-3 p-4 text-xs">
+            {chatLog.map((entry) => (
+              <div
+                key={entry.id}
+                className={`rounded-2xl px-3.5 py-2.5 ${
+                  entry.role === "user"
+                    ? "ml-6 bg-primary text-primary-fg"
+                    : "mr-4 border border-border bg-background"
+                }`}
+              >
+                <p>{entry.text}</p>
+                {entry.diff && entry.diff.summaryLines.length > 0 && (
+                  <div className="mt-2 border-t border-border/60 pt-2">
+                    <div className="font-semibold mb-1">What changed:</div>
+                    <ul className="list-disc pl-4 space-y-0.5 text-muted">
+                      {entry.diff.summaryLines.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ))}
+            {revising && (
+              <div className="mr-4 rounded-2xl border border-border bg-background px-3.5 py-2.5 text-muted animate-pulse">
+                Updating design spec and redrawing…
+              </div>
+            )}
+          </div>
+
+          {activeVersionDoc.spec.openQuestions.length > 0 && (
+            <div className="border-t border-border px-3 py-2 space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                Suggestions
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeVersionDoc.spec.openQuestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    data-testid="studio-chat-suggestion"
+                    disabled={revising}
+                    onClick={() => sendRevision(q)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] hover:border-primary/60 text-left"
+                  >
+                    <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                    <span className="line-clamp-1">{q}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form
+            className="flex items-center gap-2 border-t border-border p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (chatInput.trim().length >= 2) {
+                sendRevision(chatInput.trim());
+              }
+            }}
+          >
+            <input
+              type="text"
+              data-testid="studio-chat-input"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="e.g. Make chassis longer, add a servo"
+              className="flex-1 rounded-full border border-border bg-background px-3.5 py-2 text-xs outline-none focus:border-primary"
+            />
+            <button
+              type="submit"
+              data-testid="studio-chat-send"
+              disabled={revising || chatInput.trim().length < 2}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-fg hover:opacity-90 disabled:opacity-40"
+              aria-label="Send revision"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

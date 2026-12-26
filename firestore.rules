@@ -466,5 +466,41 @@ service cloud.firestore {
         allow create: if isOwner(get(/databases/$(database)/documents/custom_requests/$(requestId)).data.userId) || isAdmin();
       }
     }
+
+    // 3D Concept Studio (owner-only projects/versions/builds; usage, credits, config server-only/admin)
+    function isStudioProjectOwner(studioProjectId) {
+      return isSignedIn() && get(/databases/$(database)/documents/studioProjects/$(studioProjectId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /studioProjects/{studioProjectId} {
+      allow read: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isOwner(request.resource.data.ownerUid);
+      allow update: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow delete: if isOwner(resource.data.ownerUid) || isAdmin();
+
+      match /versions/{versionId} {
+        allow read: if isStudioProjectOwner(studioProjectId) || isAdmin();
+        allow write: if isStudioProjectOwner(studioProjectId) || isAdmin();
+      }
+
+      match /builds/{buildId} {
+        allow read: if isStudioProjectOwner(studioProjectId) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /studioUsage/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /credits/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /studioConfig/{docId} {
+      allow read, write: if isAdmin();
+    }
   }
 }

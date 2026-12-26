@@ -1,0 +1,110 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getCurrentUserAndProfile } from "@/lib/security/auth";
+import { getClientIp } from "@/lib/security/rate-limit";
+import { checkPlannerLimit, hashIp } from "@/lib/studio/limits";
+import { runPlannerAI } from "@/lib/studio/planner";
+import { createStudioProject, listStudioProjects } from "@/lib/studio/storage";
+import { validateDesignSpec } from "@/lib/studio/spec-schema";
+import { getLibraryKeySet } from "@/lib/studio/parts";
+import { attachVerifiedSkusToSpec } from "@/lib/studio/catalogue-lookup";
+import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
+
+const createProjectSchema = z.object({
+  idea: z.string().trim().min(5).max(1200).optional(),
+  spec: z.unknown().optional(),
+  imageBase64: z.string().max(3_000_000).optional(),
+  imageMimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
+});
+
+export async function GET(request: Request) {
+  const { user } = await getCurrentUserAndProfile(request);
+  if (!user) {
+    return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  }
+  const projects = await listStudioProjects(user.id);
+  return NextResponse.json({ projects });
+}
+
+export async function POST(request: Request) {
+  const { user } = await getCurrentUserAndProfile(request);
+  if (!user) {
+    return NextResponse.json({ error: "Sign in required to save studio projects" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json().catch(() => null);
+    const parsed = createProjectSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Invalid payload" },
+        { status: 400 }
+      );
+    }
+
+    if (parsed.data.spec) {
+      const validated = validateDesignSpec(parsed.data.spec, getLibraryKeySet());
+      if (!validated.ok) {
+        return NextResponse.json(
+          { error: validated.errors.map((e) => `${e.path}: ${e.message}`).join("; ") },
+          { status: 400 }
+        );
+      }
+      const { spec, catalogueByKey } = await attachVerifiedSkusToSpec(validated.spec);
+      const { project, version } = await createStudioProject({
+        ownerUid: user.id,
+        spec,
+        changeNote: "Initial concept spec",
+        createdBy: "user",
+      });
+      return NextResponse.json({ project, version, catalogueByKey }, { status: 201 });
+    }
+
+    if (!parsed.data.idea) {
+      return NextResponse.json({ error: "Provide either an idea or a valid spec." }, { status: 400 });
+    }
+
+    const ipHash = hashIp(getClientIp(request));
+    const limit = await checkPlannerLimit({ uid: user.id, ipHash });
+    if (!limit.allowed) {
+      return NextResponse.json({ error: limit.reason }, { status: limit.status ?? 429 });
+    }
+
+    const planned = await runPlannerAI({
+      idea: parsed.data.idea,
+      imageBase64: parsed.data.imageBase64,
+      imageMimeType: parsed.data.imageMimeType,
+      uid: user.id,
+      ipHash,
+    });
+
+    const { project, version } = await createStudioProject({
+      ownerUid: user.id,
+      spec: planned.spec,
+      changeNote: "Initial concept from idea",
+      createdBy: "planner",
+    });
+
+    return NextResponse.json(
+      {
+        project,
+        version,
+        catalogueByKey: planned.catalogueByKey,
+        usage: planned.usage,
+        latencyMs: planned.latencyMs,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    if (err instanceof StudioBusyError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 429 });
+    }
+    if (err instanceof StudioUnavailableError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
+    }
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to create studio project" },
+      { status: 500 }
+    );
+  }
+}
