@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildCadPackObject3D } from "./factories-3d-cad";
 
 export interface Factory3DOptions {
   size: [number, number, number];
@@ -28,8 +29,13 @@ function fitGroupToSize(group: THREE.Group, targetSize: [number, number, number]
   return root;
 }
 
-function mat(color: number, roughness = 0.5, metalness = 0.15): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness });
+function mat(
+  color: number,
+  roughness = 0.5,
+  metalness = 0.15,
+  opts?: Partial<THREE.MeshStandardMaterialParameters>
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...opts });
 }
 
 function addBox(parent: THREE.Group, w: number, h: number, d: number, x: number, y: number, z: number, color: number, roughness = 0.5, metalness = 0.15) {
@@ -53,6 +59,14 @@ function addCyl(parent: THREE.Group, rt: number, rb: number, h: number, x: numbe
 export function buildPartObject3D(libraryKey: string, opts: Factory3DOptions): THREE.Group {
   const g = new THREE.Group();
   const [tw, th, td] = opts.size;
+
+  const cadPart = buildCadPackObject3D(libraryKey, opts.size, {
+    fitGroupToSize,
+    mat,
+    addBox,
+    addCyl,
+  });
+  if (cadPart) return cadPart;
 
   switch (libraryKey) {
     case "arduino_uno": {

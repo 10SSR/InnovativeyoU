@@ -1,8 +1,21 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Download, FileText, Grid3x3, Maximize2, Minus, Plus, RotateCcw, Ruler } from "lucide-react";
-import { renderDesignSpecToSvg } from "@/lib/studio/drawing-svg";
+import {
+  Download,
+  FileCode2,
+  FileText,
+  Maximize2,
+  Minus,
+  Plus,
+  RotateCcw,
+  Ruler,
+} from "lucide-react";
+import {
+  renderGeometryDrawing,
+  type ScalePreset,
+  type SheetSize,
+} from "@/lib/studio/drawing-engine-3d";
 import { CONCEPT_DRAWING_LABEL } from "@/lib/studio/config";
 import type { DesignSpec } from "@/lib/studio/spec-schema";
 
@@ -27,96 +40,114 @@ export function StudioDrawingSheet({
   const [dragging, setDragging] = useState(false);
   const dragOrigin = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
-  const [showFront, setShowFront] = useState(true);
-  const [showTop, setShowTop] = useState(true);
-  const [showSide, setShowSide] = useState(true);
-  const [showIso, setShowIso] = useState(true);
+  const [sheetSize, setSheetSize] = useState<SheetSize>("A3");
+  const [scalePreset, setScalePreset] = useState<ScalePreset>("auto");
   const [showDimensions, setShowDimensions] = useState(true);
-  const [showPartSizes, setShowPartSizes] = useState(false);
   const [showHiddenLines, setShowHiddenLines] = useState(true);
-  const [showGrid, setShowGrid] = useState(true);
+  const [showCenterLines, setShowCenterLines] = useState(true);
+  const [showBalloons, setShowBalloons] = useState(true);
 
   const dateLabel = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
-  const svgMarkup = useMemo(
+  const drawing = useMemo(
     () =>
-      renderDesignSpecToSvg(spec, {
+      renderGeometryDrawing(spec, {
         version,
         dateLabel,
         theme,
-        showFront,
-        showTop,
-        showSide,
-        showIso,
+        sheetSize,
+        scalePreset,
         showDimensions,
-        showPartSizes,
         showHiddenLines,
-        showGrid,
+        showCenterLines,
+        showBalloons,
         selectedPartId,
-        width: 1200,
-        height: 820,
       }),
     [
       spec,
       version,
       dateLabel,
       theme,
-      showFront,
-      showTop,
-      showSide,
-      showIso,
+      sheetSize,
+      scalePreset,
       showDimensions,
-      showPartSizes,
       showHiddenLines,
-      showGrid,
+      showCenterLines,
+      showBalloons,
       selectedPartId,
     ]
   );
 
+  const fileBase = `${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "concept"}-v${version}`;
+
   const handleExportSvg = () => {
-    const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+    const light = renderGeometryDrawing(spec, {
+      version,
+      dateLabel,
+      theme: "light",
+      sheetSize,
+      scalePreset,
+      showDimensions,
+      showHiddenLines,
+      showCenterLines,
+      showBalloons,
+      selectedPartId: null,
+    });
+    const blob = new Blob([light.svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-v${version}.svg`;
+    a.download = `${fileBase}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportDxf = () => {
+    const blob = new Blob([drawing.dxf], { type: "application/dxf;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileBase}.dxf`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const handleExportPdf = async () => {
     const { jsPDF } = await import("jspdf");
-    const lightSvg = renderDesignSpecToSvg(spec, {
+    const light = renderGeometryDrawing(spec, {
       version,
       dateLabel,
       theme: "light",
-      showFront,
-      showTop,
-      showSide,
-      showIso,
+      sheetSize,
+      scalePreset,
       showDimensions,
-      showPartSizes,
       showHiddenLines,
-      showGrid,
+      showCenterLines,
+      showBalloons,
       selectedPartId: null,
-      width: 1200,
-      height: 820,
     });
-    const svgBlob = new Blob([lightSvg], { type: "image/svg+xml;charset=utf-8" });
+    const svgBlob = new Blob([light.svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(svgBlob);
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = 2400;
-      canvas.height = 1640;
+      canvas.height = sheetSize === "A3" ? 1646 : 1693;
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const pngData = canvas.toDataURL("image/png");
-        const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-        doc.addImage(pngData, "PNG", 6, 6, 285, 195);
-        doc.save(`${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-v${version}.pdf`);
+        const doc = new jsPDF({
+          orientation: "landscape",
+          unit: "mm",
+          format: sheetSize.toLowerCase() as "a3" | "a4",
+        });
+        const wMm = sheetSize === "A3" ? 408 : 285;
+        const hMm = sheetSize === "A3" ? 280 : 195;
+        doc.addImage(pngData, "PNG", 6, 6, wMm, hMm);
+        doc.save(`${fileBase}.pdf`);
       }
       URL.revokeObjectURL(url);
     };
@@ -131,30 +162,36 @@ export function StudioDrawingSheet({
   };
 
   return (
-    <div className="flex flex-col rounded-2xl border border-border bg-surface overflow-hidden" data-testid="studio-drawing-panel">
+    <div
+      className="flex flex-col rounded-2xl border border-border bg-surface overflow-hidden"
+      data-testid="studio-drawing-panel"
+    >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { key: "front", label: "Front", active: showFront, toggle: () => setShowFront((v) => !v) },
-            { key: "top", label: "Top", active: showTop, toggle: () => setShowTop((v) => !v) },
-            { key: "side", label: "Side", active: showSide, toggle: () => setShowSide((v) => !v) },
-            { key: "iso", label: "Iso", active: showIso, toggle: () => setShowIso((v) => !v) },
-          ].map((btn) => (
-            <button
-              key={btn.key}
-              type="button"
-              data-testid={`studio-drawing-toggle-${btn.key}`}
-              onClick={btn.toggle}
-              className={`rounded-full px-2.5 py-1 font-medium border transition-colors ${
-                btn.active
-                  ? "border-primary bg-primary/15 text-foreground"
-                  : "border-border text-muted hover:text-foreground"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
+          <select
+            aria-label="Sheet size"
+            data-testid="studio-drawing-sheet-size"
+            value={sheetSize}
+            onChange={(e) => setSheetSize(e.target.value as SheetSize)}
+            className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
+          >
+            <option value="A3">A3</option>
+            <option value="A4">A4</option>
+          </select>
+          <select
+            aria-label="Drawing scale"
+            data-testid="studio-drawing-scale"
+            value={scalePreset}
+            onChange={(e) => setScalePreset(e.target.value as ScalePreset)}
+            className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
+          >
+            <option value="auto">Auto-fit</option>
+            <option value="1:1">1:1</option>
+            <option value="1:2">1:2</option>
+            <option value="1:5">1:5</option>
+            <option value="1:10">1:10</option>
+          </select>
           <button
             type="button"
             data-testid="studio-drawing-toggle-dimensions"
@@ -164,16 +201,6 @@ export function StudioDrawingSheet({
             }`}
           >
             <Ruler className="h-3 w-3" /> Dims
-          </button>
-          <button
-            type="button"
-            data-testid="studio-drawing-toggle-part-sizes"
-            onClick={() => setShowPartSizes((v) => !v)}
-            className={`rounded-full px-2.5 py-1 border ${
-              showPartSizes ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
-            }`}
-          >
-            Part sizes
           </button>
           <button
             type="button"
@@ -187,17 +214,27 @@ export function StudioDrawingSheet({
           </button>
           <button
             type="button"
-            data-testid="studio-drawing-toggle-grid"
-            onClick={() => setShowGrid((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border ${
-              showGrid ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            data-testid="studio-drawing-toggle-center"
+            onClick={() => setShowCenterLines((v) => !v)}
+            className={`rounded-full px-2.5 py-1 border ${
+              showCenterLines ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
             }`}
           >
-            <Grid3x3 className="h-3 w-3" /> Grid
+            Centre
+          </button>
+          <button
+            type="button"
+            data-testid="studio-drawing-toggle-balloons"
+            onClick={() => setShowBalloons((v) => !v)}
+            className={`rounded-full px-2.5 py-1 border ${
+              showBalloons ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+            }`}
+          >
+            Balloons
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             aria-label="Zoom out"
@@ -239,6 +276,14 @@ export function StudioDrawingSheet({
           </button>
           <button
             type="button"
+            data-testid="studio-drawing-export-dxf"
+            onClick={handleExportDxf}
+            className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
+          >
+            <FileCode2 className="h-3 w-3" /> DXF
+          </button>
+          <button
+            type="button"
             data-testid="studio-drawing-export-pdf"
             onClick={handleExportPdf}
             className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
@@ -251,7 +296,7 @@ export function StudioDrawingSheet({
       {/* Interactive pan/zoom canvas */}
       <div
         ref={containerRef}
-        className={`relative h-[480px] sm:h-[540px] overflow-hidden select-none ${
+        className={`relative h-[480px] sm:h-[560px] overflow-hidden select-none ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
         onPointerDown={(e) => {
@@ -282,13 +327,13 @@ export function StudioDrawingSheet({
           }}
         >
           <div
-            className="w-full max-w-[1200px] [&>svg]:h-auto [&>svg]:w-full"
-            dangerouslySetInnerHTML={{ __html: svgMarkup }}
+            className="w-full max-w-[1400px] [&>svg]:h-auto [&>svg]:w-full"
+            dangerouslySetInnerHTML={{ __html: drawing.svg }}
           />
         </div>
         <div className="pointer-events-none absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-[10px] text-muted">
           <Maximize2 className="h-3 w-3" />
-          {CONCEPT_DRAWING_LABEL}
+          {CONCEPT_DRAWING_LABEL} · {drawing.edgeCount} projected edges · {sheetSize} ({drawing.scaleLabel})
         </div>
       </div>
     </div>

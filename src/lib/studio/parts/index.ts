@@ -1,4 +1,5 @@
 import { getCatalogMappingForKey } from "./catalog-map";
+import { DRONE_AND_ROBOT_PARTS } from "./drone-and-robot-pack";
 import { getSilhouetteForKey } from "./silhouettes";
 import type { StudioPartDefinition } from "./types";
 
@@ -250,6 +251,7 @@ export const STUDIO_PARTS_LIBRARY: StudioPartDefinition[] = [
     isGeneric: true,
     labelAnchor: [0, 1.35, 0],
   }),
+  ...DRONE_AND_ROBOT_PARTS,
 ];
 
 const PART_MAP = new Map<string, StudioPartDefinition>(

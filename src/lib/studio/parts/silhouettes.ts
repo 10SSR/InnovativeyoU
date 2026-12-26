@@ -379,6 +379,8 @@ export const SILHOUETTES: Record<string, PartSilhouetteSet> = {
   },
 };
 
+import { EXTRA_SILHOUETTES } from "./drone-and-robot-pack";
+
 export function getSilhouetteForKey(key: string): PartSilhouetteSet {
-  return SILHOUETTES[key] ?? BASIC_BOX_SILHOUETTE;
+  return SILHOUETTES[key] ?? EXTRA_SILHOUETTES[key] ?? BASIC_BOX_SILHOUETTE;
 }

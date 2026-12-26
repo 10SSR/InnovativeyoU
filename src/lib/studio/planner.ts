@@ -21,6 +21,11 @@ import {
   tryPartialSalvage,
 } from "./spec-normalizer";
 import {
+  detectArchetypeFromIdea,
+  listArchetypes,
+  repairAndCompleteSpecForArchetype,
+} from "./archetypes";
+import {
   extractJsonObject,
   extractTokenUsage,
   StudioBusyError,
@@ -112,22 +117,31 @@ function sumTokenUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
 }
 
 function buildPlannerSystemPrompt(): string {
+  const archSummary = listArchetypes()
+    .map(
+      (a) =>
+        `- "${a.id}": ${a.name} (required roles: ${a.requiredRoles.join(", ")})`
+    )
+    .join("\n");
   return `You are the 3D Concept Studio Planner for InnovativeyoU.
 Your job is to turn a user's hardware project idea (or revision request) into a valid JSON response matching the structured schema.
 
 RULES:
 - Units are millimetres ("mm"). Coordinate system: X right, Y up, Z toward viewer. Origin at the center of the base.
 - Always return the envelope object:
-  - If the request is a real buildable hardware project (even styled ones like "F1 STYLED RC CAR"), set "needsMoreInfo": false, "reason": "", "questions": [], and populate "spec".
+  - If the request is a real buildable hardware project (including brand-styled ideas like "F1 STYLED RC CAR", "Audi R8 styled", "Batmobile styled" — never block them, use generic body shapes and keep the user's style phrase in title/summary), set "needsMoreInfo": false, "reason": "", "questions": [], and populate "spec".
   - If the request is gibberish, NOT a buildable hardware project, or far too vague to pick parts (e.g. "asdf", "hello", "make something cool"), set "needsMoreInfo": true, write a short friendly "reason", provide 2 to 3 short tappable "questions" to clarify, and set "spec": null.
+- ARCHETYPE GUIDANCE (match the closest archetype and include all its required roles):
+${archSummary}
+  - For quadcopters/drones: NEVER use "n20_motor" or "wheel". Use "frame_x_quad", 4x "motor_brushless", 4x "propeller" (alternating CW/CCW spin animations), "esc_4in1", "flight_controller_board", "battery_lipo", "receiver", and optionally "fpv_camera" and "vtx".
 - Inside "spec":
   - Always set "specVersion": 1 and "units": "mm".
   - Always set "sku": null on every part. NEVER invent SKUs or prices. Our server looks up real SKUs.
-  - Prefer using "libraryKey" values from the parts library below. If a part is not in the library, use a generic primitive ("box", "cylinder", "sphere", "plate", "tube") and set "generic": true. For vehicles/RC cars, you can use "chassis_plate", "wing_plate", "axle", "shell_body", "wheel", "n20_motor", etc.
-  - Sizes must be positive finite numbers in [1, 2000] mm. Keep part count <= 60 (ideally 4 to 14 parts).
-  - Avoid placing unrelated parts floating randomly; seat components sensibly on/near the chassis or base plate.
+  - Prefer using "libraryKey" values from the parts library below. If a part is not in the library, use a generic primitive ("box", "cylinder", "sphere", "plate", "tube") and set "generic": true. For vehicles/RC cars, use "chassis_plate", "wing_plate", "axle", "shell_body", "wheel", "n20_motor", etc.
+  - Sizes must be positive finite numbers in [1, 2000] mm. Keep part count <= 60 (ideally 4 to 18 parts).
+  - Avoid placing unrelated parts floating randomly; seat components sensibly on/near the chassis or frame.
   - Use unique part IDs (p1, p2, p3...). Every connection "from"/"to" and animation "targets" must reference real part IDs.
-  - Put any guesses or approximate dimensions in "assumptions". Put helpful clarifying questions in "openQuestions".
+  - Put any guesses, approximate dimensions, and short "why this part" notes in "assumptions". Put helpful clarifying questions in "openQuestions".
 - ALLOWED ENUM VALUES (use ONLY these exact strings):
   - part "role": ${PART_ROLES.join(", ")}
   - connection "type": ${CONNECTION_TYPES.join(", ")} (if something special is needed, use "other" and describe it in "note")
@@ -356,7 +370,11 @@ export async function runPlannerAI(input: {
 
       const validated = validateDesignSpec(normalized, knownKeys);
       if (validated.ok) {
-        const { spec, catalogueByKey } = await attachSkus(validated.spec);
+        const archetypeHint = detectArchetypeFromIdea(
+          `${input.idea ?? ""} ${validated.spec.title}`
+        );
+        const repaired = repairAndCompleteSpecForArchetype(validated.spec, archetypeHint);
+        const { spec, catalogueByKey } = await attachSkus(repaired.spec);
         await logUsage({
           uid: input.uid,
           ipHash: input.ipHash ?? null,

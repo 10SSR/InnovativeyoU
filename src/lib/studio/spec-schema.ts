@@ -105,7 +105,11 @@ export const specAnimationSchema = z.object({
   targets: z.array(z.string().trim().min(1)).min(1).max(30),
   kind: z.enum(ANIMATION_KINDS).default("rotate"),
   axis: z.enum(AXES).default("x"),
-  speed: finiteNumber.min(0.05).max(10).default(1.0),
+  speed: finiteNumber
+    .min(-20)
+    .max(20)
+    .refine((v) => Math.abs(v) >= 0.05, "Animation speed magnitude must be at least 0.05")
+    .default(1.0),
 });
 
 export const designSpecSchema = z

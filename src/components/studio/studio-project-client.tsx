@@ -30,8 +30,17 @@ import type {
 } from "@/lib/studio/storage";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
+import {
+  detectArchetypeFromIdea,
+  generateArchetypeSpec,
+  getDefaultParams,
+  type ArchetypeId,
+} from "@/lib/studio/archetypes";
+import type { DirectSceneCheckReport } from "@/lib/studio/direct-assembler";
 import { StudioDrawingSheet } from "./drawing-sheet";
 import { StudioPartsTable, aggregateSpecParts } from "./parts-table";
+import { StudioViewerErrorBoundary } from "./viewer-error-boundary";
+import { ArchetypeParamsPanel, AssemblyTreePanel } from "./archetype-params-panel";
 
 const Studio3DViewer = dynamic(
   () => import("./studio-3d-viewer").then((m) => m.Studio3DViewer),
@@ -69,11 +78,100 @@ export function StudioProjectClient({
     initialVersions[0]?.version ?? initialProject.currentVersion
   );
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
-  const [mainMode, setMainMode] = useState<"drawing" | "3d">(
-    initialBuilds[0]?.finalCode ? "3d" : "drawing"
+  const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(() => new Set());
+  const [isolatedPartId, setIsolatedPartId] = useState<string | null>(null);
+  const [leftTab, setLeftTab] = useState<"parts" | "tree" | "params">("parts");
+  const [mainMode, setMainMode] = useState<"drawing" | "3d">(() => {
+    if (typeof window !== "undefined") {
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (view === "3d") return "3d";
+    }
+    return "drawing";
+  });
+  const [mobileTab, setMobileTab] = useState<"drawing" | "parts" | "chat" | "3d">(() => {
+    if (typeof window !== "undefined") {
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (view === "3d") return "3d";
+    }
+    return "drawing";
+  });
+  const [sceneReport, setSceneReport] = useState<DirectSceneCheckReport | null>(null);
+  const [rebuildNonce, setRebuildNonce] = useState(0);
+  const [archetypeId, setArchetypeId] = useState<ArchetypeId>(() =>
+    detectArchetypeFromIdea(initialProject.title)
   );
-  const [mobileTab, setMobileTab] = useState<"drawing" | "parts" | "chat" | "3d">("drawing");
+  const [archParams, setArchParams] = useState<Record<string, number>>(() =>
+    getDefaultParams(detectArchetypeFromIdea(initialProject.title))
+  );
   const [showHistory, setShowHistory] = useState(false);
+
+  const switchViewMode = (mode: "drawing" | "3d") => {
+    setMainMode(mode);
+    setMobileTab(mode === "3d" ? "3d" : "drawing");
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", mode === "3d" ? "3d" : "2d");
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  const handleToggleHidePart = (partId: string) => {
+    setHiddenPartIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(partId)) next.delete(partId);
+      else next.add(partId);
+      return next;
+    });
+  };
+
+  const handleToggleIsolatePart = (partId: string) => {
+    setIsolatedPartId((prev) => (prev === partId ? null : partId));
+  };
+
+  const handleParamChange = (
+    key: string,
+    value: number,
+    label: string,
+    prevValue: number,
+    unit: string
+  ) => {
+    const nextParams = { ...archParams, [key]: value };
+    setArchParams(nextParams);
+    const generated = generateArchetypeSpec(archetypeId, nextParams, {
+      title: project.title,
+    });
+    const maxVer = versions.reduce((m, v) => Math.max(m, v.version), 0);
+    const nextVerNum = maxVer + 1;
+    const localVer: StudioVersionDoc = {
+      version: nextVerNum,
+      spec: generated.spec,
+      changeNote: `Changed ${label.toLowerCase()} from ${prevValue} to ${value} ${unit}`,
+      createdBy: "user",
+      createdAt: new Date().toISOString(),
+    };
+    setVersions((prev) => [localVer, ...prev]);
+    setActiveVersionNum(nextVerNum);
+    setRebuildNonce((n) => n + 1);
+  };
+
+  const handleSelectArchetype = (nextArch: ArchetypeId) => {
+    setArchetypeId(nextArch);
+    const defaults = getDefaultParams(nextArch);
+    setArchParams(defaults);
+    const generated = generateArchetypeSpec(nextArch, defaults);
+    const maxVer = versions.reduce((m, v) => Math.max(m, v.version), 0);
+    const nextVerNum = maxVer + 1;
+    const localVer: StudioVersionDoc = {
+      version: nextVerNum,
+      spec: generated.spec,
+      changeNote: `Applied ${nextArch} archetype template`,
+      createdBy: "user",
+      createdAt: new Date().toISOString(),
+    };
+    setVersions((prev) => [localVer, ...prev]);
+    setActiveVersionNum(nextVerNum);
+    setRebuildNonce((n) => n + 1);
+  };
 
   const [chatInput, setChatInput] = useState("");
   const [chatLog, setChatLog] = useState<ChatEntry[]>([
@@ -478,6 +576,18 @@ export function StudioProjectClient({
                     <CheckCircle2 className="h-3 w-3" /> Approved
                   </span>
                 )}
+                {sceneReport && (
+                  <span
+                    data-testid="studio-3d-readiness-badge"
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      sceneReport.status === "ready"
+                        ? "bg-blue-500/15 text-blue-300"
+                        : "bg-amber-500/15 text-amber-300"
+                    }`}
+                  >
+                    3D: {sceneReport.status === "ready" ? "Ready" : sceneReport.status === "empty" ? "Empty" : "Check warnings"}
+                  </span>
+                )}
               </div>
             )}
             <p className="text-xs text-muted line-clamp-1">{activeVersionDoc.spec.summary}</p>
@@ -533,6 +643,23 @@ export function StudioProjectClient({
           </button>
           <button
             type="button"
+            data-testid="studio-rebuild-direct-btn"
+            onClick={() => {
+              cancelBuildRef.current = true;
+              setBuilding(false);
+              setBuildFailure(null);
+              setBuildStep(null);
+              setError(null);
+              setRebuildNonce((n) => n + 1);
+              switchViewMode("3d");
+              toast("Rebuilt 3D directly from spec", { type: "success" });
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Rebuild 3D
+          </button>
+          <button
+            type="button"
             data-testid="studio-approve-btn"
             disabled={approving || building}
             onClick={handleApproveAndBuild}
@@ -540,10 +667,10 @@ export function StudioProjectClient({
           >
             <Box className="h-3.5 w-3.5" />
             {building
-              ? "Building 3D…"
-              : isApproved && builtCode
-                ? "Rebuild 3D"
-                : "Approve and build 3D"}
+              ? "Enhancing…"
+              : isApproved
+                ? "Enhance with AI"
+                : "Approve & view 3D"}
           </button>
         </div>
       </div>
@@ -668,16 +795,16 @@ export function StudioProjectClient({
         </div>
       )}
 
-      {/* Desktop View Mode Toggle */}
+      {/* Desktop View Mode Toggle — always clickable, URL-synced */}
       <div className="hidden lg:flex items-center gap-2">
         <button
           type="button"
           data-testid="studio-mode-drawing"
-          onClick={() => setMainMode("drawing")}
+          onClick={() => switchViewMode("drawing")}
           className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
             mainMode === "drawing"
               ? "border-primary bg-primary/15 text-foreground"
-              : "border-border text-muted"
+              : "border-border text-muted hover:text-foreground"
           }`}
         >
           2D Drawing Sheet
@@ -685,28 +812,29 @@ export function StudioProjectClient({
         <button
           type="button"
           data-testid="studio-mode-3d"
-          disabled={!builtCode}
-          onClick={() => setMainMode("3d")}
-          className={`rounded-full border px-4 py-1.5 text-xs font-medium disabled:opacity-40 ${
+          onClick={() => switchViewMode("3d")}
+          className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
             mainMode === "3d"
               ? "border-primary bg-primary/15 text-foreground"
-              : "border-border text-muted"
+              : "border-border text-muted hover:text-foreground"
           }`}
         >
           Interactive 3D View
         </button>
       </div>
 
-      {/* Mobile Tabs */}
+      {/* Mobile Tabs — always clickable */}
       <div className="flex gap-1.5 lg:hidden" data-testid="studio-mobile-tabs">
         {(["drawing", "parts", "chat", "3d"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
-            disabled={tab === "3d" && !builtCode}
             data-testid={`studio-mobile-tab-${tab}`}
-            onClick={() => setMobileTab(tab)}
-            className={`flex-1 rounded-full border py-2 text-xs font-medium capitalize disabled:opacity-40 ${
+            onClick={() => {
+              if (tab === "3d" || tab === "drawing") switchViewMode(tab);
+              else setMobileTab(tab);
+            }}
+            className={`flex-1 rounded-full border py-2 text-xs font-medium capitalize ${
               mobileTab === tab
                 ? "border-primary bg-primary/15 text-foreground"
                 : "border-border text-muted"
@@ -717,32 +845,94 @@ export function StudioProjectClient({
         ))}
       </div>
 
-      {/* Main 3-column layout: Parts | Drawing or 3D | Chat */}
-      <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)_320px]">
-        <div className={mobileTab === "parts" ? "block" : "hidden lg:block"}>
-          <StudioPartsTable
-            spec={activeVersionDoc.spec}
-            catalogueByKey={catalogueByKey}
-            selectedPartId={selectedPartId}
-            onSelectPart={setSelectedPartId}
-            onAddToCart={handleAddToCart}
-            onAddAllToCart={handleAddAllToCart}
-            compact
-          />
-        </div>
+      {/* Main 3-column layout: Parts/Tree/Params | Drawing or 3D | Chat */}
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)_320px]">
+        <div className={`space-y-3 ${mobileTab === "parts" ? "block" : "hidden lg:block"}`}>
+          <div className="flex gap-1 rounded-full border border-border bg-surface p-1 text-xs">
+            {(
+              [
+                { id: "parts", label: "Parts" },
+                { id: "tree", label: "Tree" },
+                { id: "params", label: "Params" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                data-testid={`studio-left-tab-${t.id}`}
+                onClick={() => setLeftTab(t.id)}
+                className={`flex-1 rounded-full py-1 font-medium transition-colors ${
+                  leftTab === t.id
+                    ? "bg-primary text-primary-fg"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-        <div className={mobileTab === "drawing" || mobileTab === "3d" ? "block" : "hidden lg:block"}>
-          {(mainMode === "3d" || mobileTab === "3d") && builtCode ? (
-            <Studio3DViewer
+          {leftTab === "parts" && (
+            <StudioPartsTable
               spec={activeVersionDoc.spec}
-              code={builtCode}
               catalogueByKey={catalogueByKey}
-              isPartial={isPartialBuild}
               selectedPartId={selectedPartId}
               onSelectPart={setSelectedPartId}
               onAddToCart={handleAddToCart}
-              onCaptureThumbnail={handleSaveThumbnail}
+              onAddAllToCart={handleAddAllToCart}
+              compact
             />
+          )}
+          {leftTab === "tree" && (
+            <AssemblyTreePanel
+              spec={activeVersionDoc.spec}
+              selectedPartId={selectedPartId}
+              hiddenPartIds={hiddenPartIds}
+              isolatedPartId={isolatedPartId}
+              onSelectPart={(id) => setSelectedPartId(id)}
+              onToggleHide={handleToggleHidePart}
+              onToggleIsolate={handleToggleIsolatePart}
+            />
+          )}
+          {leftTab === "params" && (
+            <ArchetypeParamsPanel
+              archetypeId={archetypeId}
+              params={archParams}
+              spec={activeVersionDoc.spec}
+              onChangeParam={handleParamChange}
+              onSelectArchetype={handleSelectArchetype}
+            />
+          )}
+        </div>
+
+        <div className={mobileTab === "drawing" || mobileTab === "3d" ? "block" : "hidden lg:block"}>
+          {mainMode === "3d" ? (
+            <StudioViewerErrorBoundary
+              resetKey={`${activeVersionDoc.version}-${rebuildNonce}`}
+              onBackToDrawing={() => switchViewMode("drawing")}
+              onRebuild={() => setRebuildNonce((n) => n + 1)}
+              onOpenPartsList={() => {
+                setLeftTab("parts");
+                setMobileTab("parts");
+              }}
+            >
+              <Studio3DViewer
+                spec={activeVersionDoc.spec}
+                code={builtCode}
+                catalogueByKey={catalogueByKey}
+                isPartial={isPartialBuild}
+                selectedPartId={selectedPartId}
+                hiddenPartIds={hiddenPartIds}
+                isolatedPartId={isolatedPartId}
+                onSelectPart={setSelectedPartId}
+                onToggleHidePart={handleToggleHidePart}
+                onAddToCart={handleAddToCart}
+                onCaptureThumbnail={handleSaveThumbnail}
+                onBackToDrawing={() => switchViewMode("drawing")}
+                onReportChange={setSceneReport}
+                rebuildNonce={rebuildNonce}
+              />
+            </StudioViewerErrorBoundary>
           ) : (
             <StudioDrawingSheet
               spec={activeVersionDoc.spec}

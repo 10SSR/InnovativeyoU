@@ -50,6 +50,28 @@ function asVec3(val: unknown, fallback: [number, number, number]): [number, numb
 }
 
 /**
+ * Converts relaxed JS object literals (unquoted keys, single-quoted strings,
+ * trailing commas) into strict JSON so Builder AI output parses reliably
+ * without ever calling `eval()` or `new Function()`.
+ */
+function parseRelaxedArgs(rawArgs: string): unknown[] {
+  try {
+    return JSON.parse(`[${rawArgs}]`) as unknown[];
+  } catch {
+    const normalized = rawArgs
+      // Convert single-quoted string literals to double-quoted
+      .replace(/'((?:\\.|[^'\\])*)'/g, (_, inner: string) =>
+        JSON.stringify(inner.replace(/\\'/g, "'"))
+      )
+      // Quote unquoted object keys: { id: ... , position: ... }
+      .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')
+      // Strip trailing commas before } or ]
+      .replace(/,\s*([}\]])/g, "$1");
+    return JSON.parse(`[${normalized}]`) as unknown[];
+  }
+}
+
+/**
  * Safely parses `iyu.*(...)` statements into structured scene instructions
  * WITHOUT calling `eval()` or `new Function()`.
  */
@@ -69,7 +91,7 @@ export function parseIyuCodeToScene(code: string): ParsedIyuScene {
     const rawArgs = match[2]!.trim();
 
     try {
-      const parsedArgs = JSON.parse(`[${rawArgs}]`) as unknown[];
+      const parsedArgs = parseRelaxedArgs(rawArgs);
       if (method === "part" && typeof parsedArgs[0] === "string" && typeof parsedArgs[1] === "object" && parsedArgs[1]) {
         const opts = parsedArgs[1] as Record<string, unknown>;
         parts.push({
