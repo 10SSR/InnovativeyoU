@@ -170,6 +170,8 @@ export interface Product {
   category_id: string | null;
   price_paise: number;
   mrp_paise: number;
+  priceVerified?: boolean;
+  priceSource?: string | null;
   gst_rate: number;
   price_includes_gst?: boolean;
   stock_qty: number;

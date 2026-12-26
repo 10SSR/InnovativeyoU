@@ -22,6 +22,8 @@ import type { Product, Project } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import { useCartStore } from "@/stores/cart-store";
+import { usePartsListStore } from "@/stores/parts-list-store";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
@@ -139,6 +141,8 @@ export function ProjectWorkspaceClient({
   allProducts: Product[];
 }) {
   const router = useRouter();
+  const isShopLive = useIsShopLive();
+  const addPartsItem = usePartsListStore((s) => s.addItem);
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
@@ -278,6 +282,21 @@ export function ProjectWorkspaceClient({
   };
 
   const handleAddAllToCart = () => {
+    if (!isShopLive) {
+      for (const item of items) {
+        addPartsItem({
+          productId: item.products.id,
+          slug: item.products.slug,
+          name: item.products.name,
+          sku: item.products.sku,
+          imageUrl: item.products.product_images?.[0]?.url ?? null,
+          specSummary: item.products.short_description || null,
+          quantity: item.quantity,
+        });
+      }
+      toast(`Added ${items.length} BOM item(s) to your parts list`, { type: "success" });
+      return;
+    }
     let count = 0;
     for (const item of items) {
       if (item.products.stock_qty <= 0) continue;
@@ -708,10 +727,14 @@ export function ProjectWorkspaceClient({
       {tab === "components" && (
         <Card>
           <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-4">
-            <CardTitle>Bill of Materials — {formatINR(totalCostPaise)}</CardTitle>
+            <CardTitle>
+              {isShopLive
+                ? `Bill of Materials — ${formatINR(totalCostPaise)}`
+                : `Bill of Materials (${items.length} items)`}
+            </CardTitle>
             <Button size="sm" onClick={handleAddAllToCart} disabled={items.length === 0}>
               <ShoppingCart className="h-4 w-4" />
-              Add All to Cart
+              {isShopLive ? "Add All to Cart" : "Add all to my parts list"}
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -724,7 +747,7 @@ export function ProjectWorkspaceClient({
                 <option value="">Add component from catalogue...</option>
                 {allProducts.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({formatINR(p.price_paise)})
+                    {isShopLive ? `${p.name} (${formatINR(p.price_paise)})` : p.name}
                   </option>
                 ))}
               </select>
@@ -749,20 +772,24 @@ export function ProjectWorkspaceClient({
                       </Link>
                       <p className="text-xs text-muted font-mono">
                         {item.products.sku || "No SKU"} &times; {item.quantity} ·{" "}
-                        {!item.products.sku
-                          ? "Not sold by us"
-                          : item.products.availability === "in_stock"
-                            ? "In stock"
-                            : item.products.availability === "coming_soon"
-                              ? "Coming soon"
-                              : "Out of stock"}
+                        {isShopLive
+                          ? !item.products.sku
+                            ? "Not sold by us"
+                            : item.products.availability === "in_stock"
+                              ? "In stock"
+                              : item.products.availability === "coming_soon"
+                                ? "Coming soon"
+                                : "Out of stock"
+                          : "Coming soon"}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-mono font-semibold">
-                        {item.products.sku
-                          ? formatINR(item.products.price_paise * item.quantity)
-                          : "—"}
+                        {isShopLive
+                          ? item.products.sku
+                            ? formatINR(item.products.price_paise * item.quantity)
+                            : "—"
+                          : "Coming soon"}
                       </span>
                       <button
                         type="button"

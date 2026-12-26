@@ -1,10 +1,13 @@
 "use client";
 
-import { ShoppingCart } from "lucide-react";
+import { ShoppingCart, ListPlus } from "lucide-react";
 import { CONNECTION_TYPE_META, type DesignSpec } from "@/lib/studio/spec-schema";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
 import { getPartDefinition } from "@/lib/studio/parts";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
+import { usePartsListStore } from "@/stores/parts-list-store";
+import { toast } from "@/components/ui/toast";
 
 export interface AggregatedPartRow {
   index: number;
@@ -75,8 +78,38 @@ export function StudioPartsTable({
   onAddAllToCart,
   compact = false,
 }: PartsTableProps) {
+  const isShopLive = useIsShopLive();
+  const addPartsItem = usePartsListStore((s) => s.addItem);
   const rows = aggregateSpecParts(spec, catalogueByKey);
   const availableRows = rows.filter((r) => r.catalogue && r.catalogue.stockQty > 0);
+
+  const handleAddRowToPartsList = (row: AggregatedPartRow) => {
+    addPartsItem({
+      productId: row.catalogue?.productId ?? row.sku ?? row.libraryKey,
+      slug: row.catalogue?.slug ?? "",
+      name: row.label,
+      sku: row.sku ?? undefined,
+      imageUrl: row.catalogue?.imageUrl ?? null,
+      specSummary: `≈ ${Math.round(row.sizeMm[0])}×${Math.round(row.sizeMm[1])}×${Math.round(row.sizeMm[2])} mm`,
+      quantity: row.qty,
+    });
+    toast(`Added ${row.label} to your parts list`, { type: "success" });
+  };
+
+  const handleAddAllToPartsList = () => {
+    for (const row of rows) {
+      addPartsItem({
+        productId: row.catalogue?.productId ?? row.sku ?? row.libraryKey,
+        slug: row.catalogue?.slug ?? "",
+        name: row.label,
+        sku: row.sku ?? undefined,
+        imageUrl: row.catalogue?.imageUrl ?? null,
+        specSummary: `≈ ${Math.round(row.sizeMm[0])}×${Math.round(row.sizeMm[1])}×${Math.round(row.sizeMm[2])} mm`,
+        quantity: row.qty,
+      });
+    }
+    toast(`Added ${rows.length} part(s) to your parts list`, { type: "success" });
+  };
 
   return (
     <div
@@ -86,18 +119,36 @@ export function StudioPartsTable({
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold">Parts list ({spec.parts.length})</h3>
-          <p className="text-xs text-muted">Approximate sizes · Live store availability</p>
+          <p className="text-xs text-muted">
+            {isShopLive
+              ? "Approximate sizes · Live store availability"
+              : "Approximate sizes · Shop coming soon"}
+          </p>
         </div>
-        {onAddAllToCart && availableRows.length > 0 && (
-          <button
-            type="button"
-            data-testid="studio-parts-add-all-cart"
-            onClick={onAddAllToCart}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
-          >
-            <ShoppingCart className="h-3.5 w-3.5" />
-            Add all ({availableRows.length})
-          </button>
+        {isShopLive ? (
+          onAddAllToCart && availableRows.length > 0 && (
+            <button
+              type="button"
+              data-testid="studio-parts-add-all-cart"
+              onClick={onAddAllToCart}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
+            >
+              <ShoppingCart className="h-3.5 w-3.5" />
+              Add all ({availableRows.length})
+            </button>
+          )
+        ) : (
+          rows.length > 0 && (
+            <button
+              type="button"
+              data-testid="studio-parts-add-all-list"
+              onClick={handleAddAllToPartsList}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 transition-opacity"
+            >
+              <ListPlus className="h-3.5 w-3.5" />
+              Add all to my parts list ({rows.length})
+            </button>
+          )
         )}
       </div>
 
@@ -136,7 +187,7 @@ export function StudioPartsTable({
                     ≈ {Math.round(row.sizeMm[0])}×{Math.round(row.sizeMm[1])}×{Math.round(row.sizeMm[2])}
                   </td>
                   <td className="px-3 py-2.5">
-                    {row.catalogue ? (
+                    {isShopLive && row.catalogue ? (
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-[11px]">{row.catalogue.sku}</span>
@@ -160,9 +211,22 @@ export function StudioPartsTable({
                         )}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-muted">
-                        {row.isGeneric ? "generic" : "Not sold by us yet"}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                          {row.isGeneric ? "generic" : "Coming soon"}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid={`studio-parts-add-list-${row.index}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAddRowToPartsList(row);
+                          }}
+                          className="w-fit rounded-full border border-border px-2 py-0.5 text-[11px] font-medium hover:bg-primary/10"
+                        >
+                          Add to my parts list
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>

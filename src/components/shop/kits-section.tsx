@@ -16,6 +16,7 @@ import type { KitBadgeKey } from "@/types/domain";
 import type { SearchIndexItem } from "@/lib/search/engine";
 import { computeProjectTypeBadges } from "@/lib/kits/badges";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export function KitsSection({
   matchedSuperlativeBadge?: KitBadgeKey | null;
   pageSize?: number;
 }) {
+  const isShopLive = useIsShopLive();
   const addKit = useCartStore((s) => s.addKit);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
@@ -336,7 +338,7 @@ export function KitsSection({
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                     <span>{badge.valueLabel ?? kit.performanceTier}</span>
                     <span className="font-mono font-semibold text-text">
-                      {kit.pricePaise > 0 && kit.availability !== "coming_soon"
+                      {isShopLive && kit.pricePaise > 0 && kit.availability !== "coming_soon"
                         ? formatINR(kit.pricePaise)
                         : "Coming soon"}
                     </span>
@@ -599,7 +601,7 @@ export function KitsSection({
 
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
                   <div>
-                    {isBuyable ? (
+                    {isShopLive && isBuyable ? (
                       <>
                         <span className="font-heading text-lg font-bold text-text">
                           {formatINR(kit.pricePaise)}
@@ -616,7 +618,7 @@ export function KitsSection({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {isBuyable ? (
+                    {isShopLive && isBuyable ? (
                       <Button
                         type="button"
                         size="sm"

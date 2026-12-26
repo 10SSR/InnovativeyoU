@@ -20,6 +20,8 @@ export const seedProductSchema = z
     category: z.string().trim().min(1),
     priceInr: z.number().int().positive(),
     pricePaise: z.number().int().positive(),
+    priceVerified: z.boolean().optional().default(false),
+    priceSource: z.string().optional().default("unverified_seed"),
     gstRate: z.number().positive(),
     priceIncludesGst: z.literal(true),
     availability: z.enum(["coming_soon", "in_stock", "out_of_stock"]),

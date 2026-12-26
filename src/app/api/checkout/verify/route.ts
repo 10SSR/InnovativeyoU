@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
 import { sendOrderConfirmationEmail } from "@/lib/email/resend";
 import { formatINR } from "@/lib/utils/format";
+import { requireShopLiveResponse } from "@/lib/shop-mode.server";
 
 const verifySchema = z.object({
   orderId: z.string().min(1),
@@ -62,6 +63,9 @@ export async function confirmOrderPaymentTransaction(
 }
 
 export async function POST(request: Request) {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const { user } = await getCurrentUserAndProfile();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

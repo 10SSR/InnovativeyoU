@@ -102,6 +102,25 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /siteConfig/{key} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Shop waitlist ("Notify me"): create-only for public/users, read/manage by admins only
+    match /shopWaitlist/{entryId} {
+      allow create: if request.resource.data.keys().hasAll(['email', 'createdAt'])
+        && request.resource.data.email is string
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.resource.data.email.size() <= 200;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Personal parts list (owner-only)
+    match /users/{userId}/partsList/{itemId} {
+      allow read, write: if isOwner(userId);
+    }
+
     // Carts (per-user persisted cart)
     match /carts/{userId} {
       allow read, write: if isOwner(userId);

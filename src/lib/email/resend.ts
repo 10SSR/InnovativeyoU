@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { isEffectiveShopLive } from "@/lib/shop-mode.server";
 
 export async function sendOrderConfirmationEmail({
   to,
@@ -10,6 +11,10 @@ export async function sendOrderConfirmationEmail({
   orderNumber: string;
   totalInr: string;
 }) {
+  if (!(await isEffectiveShopLive())) {
+    console.info(`[Email disabled: shop_not_live] Order ${orderNumber} confirmation skipped`);
+    return;
+  }
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
   if (!apiKey || !from) {

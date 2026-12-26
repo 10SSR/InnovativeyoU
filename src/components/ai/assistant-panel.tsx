@@ -25,6 +25,10 @@ import type { Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/stores/cart-store";
+import { usePartsListStore } from "@/stores/parts-list-store";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
+import { NotifyMeButton } from "@/components/shop/notify-me-button";
+import { ListPlus } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { SignupGateModal } from "./signup-gate-modal";
 import { GuideCard, type GuideCardState } from "./guide-card";
@@ -122,6 +126,8 @@ export function AssistantPanel({
   onHeaderDoubleClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   onConversationChange?: (conversationId: string | null) => void;
 }) {
+  const isShopLive = useIsShopLive();
+  const addPartsItem = usePartsListStore((s) => s.addItem);
   const addItem = useCartStore((s) => s.addItem);
   const addKit = useCartStore((s) => s.addKit);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
@@ -1143,96 +1149,173 @@ export function AssistantPanel({
                               {prod.name}
                             </Link>
                             <div className="flex items-center gap-2 text-[11px] text-muted">
-                              {prod.stock_qty > 0 && (prod.price_paise ?? 0) > 0 ? (
-                                <>
-                                  <span className="font-mono text-text">
-                                    {formatINR(prod.price_paise)}
-                                  </span>
-                                  <span>&bull;</span>
-                                  <span className="text-success">In Stock</span>
-                                </>
+                              {isShopLive ? (
+                                prod.stock_qty > 0 && (prod.price_paise ?? 0) > 0 ? (
+                                  <>
+                                    <span className="font-mono text-text">
+                                      {formatINR(prod.price_paise)}
+                                    </span>
+                                    <span>&bull;</span>
+                                    <span className="text-success">In Stock</span>
+                                  </>
+                                ) : (
+                                  <span>Out of stock</span>
+                                )
                               ) : (
-                                <span>Out of stock</span>
+                                <span
+                                  className="font-medium text-amber-600 dark:text-amber-400"
+                                  data-testid="ai-card-coming-soon"
+                                >
+                                  Coming soon
+                                </span>
                               )}
                             </div>
                           </div>
                         </div>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="outline"
-                          disabled={prod.stock_qty <= 0}
-                          onClick={() => {
-                            addItem({
-                              productId: prod.id,
-                              slug: prod.slug,
-                              name: prod.name,
-                              sku: prod.sku,
-                              pricePaise: prod.price_paise,
-                              mrpPaise: prod.mrp_paise,
-                              gstRate: Number(prod.gst_rate ?? 18),
-                              imageUrl: prod.product_images?.[0]?.url ?? null,
-                              stockQty: prod.stock_qty,
-                            });
-                            toast("Added to cart", { description: prod.name, type: "success" });
-                            setDrawerOpen(true);
-                          }}
-                          aria-label={`Add ${prod.name} to cart`}
-                        >
-                          <ShoppingCart className="h-3.5 w-3.5" />
-                        </Button>
+                        {isShopLive ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            disabled={prod.stock_qty <= 0}
+                            onClick={() => {
+                              addItem({
+                                productId: prod.id,
+                                slug: prod.slug,
+                                name: prod.name,
+                                sku: prod.sku,
+                                pricePaise: prod.price_paise,
+                                mrpPaise: prod.mrp_paise,
+                                gstRate: Number(prod.gst_rate ?? 18),
+                                imageUrl: prod.product_images?.[0]?.url ?? null,
+                                stockQty: prod.stock_qty,
+                              });
+                              toast("Added to cart", { description: prod.name, type: "success" });
+                              setDrawerOpen(true);
+                            }}
+                            aria-label={`Add ${prod.name} to cart`}
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            data-testid="ai-card-add-to-parts-list"
+                            onClick={() => {
+                              addPartsItem({
+                                productId: prod.id,
+                                slug: prod.slug,
+                                name: prod.name,
+                                sku: prod.sku,
+                                category: prod.categories?.name ?? null,
+                                imageUrl: prod.product_images?.[0]?.url ?? null,
+                                specSummary: prod.short_description || null,
+                              });
+                              toast("Added to your parts list", {
+                                description: prod.name,
+                                type: "success",
+                              });
+                            }}
+                            aria-label={`Add ${prod.name} to my parts list`}
+                            title="Add to my parts list"
+                          >
+                            <ListPlus className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </div>
                     ))}
                     {msg.products.length >= 2 && (
                       <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ai/30 bg-ai/10 px-3 py-2 text-xs">
                         <span className="font-medium text-ai">
-                          AI Custom Kit ({msg.products.filter((p) => p.stock_qty > 0).length} in-stock parts)
+                          {isShopLive
+                            ? `AI Custom Kit (${msg.products.filter((p) => p.stock_qty > 0).length} in-stock parts)`
+                            : `Suggested parts (${msg.products.length}) — Coming soon`}
                         </span>
                         <div className="flex items-center gap-2">
-                          <Link
-                            href="/kits/build"
-                            className="rounded-lg border border-border bg-surface px-2.5 py-1 font-medium text-text hover:border-primary"
-                          >
-                            Customize
-                          </Link>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ai"
-                            onClick={() => {
-                              const inStock = msg.products!.filter((p) => p.stock_qty > 0);
-                              if (inStock.length === 0) {
-                                toast("No in-stock items to add", { type: "warning" });
-                                return;
-                              }
-                              addKit({
-                                kitId: `ai-custom-${msg.id}`,
-                                kitName: "AI Custom Kit",
-                                discountPercent: 0,
-                                requiredProductIds: inStock.map((p) => p.id),
-                                items: inStock.map((p) => ({
-                                  productId: p.id,
-                                  slug: p.slug,
-                                  name: p.name,
-                                  sku: p.sku,
-                                  pricePaise: p.price_paise,
-                                  mrpPaise: p.mrp_paise,
-                                  gstRate: Number(p.gst_rate ?? 18),
-                                  imageUrl: p.product_images?.[0]?.url ?? null,
-                                  stockQty: p.stock_qty,
-                                  quantity: 1,
-                                  kitIsRequired: true,
-                                })),
-                              });
-                              toast(`Added ${inStock.length} parts as AI Custom Kit`, {
-                                type: "success",
-                              });
-                              setDrawerOpen(true);
-                            }}
-                          >
-                            <ShoppingCart className="h-3.5 w-3.5" />
-                            Add All to Cart
-                          </Button>
+                          {isShopLive ? (
+                            <>
+                              <Link
+                                href="/kits/build"
+                                className="rounded-lg border border-border bg-surface px-2.5 py-1 font-medium text-text hover:border-primary"
+                              >
+                                Customize
+                              </Link>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ai"
+                                onClick={() => {
+                                  const inStock = msg.products!.filter((p) => p.stock_qty > 0);
+                                  if (inStock.length === 0) {
+                                    toast("No in-stock items to add", { type: "warning" });
+                                    return;
+                                  }
+                                  addKit({
+                                    kitId: `ai-custom-${msg.id}`,
+                                    kitName: "AI Custom Kit",
+                                    discountPercent: 0,
+                                    requiredProductIds: inStock.map((p) => p.id),
+                                    items: inStock.map((p) => ({
+                                      productId: p.id,
+                                      slug: p.slug,
+                                      name: p.name,
+                                      sku: p.sku,
+                                      pricePaise: p.price_paise,
+                                      mrpPaise: p.mrp_paise,
+                                      gstRate: Number(p.gst_rate ?? 18),
+                                      imageUrl: p.product_images?.[0]?.url ?? null,
+                                      stockQty: p.stock_qty,
+                                      quantity: 1,
+                                      kitIsRequired: true,
+                                    })),
+                                  });
+                                  toast(`Added ${inStock.length} parts as AI Custom Kit`, {
+                                    type: "success",
+                                  });
+                                  setDrawerOpen(true);
+                                }}
+                              >
+                                <ShoppingCart className="h-3.5 w-3.5" />
+                                Add All to Cart
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <NotifyMeButton
+                                productIds={msg.products.map((p) => p.id)}
+                                source="ai-chat"
+                                label="Notify me"
+                                className="rounded-lg border border-border bg-surface px-2.5 py-1 font-medium text-text hover:border-primary"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ai"
+                                data-testid="ai-add-all-parts-list"
+                                onClick={() => {
+                                  for (const p of msg.products!) {
+                                    addPartsItem({
+                                      productId: p.id,
+                                      slug: p.slug,
+                                      name: p.name,
+                                      sku: p.sku,
+                                      category: p.categories?.name ?? null,
+                                      imageUrl: p.product_images?.[0]?.url ?? null,
+                                      specSummary: p.short_description || null,
+                                    });
+                                  }
+                                  toast(`Added ${msg.products!.length} parts to your parts list`, {
+                                    type: "success",
+                                  });
+                                }}
+                              >
+                                <ListPlus className="h-3.5 w-3.5" />
+                                Add all to my parts list
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </div>
                     )}

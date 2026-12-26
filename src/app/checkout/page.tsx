@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { isEffectiveShopLive } from "@/lib/shop-mode.server";
 import { CheckoutClient } from "@/components/checkout/checkout-client";
 import type { Address } from "@/types/domain";
 
@@ -12,6 +13,9 @@ async function CheckoutContent({
   searchParams: Promise<{ coupon?: string }>;
 }) {
   await connection();
+  if (!(await isEffectiveShopLive())) {
+    redirect("/shop?notice=coming_soon");
+  }
   const { user } = await getCurrentUserAndProfile();
   if (!user) {
     redirect("/sign-in?next=/checkout");

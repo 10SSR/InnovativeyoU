@@ -468,9 +468,9 @@ function buildLayoutOrFlowScene(step: GuideStep, kind: "layout" | "flow"): Diagr
 function buildAssemblyScene(step: GuideStep): DiagramScene {
   const width = 860;
   const callouts = step.diagram.callouts ?? [];
-  const caption = `After step ${step.n}: this is how your wiring looks now. Schematic-style diagram, not a photo.`;
+  const caption = `Step ${step.n}: mechanical layout & placement check. Verify fit before tightening fasteners.`;
   if (callouts.length === 0) {
-    return buildFallbackBoxScene(step, "assembly", "Mechanical assembly", caption);
+    return buildFallbackBoxScene(step, "assembly", step.title || "Assembly placement", caption);
   }
 
   const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title)];

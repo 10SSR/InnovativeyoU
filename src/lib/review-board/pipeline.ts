@@ -85,7 +85,7 @@ function buildBlockedFallbackMessage(
     .filter(Boolean);
 
   const lines: string[] = [
-    "I paused this answer before releasing it because our safety checks flagged something that needs to be fixed first:",
+    "**Released with limits:** I withheld the unverified wiring section for these reasons:",
     "",
     ...friendlyIssues.map((b) => `- ${b}`),
   ];
@@ -93,11 +93,6 @@ function buildBlockedFallbackMessage(
   if (cautions.length > 0) {
     lines.push("", "**Safety reminders:**", ...cautions.map((c) => `- ${c}`));
   }
-
-  lines.push(
-    "",
-    "Tap **Try again** below and I'll rebuild it with these fixes applied."
-  );
 
   return lines.join("\n");
 }

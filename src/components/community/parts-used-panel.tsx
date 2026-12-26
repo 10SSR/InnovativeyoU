@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, PackageCheck, AlertCircle } from "lucide-react";
+import { ShoppingCart, PackageCheck, AlertCircle, ListPlus } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
+import { usePartsListStore } from "@/stores/parts-list-store";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { formatINR } from "@/lib/utils/format";
 import { toast } from "@/components/ui/toast";
 import type { ResolvedPartUsed } from "@/types/community";
@@ -14,14 +16,46 @@ export function PartsUsedPanel({
   parts: ResolvedPartUsed[];
   postId: string;
 }) {
+  const isShopLive = useIsShopLive();
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
+  const addPartsItem = usePartsListStore((s) => s.addItem);
 
   if (!parts || parts.length === 0) return null;
 
   const availableInStock = parts.filter(
     (p) => p.available && p.productId && (p.stockQty ?? 0) > 0
   );
+
+  const addSingleToPartsList = (part: ResolvedPartUsed) => {
+    const id = part.productId || part.sku;
+    addPartsItem({
+      productId: id,
+      slug: part.slug ?? "",
+      name: part.name || part.sku,
+      sku: part.sku,
+      imageUrl: part.imageUrl ?? null,
+      quantity: part.qty,
+      notes: part.note ?? "",
+    });
+    toast(`Added ${part.qty} × ${part.name || part.sku} to your parts list`, { type: "success" });
+  };
+
+  const addAllToPartsList = () => {
+    for (const part of parts) {
+      const id = part.productId || part.sku;
+      addPartsItem({
+        productId: id,
+        slug: part.slug ?? "",
+        name: part.name || part.sku,
+        sku: part.sku,
+        imageUrl: part.imageUrl ?? null,
+        quantity: part.qty,
+        notes: part.note ?? "",
+      });
+    }
+    toast(`Added ${parts.length} part(s) to your parts list`, { type: "success" });
+  };
 
   const addSingle = (part: ResolvedPartUsed) => {
     if (!part.available || !part.productId || !part.slug || !part.name) return;
@@ -76,15 +110,27 @@ export function PartsUsedPanel({
           <PackageCheck className="h-4 w-4 text-accent" aria-hidden="true" />
           Parts used ({parts.length})
         </div>
-        {availableInStock.length > 0 && (
+        {isShopLive ? (
+          availableInStock.length > 0 && (
+            <button
+              type="button"
+              onClick={addAll}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-fg hover:opacity-90"
+              data-testid={`community-parts-add-all-${postId}`}
+            >
+              <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+              Add all to cart
+            </button>
+          )
+        ) : (
           <button
             type="button"
-            onClick={addAll}
+            onClick={addAllToPartsList}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-fg hover:opacity-90"
-            data-testid={`community-parts-add-all-${postId}`}
+            data-testid={`community-parts-add-all-list-${postId}`}
           >
-            <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-            Add all to cart
+            <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add all to my parts list
           </button>
         )}
       </div>
@@ -113,15 +159,19 @@ export function PartsUsedPanel({
                 )}
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                   <span>Qty: {part.qty}</span>
-                  {part.available && typeof part.pricePaise === "number" && (
+                  {isShopLive && part.available && typeof part.pricePaise === "number" && (
                     <span className="font-semibold text-text">
                       {formatINR(part.pricePaise)}
                     </span>
                   )}
-                  {part.available && (
-                    <span className={inStock ? "text-success" : "text-warning"}>
-                      {inStock ? "In stock" : "Out of stock"}
-                    </span>
+                  {isShopLive ? (
+                    part.available && (
+                      <span className={inStock ? "text-success" : "text-warning"}>
+                        {inStock ? "In stock" : "Out of stock"}
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-amber-600 dark:text-amber-400">Coming soon</span>
                   )}
                 </div>
                 {part.note && (
@@ -129,16 +179,29 @@ export function PartsUsedPanel({
                 )}
               </div>
 
-              {part.available && inStock && (
+              {isShopLive ? (
+                part.available && inStock && (
+                  <button
+                    type="button"
+                    onClick={() => addSingle(part)}
+                    className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-text hover:bg-bg"
+                    aria-label={`Add ${part.name} to cart`}
+                    data-testid={`community-part-add-${part.sku}`}
+                  >
+                    <ShoppingCart className="h-4 w-4 sm:mr-1" aria-hidden="true" />
+                    <span className="hidden sm:inline">Add</span>
+                  </button>
+                )
+              ) : (
                 <button
                   type="button"
-                  onClick={() => addSingle(part)}
-                  className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-text hover:bg-bg"
-                  aria-label={`Add ${part.name} to cart`}
-                  data-testid={`community-part-add-${part.sku}`}
+                  onClick={() => addSingleToPartsList(part)}
+                  className="flex min-h-[36px] shrink-0 items-center justify-center gap-1 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-text hover:bg-bg"
+                  aria-label={`Add ${part.name || part.sku} to my parts list`}
+                  data-testid={`community-part-add-list-${part.sku}`}
                 >
-                  <ShoppingCart className="h-4 w-4 sm:mr-1" aria-hidden="true" />
-                  <span className="hidden sm:inline">Add</span>
+                  <ListPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Add to list</span>
                 </button>
               )}
             </li>
@@ -146,7 +209,9 @@ export function PartsUsedPanel({
         })}
       </ul>
       <p className="mt-2 text-[11px] text-muted">
-        Prices and stock are pulled live from the InnovativeyoU catalogue.
+        {isShopLive
+          ? "Prices and stock are pulled live from the InnovativeyoU catalogue."
+          : "Our shop is coming soon. Add these parts to your personal parts list to track specs."}
       </p>
     </div>
   );

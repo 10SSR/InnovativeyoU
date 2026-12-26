@@ -16,7 +16,11 @@ import {
   type FilterSort,
   type FilterState,
 } from "@/lib/search/filters";
-import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
+import { calculateDiscountPercent } from "@/lib/utils/format";
+import { getDisplayPrice } from "@/lib/shop-mode";
+import { useShopMode } from "@/components/shop/shop-mode-provider";
+import { ComingSoonBanner } from "@/components/shop/coming-soon-banner";
+import { AddToPartsListButton } from "@/components/shop/add-to-parts-list-button";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -78,6 +82,8 @@ export function CatalogueView({
   total?: number;
   searchParams: Record<string, string | undefined>;
 }) {
+  const shopMode = useShopMode();
+  const isLive = shopMode === "live";
   const [indexItems, setIndexItems] = useState<SearchIndexItem[] | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [nlPrompt, setNlPrompt] = useState("");
@@ -221,7 +227,7 @@ export function CatalogueView({
         onRemove: () => updateFilters({ ...filters, inStockOnly: true }),
       });
     }
-    if (filters.minPricePaise !== undefined || filters.maxPricePaise !== undefined) {
+    if (isLive && (filters.minPricePaise !== undefined || filters.maxPricePaise !== undefined)) {
       const min = filters.minPricePaise ? `₹${Math.round(filters.minPricePaise / 100)}` : "₹0";
       const max = filters.maxPricePaise ? `₹${Math.round(filters.maxPricePaise / 100)}` : "Any";
       chips.push({
@@ -315,6 +321,7 @@ export function CatalogueView({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+      <ComingSoonBanner showNotifyForm source="shop-catalogue" />
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold">{title}</h1>
@@ -406,8 +413,8 @@ export function CatalogueView({
                 className="h-8 rounded-lg border border-border bg-bg px-2.5 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="relevance">Relevance</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
+                {isLive && <option value="price_asc">Price: Low to High</option>}
+                {isLive && <option value="price_desc">Price: High to Low</option>}
                 <option value="popularity">Popularity</option>
                 <option value="newest">Newest</option>
                 <option value="rating">Customer Rating</option>
@@ -512,40 +519,70 @@ export function CatalogueView({
                     </Link>
 
                     <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
-                      <div>
-                        <span className="font-heading text-lg font-bold text-text">
-                          {formatINR(item.pricePaise)}
-                        </span>
-                        <div className="text-[11px]">
-                          {item.inStock ? (
-                            <span className="text-success">In Stock</span>
-                          ) : (
-                            <span className="text-danger">Out of Stock</span>
-                          )}
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        disabled={!item.inStock}
-                        onClick={() => {
-                          addItem({
-                            productId: item.entityId,
-                            slug: item.slug,
-                            name: item.name,
-                            sku: item.sku,
-                            pricePaise: item.pricePaise,
-                            mrpPaise: item.mrpPaise,
-                            gstRate: 18,
-                            imageUrl: item.imageUrl,
-                            stockQty: item.stockQty,
-                          });
-                          toast("Added to cart", { description: item.name, type: "success" });
-                          setDrawerOpen(true);
-                        }}
-                      >
-                        <ShoppingCart className="h-3.5 w-3.5" />
-                        Add
-                      </Button>
+                      {(() => {
+                        const displayPrice = getDisplayPrice(
+                          { price_paise: item.pricePaise, mrp_paise: item.mrpPaise, priceVerified: false },
+                          shopMode
+                        );
+                        if (isLive && displayPrice) {
+                          return (
+                            <>
+                              <div>
+                                <span className="font-heading text-lg font-bold text-text">
+                                  {displayPrice.formatted}
+                                </span>
+                                <div className="text-[11px]">
+                                  {item.inStock ? (
+                                    <span className="text-success">In Stock</span>
+                                  ) : (
+                                    <span className="text-danger">Out of Stock</span>
+                                  )}
+                                </div>
+                              </div>
+                              <Button
+                                size="sm"
+                                disabled={!item.inStock}
+                                onClick={() => {
+                                  addItem({
+                                    productId: item.entityId,
+                                    slug: item.slug,
+                                    name: item.name,
+                                    sku: item.sku,
+                                    pricePaise: item.pricePaise,
+                                    mrpPaise: item.mrpPaise,
+                                    gstRate: 18,
+                                    imageUrl: item.imageUrl,
+                                    stockQty: item.stockQty,
+                                  });
+                                  toast("Added to cart", { description: item.name, type: "success" });
+                                  setDrawerOpen(true);
+                                }}
+                              >
+                                <ShoppingCart className="h-3.5 w-3.5" />
+                                Add
+                              </Button>
+                            </>
+                          );
+                        }
+                        return (
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <Badge variant="warning">Coming soon</Badge>
+                            <AddToPartsListButton
+                              compact
+                              label="Add to list"
+                              item={{
+                                productId: item.entityId,
+                                slug: item.slug,
+                                name: item.name,
+                                sku: item.sku,
+                                category: item.categoryName || null,
+                                imageUrl: item.imageUrl,
+                                specSummary: item.shortDescription || null,
+                              }}
+                            />
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

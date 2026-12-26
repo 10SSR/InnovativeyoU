@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Truck, Bell, Users, Info } from "lucide-react";
 import type { Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -24,6 +25,7 @@ function estimateDeliveryDays(pincode: string): string | null {
 }
 
 export function ProductExtrasWidget({ product }: { product: Product }) {
+  const isShopLive = useIsShopLive();
   const [pincode, setPincode] = useState("");
   const [deliveryMsg, setDeliveryMsg] = useState<string | null>(null);
   const [alertLoading, setAlertLoading] = useState(false);
@@ -167,15 +169,23 @@ export function ProductExtrasWidget({ product }: { product: Product }) {
       {quoteOpen && (
         <div className="rounded-2xl border border-border bg-surface p-4 space-y-3 text-xs">
           <div className="flex flex-wrap gap-2">
-            <span className="rounded-lg bg-surface-2 px-2.5 py-1">
-              10+ units: <strong>{formatINR(Math.round(product.price_paise * 0.95))}</strong>
-            </span>
-            <span className="rounded-lg bg-surface-2 px-2.5 py-1">
-              25+ units: <strong>{formatINR(Math.round(product.price_paise * 0.9))}</strong>
-            </span>
-            <span className="rounded-lg bg-surface-2 px-2.5 py-1">
-              50+ units: <strong>{formatINR(Math.round(product.price_paise * 0.85))}</strong>
-            </span>
+            {isShopLive ? (
+              <>
+                <span className="rounded-lg bg-surface-2 px-2.5 py-1">
+                  10+ units: <strong>{formatINR(Math.round(product.price_paise * 0.95))}</strong>
+                </span>
+                <span className="rounded-lg bg-surface-2 px-2.5 py-1">
+                  25+ units: <strong>{formatINR(Math.round(product.price_paise * 0.9))}</strong>
+                </span>
+                <span className="rounded-lg bg-surface-2 px-2.5 py-1">
+                  50+ units: <strong>{formatINR(Math.round(product.price_paise * 0.85))}</strong>
+                </span>
+              </>
+            ) : (
+              <span className="rounded-lg bg-surface-2 px-2.5 py-1 font-medium text-warning">
+                Pricing coming soon — submit a request for updates
+              </span>
+            )}
           </div>
           <form onSubmit={handleSubmitQuote} className="grid gap-2 sm:grid-cols-2">
             <Input

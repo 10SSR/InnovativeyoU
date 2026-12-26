@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Layers, ArrowRight, Wrench, Clock, PlusCircle } from "lucide-react";
 import type { Kit, KitItem } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
+import { ComingSoonBanner } from "@/components/shop/coming-soon-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +16,7 @@ export function KitsCatalogueClient({
 }: {
   kits: (Kit & { kit_items: KitItem[] })[];
 }) {
+  const isShopLive = useIsShopLive();
   const [projectType, setProjectType] = useState<string>("all");
   const [level, setLevel] = useState<string>("all");
   const [sizeClass, setSizeClass] = useState<string>("all");
@@ -229,19 +232,25 @@ export function KitsCatalogueClient({
                 </div>
 
                 <div className="flex items-baseline justify-between border-t border-border/60 pt-3">
-                  <div>
-                    <span className="font-heading text-xl font-bold text-text">
-                      {formatINR(kit.computed_price_paise ?? 0)}
-                    </span>
-                    {(kit.computed_separate_paise ?? 0) > (kit.computed_price_paise ?? 0) && (
-                      <span className="ml-2 text-xs text-muted line-through">
-                        {formatINR(kit.computed_separate_paise ?? 0)}
+                  {isShopLive ? (
+                    <>
+                      <div>
+                        <span className="font-heading text-xl font-bold text-text">
+                          {formatINR(kit.computed_price_paise ?? 0)}
+                        </span>
+                        {(kit.computed_separate_paise ?? 0) > (kit.computed_price_paise ?? 0) && (
+                          <span className="ml-2 text-xs text-muted line-through">
+                            {formatINR(kit.computed_separate_paise ?? 0)}
+                          </span>
+                        )}
+                      </div>
+                      <span className={`text-xs ${kit.in_stock ? "text-success" : "text-warning"}`}>
+                        {kit.in_stock ? "In Stock" : "Partial Stock"}
                       </span>
-                    )}
-                  </div>
-                  <span className={`text-xs ${kit.in_stock ? "text-success" : "text-warning"}`}>
-                    {kit.in_stock ? "In Stock" : "Partial Stock"}
-                  </span>
+                    </>
+                  ) : (
+                    <Badge variant="warning">Coming soon</Badge>
+                  )}
                 </div>
 
                 <Link href={`/kits/${kit.slug}`} className="block">

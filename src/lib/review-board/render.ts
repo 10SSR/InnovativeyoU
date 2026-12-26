@@ -34,8 +34,12 @@ export function renderDraftToMarkdown(
   }
 
   if (draft.parts.length > 0) {
+    const shopLive = (process.env.SHOP_MODE ?? process.env.NEXT_PUBLIC_SHOP_MODE) === "live";
     const rows = draft.parts.map((p) => {
       const skuCell = p.sku ? `\`${p.sku}\`` : "—";
+      if (!shopLive) {
+        return `| ${p.qty}x | ${p.name} | ${p.role} | ${skuCell} | Coming soon |`;
+      }
       const priceCell =
         p.priceInr != null && p.priceInr > 0 ? `₹${p.priceInr}` : "—";
       const availCell =
@@ -51,8 +55,12 @@ export function renderDraftToMarkdown(
     sections.push(
       [
         "### Parts List",
-        "| Qty | Part | Role | SKU | Price | Status |",
-        "| --- | --- | --- | --- | --- | --- |",
+        shopLive
+          ? "| Qty | Part | Role | SKU | Price | Status |"
+          : "| Qty | Part | Role | SKU | Status |",
+        shopLive
+          ? "| --- | --- | --- | --- | --- | --- |"
+          : "| --- | --- | --- | --- | --- |",
         ...rows,
       ].join("\n")
     );

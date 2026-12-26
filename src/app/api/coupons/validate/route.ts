@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { requireShopLiveResponse } from "@/lib/shop-mode.server";
 
 const schema = z.object({
   code: z.string().min(2).max(40),
@@ -8,6 +9,9 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

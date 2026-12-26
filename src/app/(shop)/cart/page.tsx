@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import {
   Trash2,
   Plus,
@@ -118,6 +120,14 @@ function CartPageRow({
 }
 
 export default function CartPage() {
+  const isShopLive = useIsShopLive();
+  const router = useRouter();
+  useEffect(() => {
+    if (!isShopLive) {
+      router.replace("/shop?notice=coming_soon");
+    }
+  }, [isShopLive, router]);
+
   const {
     items,
     lastRemovedItem,
@@ -163,6 +173,26 @@ export default function CartPage() {
       setCheckingCoupon(false);
     }
   };
+
+  if (!isShopLive) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center px-4 text-center">
+        <ShoppingBag className="h-12 w-12 text-muted/50 mb-3" />
+        <h1 className="font-heading text-2xl font-bold">Our shop is coming soon</h1>
+        <p className="mt-2 text-sm text-muted">
+          You can browse parts and build your personal parts list now.
+        </p>
+        <div className="mt-6 flex gap-3">
+          <Link href="/shop">
+            <Button>Browse Parts</Button>
+          </Link>
+          <Link href="/parts-list">
+            <Button variant="outline">My parts list</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (

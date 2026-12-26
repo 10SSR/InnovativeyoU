@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { Kit, KitItem, Product } from "@/types/domain";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import { useCartStore } from "@/stores/cart-store";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,8 @@ export function KitDetailClient({
     }))
     .filter((entry): entry is { item: KitItem; product: Product } => Boolean(entry.product));
 
-  const hasPlaceholderRequired = activeItems.some(
+  const isShopLive = useIsShopLive();
+  const hasPlaceholderRequired = !isShopLive || activeItems.some(
     ({ item, product }) =>
       !item.is_optional &&
       (Boolean(product.is_placeholder) ||
@@ -277,7 +279,9 @@ export function KitDetailClient({
                     >
                       <span className="capitalize">{v.performanceTier ?? v.level}</span>
                       {v.sizeClass && v.sizeClass !== "any" ? ` (${v.sizeClass})` : ""}
-                      {v.computed_price_paise ? ` • ${formatINR(v.computed_price_paise)}` : ""}
+                      {isShopLive && v.computed_price_paise
+                        ? ` • ${formatINR(v.computed_price_paise)}`
+                        : ""}
                     </Link>
                   );
                 })}
@@ -295,7 +299,9 @@ export function KitDetailClient({
                   <Badge variant="warning">Coming soon</Badge>
                 </div>
                 <p className="text-xs text-muted">
-                  One or more required parts are being sourced. Price will appear automatically once all parts have verified supplier pricing &amp; stock.
+                  {isShopLive
+                    ? "One or more required parts are being sourced. Price will appear automatically once all parts have verified supplier pricing & stock."
+                    : "Our shop is coming soon. You can view every part in this kit and save them to your personal parts list."}
                 </p>
               </div>
             ) : (
@@ -492,14 +498,18 @@ export function KitDetailClient({
                     >
                       {options.map((opt) => (
                         <option key={opt.id} value={opt.id}>
-                          {opt.name} ({formatINR(opt.price_paise)})
+                          {isShopLive ? `${opt.name} (${formatINR(opt.price_paise)})` : opt.name}
                         </option>
                       ))}
                     </select>
                   )}
 
-                  <span className="font-mono font-semibold w-20 text-right">
-                    {isExcluded ? "—" : formatINR(product.price_paise * item.quantity)}
+                  <span className="font-mono font-semibold w-24 text-right text-xs">
+                    {isExcluded
+                      ? "—"
+                      : isShopLive
+                        ? formatINR(product.price_paise * item.quantity)
+                        : "Coming soon"}
                   </span>
                 </div>
               </div>

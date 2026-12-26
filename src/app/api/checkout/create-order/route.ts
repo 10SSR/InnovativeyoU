@@ -4,6 +4,8 @@ import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getRazorpayClient } from "@/lib/payments/razorpay";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { requireShopLiveResponse } from "@/lib/shop-mode.server";
+import { isPriceVerified } from "@/lib/shop-mode";
 
 const createOrderSchema = z.object({
   items: z
@@ -31,6 +33,9 @@ const createOrderSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const ip = getClientIp(request);
   if (!(await checkRateLimit(`checkout:${ip}`, 15, 60))) {
     return NextResponse.json({ error: "Too many checkout attempts" }, { status: 429 });
@@ -112,6 +117,15 @@ export async function POST(request: Request) {
     const prod = doc.data()!;
     if (!prod.is_active) {
       return NextResponse.json({ error: `${prod.name} is no longer available` }, { status: 400 });
+    }
+    if (!isPriceVerified(prod)) {
+      return NextResponse.json(
+        {
+          error: "price_unverified",
+          message: `${prod.name} does not have a verified price yet and cannot be purchased.`,
+        },
+        { status: 403 }
+      );
     }
     if ((prod.stock_qty ?? 0) < reqItem.quantity) {
       return NextResponse.json(

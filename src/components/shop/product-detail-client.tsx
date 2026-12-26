@@ -17,7 +17,12 @@ import {
 } from "lucide-react";
 import { CategoryIcon } from "./category-icon";
 import type { Kit, Product } from "@/types/domain";
-import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
+import { calculateDiscountPercent } from "@/lib/utils/format";
+import { getDisplayPrice } from "@/lib/shop-mode";
+import { useShopMode } from "@/components/shop/shop-mode-provider";
+import { AddToPartsListButton } from "@/components/shop/add-to-parts-list-button";
+import { NotifyMeForm } from "@/components/shop/notify-me-button";
+import { ComingSoonBanner } from "@/components/shop/coming-soon-banner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,9 +65,15 @@ export function ProductDetailClient({
   const [revBody, setRevBody] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  const discount = calculateDiscountPercent(product.mrp_paise, product.price_paise);
-  const inStock = product.stock_qty > 0;
-  const isComingSoon = !inStock && product.availability === "coming_soon";
+  const shopMode = useShopMode();
+  const isLive = shopMode === "live";
+  const displayPrice = getDisplayPrice(product, shopMode);
+  const discount = displayPrice
+    ? calculateDiscountPercent(displayPrice.mrpPaise, displayPrice.pricePaise)
+    : 0;
+  const inStock = isLive && displayPrice !== null && product.stock_qty > 0;
+  const isComingSoon =
+    !isLive || displayPrice === null || (!inStock && product.availability === "coming_soon");
   const elec = product.product_electrical;
   const [notifyEmail, setNotifyEmail] = useState("");
   const [notifying, setNotifying] = useState(false);
@@ -237,74 +248,117 @@ export function ProductDetailClient({
             </div>
           )}
 
-          <div className="rounded-2xl border border-border bg-surface p-5 space-y-3">
-            <div className="flex flex-wrap items-baseline gap-3">
-              <span className="font-heading text-3xl font-bold">
-                {formatINR(product.price_paise)}
-              </span>
-              {product.mrp_paise > product.price_paise && (
-                <span className="text-base text-muted line-through">
-                  {formatINR(product.mrp_paise)}
-                </span>
-              )}
-              {discount > 0 && <Badge variant="accent">{discount}% OFF</Badge>}
-            </div>
-            <p className="text-xs text-muted">
-              Inclusive of all taxes ({Number(product.gst_rate)}% GST) &bull; GST invoice provided
-            </p>
-
-            <div className="flex items-center gap-2">
-              {inStock ? (
-                <Badge variant={product.stock_qty <= 5 ? "warning" : "success"}>
-                  {product.stock_qty <= 5 ? (
-                    <>
-                      <AlertTriangle className="h-3 w-3" /> Low Stock ({product.stock_qty} left)
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-3 w-3" /> In Stock ({product.stock_qty} units)
-                    </>
+          <div className="rounded-2xl border border-border bg-surface p-5 space-y-3" data-testid="product-buy-box">
+            {isLive && displayPrice ? (
+              <>
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <span className="font-heading text-3xl font-bold">
+                    {displayPrice.formatted}
+                  </span>
+                  {displayPrice.mrpFormatted && (
+                    <span className="text-base text-muted line-through">
+                      {displayPrice.mrpFormatted}
+                    </span>
                   )}
-                </Badge>
-              ) : isComingSoon ? (
-                <Badge variant="warning">Coming soon</Badge>
-              ) : (
-                <Badge variant="danger">Out of Stock</Badge>
-              )}
-            </div>
+                  {discount > 0 && <Badge variant="accent">{discount}% OFF</Badge>}
+                </div>
+                <p className="text-xs text-muted">
+                  Inclusive of all taxes ({Number(product.gst_rate)}% GST) &bull; GST invoice provided
+                </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <div className="flex items-center rounded-xl border border-border bg-bg">
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.max(1, q - 1))}
-                  className="px-3 py-2 text-sm hover:text-primary"
-                  aria-label="Decrease quantity"
-                >
-                  -
-                </button>
-                <span className="w-8 text-center font-mono text-sm">{qty}</span>
-                <button
-                  type="button"
-                  onClick={() => setQty((q) => Math.min(Math.max(1, product.stock_qty), q + 1))}
-                  className="px-3 py-2 text-sm hover:text-primary"
-                  aria-label="Increase quantity"
-                >
-                  +
-                </button>
+                <div className="flex items-center gap-2">
+                  {inStock ? (
+                    <Badge variant={product.stock_qty <= 5 ? "warning" : "success"}>
+                      {product.stock_qty <= 5 ? (
+                        <>
+                          <AlertTriangle className="h-3 w-3" /> Low Stock ({product.stock_qty} left)
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" /> In Stock ({product.stock_qty} units)
+                        </>
+                      )}
+                    </Badge>
+                  ) : (
+                    <Badge variant="danger">Out of Stock</Badge>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <div className="flex items-center rounded-xl border border-border bg-bg">
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      className="px-3 py-2 text-sm hover:text-primary"
+                      aria-label="Decrease quantity"
+                    >
+                      -
+                    </button>
+                    <span className="w-8 text-center font-mono text-sm">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.min(Math.max(1, product.stock_qty), q + 1))}
+                      className="px-3 py-2 text-sm hover:text-primary"
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
+
+                  <Button onClick={handleAddToCart} disabled={!inStock} className="flex-1">
+                    <ShoppingCart className="h-4 w-4" />
+                    {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
+                  </Button>
+
+                  <Button type="button" variant="outline" size="icon" onClick={handleWishlist} aria-label="Save to wishlist">
+                    <Heart className="h-4 w-4" />
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <ComingSoonBanner source={`product:${product.slug}`} />
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning" data-testid="product-detail-coming-soon">
+                    Coming soon
+                  </Badge>
+                  {product.categories?.name && (
+                    <span className="text-xs text-muted">{product.categories.name}</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <AddToPartsListButton
+                    item={{
+                      productId: product.id,
+                      slug: product.slug,
+                      name: product.name,
+                      sku: product.sku,
+                      category: product.categories?.name ?? null,
+                      imageUrl: images[0]?.url ?? null,
+                      specSummary: product.short_description || null,
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                  />
+                  <Button type="button" variant="outline" size="icon" onClick={handleWishlist} aria-label="Save to wishlist">
+                    <Heart className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className="rounded-xl border border-border bg-bg p-3.5 space-y-2">
+                  <p className="text-xs font-semibold flex items-center gap-1.5 text-text">
+                    <Bell className="h-3.5 w-3.5 text-primary" />
+                    Notify me when it&apos;s available
+                  </p>
+                  <NotifyMeForm
+                    productIds={[product.id]}
+                    defaultCategories={product.categories?.name ? [product.categories.name] : []}
+                    source={`product:${product.slug}`}
+                    compact
+                  />
+                </div>
               </div>
+            )}
 
-              <Button onClick={handleAddToCart} disabled={!inStock} className="flex-1">
-                <ShoppingCart className="h-4 w-4" />
-                {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
-              </Button>
-
-              <Button type="button" variant="outline" size="icon" onClick={handleWishlist} aria-label="Save to wishlist">
-                <Heart className="h-4 w-4" />
-              </Button>
-            </div>
-
-            {!inStock && (
+            {isLive && !inStock && (
               <form onSubmit={handleNotifyMe} className="rounded-xl border border-border bg-bg p-3 space-y-2">
                 <p className="text-xs font-medium flex items-center gap-1.5">
                   <Bell className="h-3.5 w-3.5 text-primary" />
@@ -496,16 +550,21 @@ export function ProductDetailClient({
                 <CardTitle className="text-base">Compatible &amp; Accessories</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                {compatibles.map((r) => (
-                  <Link
-                    key={r.related.id}
-                    href={`/products/${r.related.slug}`}
-                    className="flex items-center justify-between rounded-xl border border-border bg-bg p-2.5 text-xs hover:border-primary"
-                  >
-                    <span className="font-medium truncate pr-2">{r.related.name}</span>
-                    <span className="font-mono text-primary">{formatINR(r.related.price_paise)}</span>
-                  </Link>
-                ))}
+                {compatibles.map((r) => {
+                  const rp = getDisplayPrice(r.related, shopMode);
+                  return (
+                    <Link
+                      key={r.related.id}
+                      href={`/products/${r.related.slug}`}
+                      className="flex items-center justify-between rounded-xl border border-border bg-bg p-2.5 text-xs hover:border-primary"
+                    >
+                      <span className="font-medium truncate pr-2">{r.related.name}</span>
+                      <span className="font-mono text-primary">
+                        {rp ? rp.formatted : "Coming soon"}
+                      </span>
+                    </Link>
+                  );
+                })}
               </CardContent>
             </Card>
           )}
@@ -515,16 +574,21 @@ export function ProductDetailClient({
                 <CardTitle className="text-base">Alternatives</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                {alternatives.map((r) => (
-                  <Link
-                    key={r.related.id}
-                    href={`/products/${r.related.slug}`}
-                    className="flex items-center justify-between rounded-xl border border-border bg-bg p-2.5 text-xs hover:border-primary"
-                  >
-                    <span className="font-medium truncate pr-2">{r.related.name}</span>
-                    <span className="font-mono text-primary">{formatINR(r.related.price_paise)}</span>
-                  </Link>
-                ))}
+                {alternatives.map((r) => {
+                  const rp = getDisplayPrice(r.related, shopMode);
+                  return (
+                    <Link
+                      key={r.related.id}
+                      href={`/products/${r.related.slug}`}
+                      className="flex items-center justify-between rounded-xl border border-border bg-bg p-2.5 text-xs hover:border-primary"
+                    >
+                      <span className="font-medium truncate pr-2">{r.related.name}</span>
+                      <span className="font-mono text-primary">
+                        {rp ? rp.formatted : "Coming soon"}
+                      </span>
+                    </Link>
+                  );
+                })}
               </CardContent>
             </Card>
           )}

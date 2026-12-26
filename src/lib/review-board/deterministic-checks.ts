@@ -1,6 +1,12 @@
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import type { CompatComponentInput } from "@/lib/compat/types";
 import { lookupPinout } from "@/lib/guides/pinouts";
+import {
+  isSafe3v3OutputTo5vLogicInput,
+  checkPowerPathCompleteness,
+  checkUnsupportedClaims,
+  checkRcVehiclePromises,
+} from "@/lib/quality/checks";
 import type {
   DeterministicCheckResult,
   DeterministicReport,
@@ -188,13 +194,21 @@ export function runDeterministicChecks(
     }
 
     // 5V sensor signal (e.g. HC-SR04 ECHO) into 3.3V MCU
+    // Signal-direction-aware: 3.3V OUTPUT (ESP32) -> 5V logic INPUT (L298N/TB6612) is NOT a mismatch!
+    const safe3v3To5vInput = isSafe3v3OutputTo5vLogicInput(
+      fromLabel,
+      w.from.pin,
+      toLabel,
+      w.to.pin
+    );
     const is5vTo3v3 =
-      ((SENSOR_5V_REGEX.test(fromLabel) || /\becho\b/i.test(w.from.pin) || wireV === 5) &&
+      !safe3v3To5vInput &&
+      (((SENSOR_5V_REGEX.test(fromLabel) || /\becho\b/i.test(w.from.pin) || wireV === 5) &&
         MCU_3V3_REGEX.test(toLabel) &&
         isSignal) ||
-      (MCU_3V3_REGEX.test(fromLabel) &&
-        /\becho\b/i.test(w.to.pin) &&
-        isSignal);
+        (MCU_3V3_REGEX.test(fromLabel) &&
+          /\becho\b/i.test(w.to.pin) &&
+          isSignal));
 
     if (is5vTo3v3 && !hasShifterPart && !noteHasFix) {
       voltageMismatchFound = true;
@@ -687,6 +701,14 @@ export function runDeterministicChecks(
       autoFixable: true,
     });
   }
+
+  // 10. Quality checks: power-path completeness, unsupported claims, RC promises
+  const powerPathRes = checkPowerPathCompleteness(draft);
+  if (powerPathRes.check.status !== "skipped") {
+    checks.push(powerPathRes.check);
+  }
+  checks.push(...checkUnsupportedClaims(draft));
+  checks.push(...checkRcVehiclePromises(options.userPrompt, draft));
 
   return summariseReport(checks);
 }

@@ -78,7 +78,18 @@ describe("Review Board Core Mechanics", () => {
     const md = renderDraftToMarkdown(draft);
     expect(md).toContain("| uno (GND) | hcsr04 (GND) | ground | 0V |");
     expect(md).toContain("`IYU-UNO`");
-    expect(md).toContain("₹499");
+    expect(md).not.toContain("₹499");
+    expect(md).toContain("Coming soon");
+
+    const prev = process.env.SHOP_MODE;
+    process.env.SHOP_MODE = "live";
+    try {
+      const liveMd = renderDraftToMarkdown(draft);
+      expect(liveMd).toContain("₹499");
+    } finally {
+      if (prev === undefined) delete process.env.SHOP_MODE;
+      else process.env.SHOP_MODE = prev;
+    }
   });
 
   it("Judge invariant: AI reviewer 'ok' NEVER overrides a deterministic fail", () => {

@@ -2,17 +2,25 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import type { Product } from "@/types/domain";
 import { ProductCard } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 
 export default function WishlistPage() {
+  const isShopLive = useIsShopLive();
+  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(true);
 
   useEffect(() => {
+    if (!isShopLive) {
+      router.replace("/parts-list");
+      return;
+    }
     fetch("/api/wishlist")
       .then(async (res) => {
         if (res.status === 401) {
@@ -26,7 +34,22 @@ export default function WishlistPage() {
         setProducts(items);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [isShopLive, router]);
+
+  if (!isShopLive) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-4 text-center">
+        <Heart className="h-10 w-10 text-muted/50 mb-3" />
+        <h1 className="font-heading text-2xl font-bold">Wishlist is coming soon</h1>
+        <p className="mt-1 text-sm text-muted">
+          Use My parts list to save components and specs while the shop is coming soon.
+        </p>
+        <Link href="/parts-list" className="mt-5">
+          <Button>Open My parts list</Button>
+        </Link>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

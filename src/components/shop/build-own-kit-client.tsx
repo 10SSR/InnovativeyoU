@@ -18,9 +18,11 @@ import {
 import type { Product } from "@/types/domain";
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { getCachedSearchState } from "@/lib/search/client-cache";
 import { matchesTypoTolerantText } from "@/lib/search/typo";
 import { useCartStore } from "@/stores/cart-store";
+import { usePartsListStore } from "@/stores/parts-list-store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,6 +82,8 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
   const [slotSearch, setSlotSearch] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const isShopLive = useIsShopLive();
+  const addPartsItem = usePartsListStore((s) => s.addItem);
   const addKit = useCartStore((s) => s.addKit);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
 
@@ -166,6 +170,21 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
   );
 
   const handleAddAllToCart = () => {
+    if (!isShopLive) {
+      for (const [, e] of selectedEntries) {
+        addPartsItem({
+          productId: e.product.id,
+          slug: e.product.slug,
+          name: e.product.name,
+          sku: e.product.sku,
+          imageUrl: e.product.product_images?.[0]?.url ?? null,
+          specSummary: e.product.short_description || null,
+          quantity: e.quantity,
+        });
+      }
+      toast(`Added ${selectedEntries.length} part(s) to your parts list`, { type: "success" });
+      return;
+    }
     if (selectedEntries.length === 0) {
       toast("Pick at least one component first", { type: "warning" });
       return;
@@ -291,9 +310,11 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
       <div className="rounded-2xl border border-border bg-surface p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <div>
-            <span className="text-xs text-muted block">Running Total</span>
+            <span className="text-xs text-muted block">
+              {isShopLive ? "Running Total" : "Pricing"}
+            </span>
             <span className="font-heading text-xl font-bold text-primary">
-              {formatINR(totalPaise)}
+              {isShopLive ? formatINR(totalPaise) : "Coming soon"}
             </span>
           </div>
           {totalWeightG > 0 && (
@@ -323,7 +344,9 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
           </Button>
           <Button onClick={handleAddAllToCart}>
             <ShoppingCart className="h-4 w-4" />
-            Add All to Cart ({selectedEntries.length})
+            {isShopLive
+              ? `Add All to Cart (${selectedEntries.length})`
+              : `Add all to my parts list (${selectedEntries.length})`}
           </Button>
         </div>
       </div>
@@ -363,7 +386,10 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
                     <div className="min-w-0">
                       <p className="truncate font-medium text-text">{chosen.product.name}</p>
                       <p className="text-muted font-mono">
-                        Qty {chosen.quantity} &bull; {formatINR(chosen.product.price_paise * chosen.quantity)}
+                        Qty {chosen.quantity} &bull;{" "}
+                        {isShopLive
+                          ? formatINR(chosen.product.price_paise * chosen.quantity)
+                          : "Coming soon"}
                       </p>
                     </div>
                     <button
@@ -450,7 +476,7 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
                       </div>
                       <div className="mt-3 flex items-center justify-between pt-2 border-t border-border/50">
                         <span className="font-mono text-sm font-bold">
-                          {formatINR(p.price_paise)}
+                          {isShopLive ? formatINR(p.price_paise) : "Coming soon"}
                         </span>
                         <Button
                           size="sm"

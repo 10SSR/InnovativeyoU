@@ -422,27 +422,38 @@ export function AdminProductsPanel({
                       </div>
                     </td>
                     <td className="py-2.5">
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          step={1}
-                          value={draftVal}
-                          onChange={(e) =>
-                            setPriceDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
-                          }
-                          className="w-20 rounded-lg border border-border bg-bg px-2 py-1 font-mono"
-                          aria-label={`Price in INR for ${p.name}`}
-                        />
-                        {dirtyPrice && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={savingPriceId === p.id}
-                            onClick={() => handleSavePrice(p)}
-                          >
-                            {savingPriceId === p.id ? "..." : "Save"}
-                          </Button>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={draftVal}
+                            onChange={(e) =>
+                              setPriceDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
+                            }
+                            className="w-20 rounded-lg border border-border bg-bg px-2 py-1 font-mono"
+                            aria-label={`Price in INR for ${p.name}`}
+                          />
+                          {dirtyPrice && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={savingPriceId === p.id}
+                              onClick={() => handleSavePrice(p)}
+                            >
+                              {savingPriceId === p.id ? "..." : "Save"}
+                            </Button>
+                          )}
+                        </div>
+                        {p.priceVerified ? (
+                          <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                            Verified price
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                            Unverified seed price
+                          </span>
                         )}
                       </div>
                     </td>

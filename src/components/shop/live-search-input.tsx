@@ -35,6 +35,7 @@ import {
   subscribeRecentSearches,
 } from "@/lib/search/recent";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
 
@@ -745,6 +746,7 @@ function DropdownKitRow({
   isActive: boolean;
   onSelect: () => void;
 }) {
+  const isShopLive = useIsShopLive();
   return (
     <button
       id={id}
@@ -796,7 +798,7 @@ function DropdownKitRow({
         </p>
       </div>
       <div className="text-right shrink-0">
-        {kit.availability === "coming_soon" || kit.pricePaise <= 0 ? (
+        {!isShopLive || kit.availability === "coming_soon" || kit.pricePaise <= 0 ? (
           <div className="text-xs font-semibold text-warning">Coming soon</div>
         ) : (
           <>
@@ -828,6 +830,7 @@ function DropdownProductRow({
   isActive: boolean;
   onSelect: () => void;
 }) {
+  const isShopLive = useIsShopLive();
   return (
     <button
       id={id}
@@ -855,13 +858,21 @@ function DropdownProductRow({
         <div className="flex items-center gap-2 text-xs text-muted">
           <span>{product.brand}</span>
           <span>&bull;</span>
-          <span className={product.inStock ? "text-success" : "text-danger"}>
-            {product.inStock ? "In Stock" : "Out of Stock"}
-          </span>
+          {isShopLive ? (
+            <span className={product.inStock ? "text-success" : "text-danger"}>
+              {product.inStock ? "In Stock" : "Out of Stock"}
+            </span>
+          ) : (
+            <span className="text-warning">Coming soon</span>
+          )}
         </div>
       </div>
       <div className="font-mono text-sm font-semibold text-text shrink-0">
-        {formatINR(product.pricePaise)}
+        {isShopLive ? (
+          formatINR(product.pricePaise)
+        ) : (
+          <span className="text-xs font-semibold text-warning">Coming soon</span>
+        )}
       </div>
     </button>
   );

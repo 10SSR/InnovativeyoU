@@ -23,6 +23,7 @@ export const serverEnvSchema = clientEnvSchema.extend({
         .filter(Boolean)
     ),
   SENTRY_DSN: z.string().optional().default(""),
+  SHOP_MODE: z.enum(["coming_soon", "live"]).optional().default("coming_soon"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

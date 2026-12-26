@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { runSmartSearch } from "@/lib/search/query";
 import { evaluateCompatibility } from "@/lib/compat/engine";
+import { isEffectiveShopLive } from "@/lib/shop-mode.server";
 import type { Product } from "@/types/domain";
 
 export const AI_TOOL_DECLARATIONS: FunctionDeclaration[] = [
@@ -120,6 +121,7 @@ export async function executeAiTool(
   collectedProducts: Map<string, Product>
 ): Promise<unknown> {
   const db = getAdminDb();
+  const shopLive = await isEffectiveShopLive();
 
   switch (name) {
     case "search_products": {
@@ -148,15 +150,28 @@ export async function executeAiTool(
         }
       }
 
-      return products.map((p) => ({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        slug: p.slug,
-        price_inr: p.price_paise / 100,
-        stock_qty: p.stock_qty,
-        short_description: p.short_description,
-      }));
+      return products.map((p) => {
+        if (!shopLive) {
+          return {
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            slug: p.slug,
+            price: "Coming soon",
+            availability: "coming_soon",
+            short_description: p.short_description,
+          };
+        }
+        return {
+          id: p.id,
+          sku: p.sku,
+          name: p.name,
+          slug: p.slug,
+          price_inr: p.priceVerified ? p.price_paise / 100 : null,
+          stock_qty: p.stock_qty,
+          short_description: p.short_description,
+        };
+      });
     }
 
     case "get_product_details": {
@@ -172,11 +187,22 @@ export async function executeAiTool(
       const doc = snap.docs[0]!;
       const product = { ...(doc.data() as Product), id: doc.id };
       collectedProducts.set(product.id, product);
+      if (!shopLive) {
+        return {
+          sku: product.sku,
+          name: product.name,
+          slug: product.slug,
+          price: "Coming soon",
+          availability: "coming_soon",
+          specs: product.product_specs ?? [],
+          electrical: product.product_electrical ?? null,
+        };
+      }
       return {
         sku: product.sku,
         name: product.name,
         slug: product.slug,
-        price_inr: product.price_paise / 100,
+        price_inr: product.priceVerified ? product.price_paise / 100 : null,
         stock_qty: product.stock_qty,
         specs: product.product_specs ?? [],
         electrical: product.product_electrical ?? null,
@@ -217,7 +243,18 @@ export async function executeAiTool(
       const slug = String(args.slug ?? "");
       const snap = await db.collection("kits").where("slug", "==", slug).limit(1).get();
       if (snap.empty) return { error: `Kit '${slug}' not found` };
-      return { id: snap.docs[0]!.id, ...snap.docs[0]!.data() };
+      const kitData = snap.docs[0]!.data();
+      if (!shopLive) {
+        const rest = { ...kitData };
+        delete rest.computed_price_paise;
+        delete rest.computed_separate_paise;
+        delete rest.price_paise;
+        delete rest.mrp_paise;
+        delete rest.in_stock;
+        delete rest.stock_qty;
+        return { id: snap.docs[0]!.id, ...rest, price: "Coming soon", availability: "coming_soon" };
+      }
+      return { id: snap.docs[0]!.id, ...kitData };
     }
 
     case "add_to_project": {

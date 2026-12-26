@@ -30,6 +30,8 @@ import {
   subscribeRecentSearches,
 } from "@/lib/search/recent";
 import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
+import { AddToPartsListButton } from "@/components/shop/add-to-parts-list-button";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -91,6 +93,7 @@ export function SearchClient({
   const [needsStep2, setNeedsStep2] = useState(false);
   const [isInterpreting, setIsInterpreting] = useState(false);
 
+  const isShopLive = useIsShopLive();
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
   const seqRef = useRef(0);
@@ -594,40 +597,61 @@ export function SearchClient({
                   </Link>
 
                   <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
-                    <div>
-                      <span className="font-heading text-lg font-bold text-text">
-                        {formatINR(p.pricePaise)}
-                      </span>
-                      <div className="text-[11px]">
-                        {p.inStock ? (
-                          <span className="text-success">In Stock</span>
-                        ) : (
-                          <span className="text-danger">Out of Stock</span>
-                        )}
+                    {isShopLive ? (
+                      <>
+                        <div>
+                          <span className="font-heading text-lg font-bold text-text">
+                            {formatINR(p.pricePaise)}
+                          </span>
+                          <div className="text-[11px]">
+                            {p.inStock ? (
+                              <span className="text-success">In Stock</span>
+                            ) : (
+                              <span className="text-danger">Out of Stock</span>
+                            )}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          disabled={!p.inStock}
+                          onClick={() => {
+                            addItem({
+                              productId: p.entityId,
+                              slug: p.slug,
+                              name: p.name,
+                              sku: p.sku,
+                              pricePaise: p.pricePaise,
+                              mrpPaise: p.mrpPaise,
+                              gstRate: 18,
+                              imageUrl: p.imageUrl,
+                              stockQty: p.stockQty,
+                            });
+                            toast("Added to cart", { description: p.name, type: "success" });
+                            setDrawerOpen(true);
+                          }}
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
+                      </>
+                    ) : (
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <Badge variant="warning">Coming soon</Badge>
+                        <AddToPartsListButton
+                          compact
+                          label="Add to list"
+                          item={{
+                            productId: p.entityId,
+                            slug: p.slug,
+                            name: p.name,
+                            sku: p.sku,
+                            category: p.categoryName || null,
+                            imageUrl: p.imageUrl,
+                            specSummary: p.shortDescription || null,
+                          }}
+                        />
                       </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      disabled={!p.inStock}
-                      onClick={() => {
-                        addItem({
-                          productId: p.entityId,
-                          slug: p.slug,
-                          name: p.name,
-                          sku: p.sku,
-                          pricePaise: p.pricePaise,
-                          mrpPaise: p.mrpPaise,
-                          gstRate: 18,
-                          imageUrl: p.imageUrl,
-                          stockQty: p.stockQty,
-                        });
-                        toast("Added to cart", { description: p.name, type: "success" });
-                        setDrawerOpen(true);
-                      }}
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      Add
-                    </Button>
+                    )}
                   </div>
                 </div>
               );

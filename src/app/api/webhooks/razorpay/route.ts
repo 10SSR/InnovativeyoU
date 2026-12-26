@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { verifyRazorpayWebhookSignature } from "@/lib/payments/razorpay";
 import { confirmOrderPaymentTransaction } from "@/app/api/checkout/verify/route";
+import { requireShopLiveResponse } from "@/lib/shop-mode.server";
 
 export async function POST(request: Request) {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const rawBody = await request.text();
   const signature = request.headers.get("x-razorpay-signature");
 

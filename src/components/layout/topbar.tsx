@@ -7,6 +7,9 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import type MiniSearch from "minisearch";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import { useCartStore } from "@/stores/cart-store";
+import { usePartsListStore } from "@/stores/parts-list-store";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
+import { ListChecks } from "lucide-react";
 import { sanitizeSearchQuery } from "@/lib/search/config";
 import {
   createSearchEngine,
@@ -93,6 +96,10 @@ export function TopBar({
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [signInRedirect, setSignInRedirect] = useState<string | undefined>(undefined);
 
+  const isShopLive = useIsShopLive();
+  const partsListCount = usePartsListStore((s) =>
+    s.items.reduce((sum, i) => sum + i.quantity, 0)
+  );
   // Cart count
   const items = useCartStore((s) => s.items);
   const totalCount = mounted ? items.reduce((sum, i) => sum + i.quantity, 0) : 0;
@@ -458,11 +465,11 @@ export function TopBar({
                             onClick={() => setSearchOpen(false)}
                           >
                             <span style={{ flex: 1, fontWeight: 500 }}>{kit.name}</span>
-                            {kit.pricePaise > 0 && (
-                              <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
-                                {formatINR(kit.pricePaise)}
-                              </span>
-                            )}
+                            <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
+                              {isShopLive && kit.pricePaise > 0
+                                ? formatINR(kit.pricePaise)
+                                : "Coming soon"}
+                            </span>
                           </Link>
                         ))}
                       </>
@@ -482,11 +489,11 @@ export function TopBar({
                               onClick={() => setSearchOpen(false)}
                             >
                               <span style={{ flex: 1, fontWeight: 500 }}>{product.name}</span>
-                              {product.pricePaise > 0 && (
-                                <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
-                                  {formatINR(product.pricePaise)}
-                                </span>
-                              )}
+                              <span style={{ fontSize: 13, color: "var(--iyu-muted)" }}>
+                                {isShopLive && product.pricePaise > 0
+                                  ? formatINR(product.pricePaise)
+                                  : "Coming soon"}
+                              </span>
                             </Link>
                           );
                         })}
@@ -538,19 +545,38 @@ export function TopBar({
                   </button>
                 ))}
 
-              <Link
-                className="iyu-iconbtn"
-                href="/cart"
-                aria-label="Cart"
-                data-testid="cart-button"
-              >
-                <svg aria-hidden="true">
-                  <use href="#i-cart" />
-                </svg>
-                <span className="iyu-badge" data-testid="cart-count" hidden={totalCount === 0}>
-                  {totalCount}
-                </span>
-              </Link>
+              {isShopLive ? (
+                <Link
+                  className="iyu-iconbtn"
+                  href="/cart"
+                  aria-label="Cart"
+                  data-testid="cart-button"
+                >
+                  <svg aria-hidden="true">
+                    <use href="#i-cart" />
+                  </svg>
+                  <span className="iyu-badge" data-testid="cart-count" hidden={totalCount === 0}>
+                    {totalCount}
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  className="iyu-iconbtn"
+                  href="/parts-list"
+                  aria-label="My parts list"
+                  title="My parts list"
+                  data-testid="parts-list-nav-button"
+                >
+                  <ListChecks className="h-4.5 w-4.5" aria-hidden="true" />
+                  <span
+                    className="iyu-badge"
+                    data-testid="parts-list-count"
+                    hidden={partsListCount === 0}
+                  >
+                    {partsListCount}
+                  </span>
+                </Link>
+              )}
 
               {signedIn ? (
                 <div style={{ position: "relative" }}>

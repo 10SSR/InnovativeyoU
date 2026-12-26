@@ -436,13 +436,14 @@ function GuidePdfDocument({
           <Text style={{ flex: 2.2 }}>Part</Text>
           <Text style={{ flex: 0.5 }}>Qty</Text>
           <Text style={{ flex: 1.8 }}>What it does</Text>
-          <Text style={{ flex: 1.8 }}>Our catalogue</Text>
+          <Text style={{ flex: 1.8 }}>Spec to look for / Status</Text>
         </View>
         {guide.parts.map((p, idx) => {
-          const live = p.sku ? options.cataloguePricing?.get(p.sku) : undefined;
-          let catText = p.inCatalogue ? "In catalogue" : "Not sold by us";
-          if (p.inCatalogue && live) {
-            catText = `${live.availability === "available" ? "Available" : "Coming soon"} · Rs. ${live.priceInr} (incl. GST, price at generation time)`;
+          const shopLive = (process.env.SHOP_MODE ?? process.env.NEXT_PUBLIC_SHOP_MODE) === "live";
+          const live = shopLive && p.sku ? options.cataloguePricing?.get(p.sku) : undefined;
+          let catText = "Coming soon — Not sold by us yet";
+          if (shopLive && p.inCatalogue && live) {
+            catText = `${live.availability === "available" ? "Available" : "Coming soon"} · Rs. ${live.priceInr} (incl. GST)`;
           }
           return (
             <View

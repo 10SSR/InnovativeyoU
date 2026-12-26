@@ -18,6 +18,7 @@ import {
 import { getGuideLimitsConfig } from "./limits";
 import { validateGuide } from "./validate";
 import { runGuideWholeDocumentCheck } from "@/lib/review-board/guide-adapter";
+import { consolidateWarnings } from "@/lib/quality/checks";
 
 export interface CatalogueContextItem {
   sku: string;
@@ -896,14 +897,12 @@ export async function generateStructuredGuide(
     };
   }
 
-  const combinedWarnings = Array.from(
-    new Set([
-      ...finalValidation.warnings,
-      ...wholeDocCheck.checks
-        .filter((c) => c.status === "warn")
-        .map((c) => `${c.label}: ${c.explanation}`),
-    ])
-  );
+  const combinedWarnings = consolidateWarnings([
+    ...finalValidation.warnings,
+    ...wholeDocCheck.checks
+      .filter((c) => c.status === "warn")
+      .map((c) => `${c.label}: ${c.explanation}`),
+  ], 6);
 
   return { ok: true, guide: finalZod.data, warnings: combinedWarnings };
 }

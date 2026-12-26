@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { requireShopLiveResponse } from "@/lib/shop-mode.server";
 
 const cartItemSchema = z.object({
   productId: z.string().min(1),
@@ -21,6 +22,9 @@ const putCartSchema = z.object({
 });
 
 export async function GET() {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const { user } = await getCurrentUserAndProfile();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -30,6 +34,9 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const blocked = await requireShopLiveResponse();
+  if (blocked) return blocked;
+
   const { user } = await getCurrentUserAndProfile();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

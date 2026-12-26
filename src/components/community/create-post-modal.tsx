@@ -19,6 +19,7 @@ import {
 import { MAX_POST_IMAGES } from "@/lib/community/constants";
 import { useCommunity } from "./community-context";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { toast } from "@/components/ui/toast";
 import type { PartUsedRef, PostMedia } from "@/types/community";
 
@@ -33,6 +34,7 @@ interface CatalogueHit {
 type DraftType = "photo" | "project" | "teammate";
 
 export function CreatePostModal() {
+  const isShopLive = useIsShopLive();
   const router = useRouter();
   const { createOpen, setCreateOpen, isSignedIn, profile, notifyPostCreated } = useCommunity();
 
@@ -472,7 +474,9 @@ export function CreatePostModal() {
                               <span className="text-muted">({hit.sku})</span>
                             </span>
                             <span className="shrink-0 font-semibold text-text">
-                              {hit.pricePaise > 0 ? formatINR(hit.pricePaise) : ""}
+                              {isShopLive && hit.pricePaise > 0
+                                ? formatINR(hit.pricePaise)
+                                : "Coming soon"}
                             </span>
                             <Plus className="h-4 w-4 shrink-0 text-accent" />
                           </button>

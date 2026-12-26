@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { getCachedSearchState } from "@/lib/search/client-cache";
 import { matchesTypoTolerantText } from "@/lib/search/typo";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 
 function FilterSection({
   title,
@@ -61,6 +62,7 @@ export function AmazonFilterSidebar({
   facets: ComputedFacets;
   onChange: (next: FilterState) => void;
 }) {
+  const isShopLive = useIsShopLive();
   const [minPriceInr, setMinPriceInr] = useState(
     filters.minPricePaise !== undefined ? String(Math.round(filters.minPricePaise / 100)) : ""
   );
@@ -120,7 +122,8 @@ export function AmazonFilterSidebar({
         </ul>
       </FilterSection>
 
-      {/* Availability & Deals */}
+      {/* Availability & Deals (live shop only) */}
+      {isShopLive && (
       <FilterSection title="Availability & Deals" defaultOpen={true}>
         <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
           <span className="flex items-center gap-2">
@@ -158,8 +161,10 @@ export function AmazonFilterSidebar({
           <span>Free Shipping Eligible (₹999+)</span>
         </label>
       </FilterSection>
+      )}
 
-      {/* Price Range */}
+      {/* Price Range (live shop only) */}
+      {isShopLive && (
       <FilterSection title="Price (INR)" defaultOpen={true}>
         <div className="space-y-1">
           {PRICE_PRESETS.map((preset) => {
@@ -225,6 +230,7 @@ export function AmazonFilterSidebar({
           </button>
         </div>
       </FilterSection>
+      )}
 
       {/* Compatible With */}
       <FilterSection title="Compatible With" defaultOpen={true}>

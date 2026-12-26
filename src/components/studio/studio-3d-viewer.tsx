@@ -40,6 +40,7 @@ import {
   type DisplayMode,
 } from "@/lib/studio/direct-assembler";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 
 interface Studio3DViewerProps {
   spec: DesignSpec;
@@ -96,6 +97,7 @@ export function Studio3DViewer({
   onReportChange,
   rebuildNonce = 0,
 }: Studio3DViewerProps) {
+  const isShopLive = useIsShopLive();
   const mountRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | THREE.OrthographicCamera | null>(null);
   const perspRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -845,9 +847,11 @@ export function Studio3DViewer({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[11px]">{selectedMatch.sku}</span>
-                      <span className="font-semibold">{formatINR(selectedMatch.pricePaise)}</span>
+                      <span className="font-semibold">
+                        {isShopLive ? formatINR(selectedMatch.pricePaise) : "Coming soon"}
+                      </span>
                     </div>
-                    {onAddToCart && (
+                    {isShopLive && onAddToCart && (
                       <button
                         type="button"
                         data-testid="studio-3d-part-add-cart"

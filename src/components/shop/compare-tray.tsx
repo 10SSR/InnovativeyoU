@@ -4,9 +4,11 @@ import Link from "next/link";
 import { X, GitCompare, Sparkles } from "lucide-react";
 import { useCompareStore } from "@/stores/compare-store";
 import { formatINR } from "@/lib/utils/format";
+import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 import { Button } from "@/components/ui/button";
 
 export function CompareTray() {
+  const isShopLive = useIsShopLive();
   const { items, modalOpen, setModalOpen, removeItem, clear } = useCompareStore();
 
   if (items.length === 0) return null;
@@ -118,7 +120,7 @@ export function CompareTray() {
                     <td className="py-2.5 pr-4 text-muted">Price</td>
                     {items.map((p) => (
                       <td key={p.id} className="py-2.5 px-3 font-mono font-bold text-primary">
-                        {formatINR(p.price_paise)}
+                        {isShopLive ? formatINR(p.price_paise) : "Coming soon"}
                       </td>
                     ))}
                   </tr>
@@ -132,7 +134,9 @@ export function CompareTray() {
                     <td className="py-2.5 pr-4 text-muted">Stock</td>
                     {items.map((p) => (
                       <td key={p.id} className="py-2.5 px-3">
-                        {p.stock_qty > 0 ? (
+                        {!isShopLive ? (
+                          <span className="text-warning">Coming soon</span>
+                        ) : p.stock_qty > 0 ? (
                           <span className="text-success">In Stock ({p.stock_qty})</span>
                         ) : (
                           <span className="text-danger">Out of Stock</span>

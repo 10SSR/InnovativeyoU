@@ -26,6 +26,7 @@ export const clientEnvSchema = z.object({
     .optional()
     .default("false")
     .transform((v) => v === "true"),
+  NEXT_PUBLIC_SHOP_MODE: z.enum(["coming_soon", "live"]).optional().default("coming_soon"),
 });
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>;
@@ -55,5 +56,6 @@ export function getClientEnv(): ClientEnv {
     NEXT_PUBLIC_FIREBASE_APP_ID: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
     NEXT_PUBLIC_RAZORPAY_KEY_ID: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
     NEXT_PUBLIC_ENABLE_COD: process.env.NEXT_PUBLIC_ENABLE_COD,
+    NEXT_PUBLIC_SHOP_MODE: process.env.NEXT_PUBLIC_SHOP_MODE,
   });
 }

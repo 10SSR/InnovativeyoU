@@ -3,6 +3,7 @@ import type { StructuredDraft } from "@/lib/review-board/types";
 import { resolvePinAlias } from "./pin-canonicaliser";
 import { hydratePartsFromCatalogue } from "./catalogue-hygiene";
 import { applyStandardCautions } from "./cautions";
+import { checkPowerPathCompleteness } from "@/lib/quality/checks";
 
 const MCU_REGEX = /\b(esp32|esp8266|rp2040|pico|stm32|arduino|uno|nano|mega)\b/i;
 
@@ -69,6 +70,32 @@ export function autoFixStructuredDraft(
         };
         fixes.push(`FIXED: added common GND connection (${mcuPart.name} GND ↔ ${otherPart.name} GND)`);
       }
+    }
+  }
+
+  // 3b. Auto-add unambiguous power supply link to MCU (e.g. L298N 5V / Buck OUT+ -> ESP32 VIN)
+  if (draft.wiring.length >= 2) {
+    const pp = checkPowerPathCompleteness(draft);
+    if (
+      pp.check.status === "fail" &&
+      pp.missingMcuKey &&
+      pp.supplyPartName &&
+      pp.supplyPin
+    ) {
+      draft = {
+        ...draft,
+        wiring: [
+          ...draft.wiring,
+          {
+            from: { part: pp.supplyPartName, pin: pp.supplyPin },
+            to: { part: pp.missingMcuKey, pin: "VIN" },
+            signal: "power",
+            voltage: "5V",
+            note: "Regulated 5V supply to controller (auto-added)",
+          },
+        ],
+      };
+      fixes.push(`FIXED: added power connection (${pp.supplyPartName} ${pp.supplyPin} → ${pp.missingMcuKey} VIN)`);
     }
   }
 

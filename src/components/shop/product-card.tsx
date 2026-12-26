@@ -4,7 +4,11 @@ import Link from "next/link";
 import { ShoppingCart, Heart, CheckCircle2, AlertTriangle, GitCompare } from "lucide-react";
 import { CategoryIcon } from "./category-icon";
 import type { Product } from "@/types/domain";
-import { formatINR, calculateDiscountPercent } from "@/lib/utils/format";
+import { calculateDiscountPercent } from "@/lib/utils/format";
+import { getDisplayPrice } from "@/lib/shop-mode";
+import { useShopMode } from "@/components/shop/shop-mode-provider";
+import { AddToPartsListButton } from "@/components/shop/add-to-parts-list-button";
+import { NotifyMeButton } from "@/components/shop/notify-me-button";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCartStore } from "@/stores/cart-store";
@@ -12,6 +16,9 @@ import { useCompareStore } from "@/stores/compare-store";
 import { toast } from "@/components/ui/toast";
 
 export function ProductCard({ product }: { product: Product }) {
+  const shopMode = useShopMode();
+  const isLive = shopMode === "live";
+  const displayPrice = getDisplayPrice(product, shopMode);
   const addItem = useCartStore((s) => s.addItem);
   const setDrawerOpen = useCartStore((s) => s.setDrawerOpen);
   const compareItems = useCompareStore((s) => s.items);
@@ -19,10 +26,10 @@ export function ProductCard({ product }: { product: Product }) {
   const isCompared = compareItems.some((p) => p.id === product.id);
 
   const image = product.product_images?.[0];
-  const discount = calculateDiscountPercent(product.mrp_paise, product.price_paise);
-  const inStock = product.stock_qty > 0;
-  const isComingSoon = !inStock && product.availability === "coming_soon";
-  const lowStock = product.stock_qty > 0 && product.stock_qty <= 5;
+  const discount = displayPrice ? calculateDiscountPercent(displayPrice.mrpPaise, displayPrice.pricePaise) : 0;
+  const inStock = isLive && displayPrice !== null && product.stock_qty > 0;
+  const isComingSoon = !isLive || displayPrice === null || (!inStock && product.availability === "coming_soon");
+  const lowStock = inStock && product.stock_qty <= 5;
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -96,7 +103,7 @@ export function ProductCard({ product }: { product: Product }) {
             }}
             aria-label={`Compare ${product.name}`}
             title="Compare"
-            className={`absolute right-12 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+            className={`absolute ${isLive ? "right-12" : "right-2.5"} top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
               isCompared
                 ? "border-primary bg-primary text-primary-fg"
                 : "border-border bg-bg/80 text-muted hover:text-primary"
@@ -105,14 +112,16 @@ export function ProductCard({ product }: { product: Product }) {
             <GitCompare className="h-4 w-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={handleWishlist}
-            aria-label={`Save ${product.name} to wishlist`}
-            className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-bg/80 text-muted hover:text-danger transition-colors"
-          >
-            <Heart className="h-4 w-4" />
-          </button>
+          {isLive && (
+            <button
+              type="button"
+              onClick={handleWishlist}
+              aria-label={`Save ${product.name} to wishlist`}
+              className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-bg/80 text-muted hover:text-danger transition-colors"
+            >
+              <Heart className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -135,48 +144,81 @@ export function ProductCard({ product }: { product: Product }) {
           </p>
         )}
         <div className="flex items-baseline justify-between gap-2">
-          <div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-heading text-lg font-bold text-text">
-                {formatINR(product.price_paise)}
-              </span>
-              {product.mrp_paise > product.price_paise && (
-                <span className="text-xs text-muted line-through">
-                  {formatINR(product.mrp_paise)}
+          {displayPrice ? (
+            <div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-heading text-lg font-bold text-text">
+                  {displayPrice.formatted}
                 </span>
-              )}
+                {displayPrice.mrpFormatted && (
+                  <span className="text-xs text-muted line-through">
+                    {displayPrice.mrpFormatted}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-muted">Inclusive of all taxes</p>
             </div>
-            <p className="text-[11px] text-muted">Inclusive of all taxes</p>
-          </div>
-          {inStock ? (
-            <Badge variant={lowStock ? "warning" : "success"}>
-              {lowStock ? (
-                <>
-                  <AlertTriangle className="h-3 w-3" /> Only {product.stock_qty} left
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="h-3 w-3" /> In Stock
-                </>
-              )}
-            </Badge>
-          ) : isComingSoon ? (
-            <Badge variant="warning">Coming soon</Badge>
           ) : (
-            <Badge variant="danger">Out of Stock</Badge>
+            <Badge variant="warning" data-testid="product-coming-soon-badge">
+              Coming soon
+            </Badge>
+          )}
+          {isLive && displayPrice ? (
+            inStock ? (
+              <Badge variant={lowStock ? "warning" : "success"}>
+                {lowStock ? (
+                  <>
+                    <AlertTriangle className="h-3 w-3" /> Only {product.stock_qty} left
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" /> In Stock
+                  </>
+                )}
+              </Badge>
+            ) : (
+              <Badge variant="danger">Out of Stock</Badge>
+            )
+          ) : (
+            <span className="text-[11px] text-muted">{product.categories?.name ?? ""}</span>
           )}
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          className="w-full"
-          disabled={!inStock}
-          onClick={handleAddToCart}
-        >
-          <ShoppingCart className="h-3.5 w-3.5" />
-          {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
-        </Button>
+        {isLive && displayPrice ? (
+          <Button
+            type="button"
+            size="sm"
+            className="w-full"
+            disabled={!inStock}
+            onClick={handleAddToCart}
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            {inStock ? "Add to Cart" : isComingSoon ? "Coming soon" : "Out of Stock"}
+          </Button>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <AddToPartsListButton
+              compact
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:opacity-90"
+              item={{
+                productId: product.id,
+                slug: product.slug,
+                name: product.name,
+                sku: product.sku,
+                category: product.categories?.name ?? null,
+                imageUrl: image?.url ?? null,
+                specSummary: product.short_description || null,
+              }}
+            />
+            <NotifyMeButton
+              productIds={[product.id]}
+              defaultCategories={product.categories?.name ? [product.categories.name] : []}
+              source="product-card"
+              label="Notify me"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text transition hover:bg-surface-2"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
