@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, ArrowRight } from "lucide-react";
-import { signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
+import { onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
 import { getFirebaseAuth, googleProvider } from "@/lib/firebase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,26 @@ function SignInForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // If the user is already signed in on Firebase client auth, sync server session cookie and redirect
+  useEffect(() => {
+    try {
+      const auth = getFirebaseAuth();
+      return onAuthStateChanged(auth, async (user) => {
+        if (!user) return;
+        try {
+          const idToken = await user.getIdToken();
+          await createServerSession(idToken);
+          router.replace(safeNext);
+          router.refresh();
+        } catch {
+          // Stay on sign-in page if session sync fails
+        }
+      });
+    } catch {
+      return undefined;
+    }
+  }, [router, safeNext]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();

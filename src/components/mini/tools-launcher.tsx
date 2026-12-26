@@ -28,7 +28,7 @@ import {
 } from "@/lib/mini/registry";
 
 function renderIcon(iconName: MiniToolRegistryEntry["iconName"]) {
-  const cls = "h-4 w-4";
+  const cls = "h-4 w-4 text-[#e8b04a]";
   switch (iconName) {
     case "box": return <Box className={cls} />;
     case "shield": return <Shield className={cls} />;
@@ -52,23 +52,25 @@ export function MiniToolsLauncher() {
   const featured = getRegisteredTool("concept-studio");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6" data-testid="mini-launcher">
+    <div
+      className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 text-[#f3ece0]"
+      data-testid="mini-launcher"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-heading text-3xl font-bold tracking-tight">
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#f3ece0]">
             Engineering Tools
           </h1>
-          <p className="max-w-2xl text-sm text-muted">
-            Browser-based &ldquo;Mini&rdquo; versions of pro engineering tools. Deterministic maths,
-            zero API cost for calculations &amp; simulations, honest limits on every page.
+          <p className="max-w-2xl text-sm text-[#a79f8f]">
+            Everything you need to plan, size, test, and document your hardware builds in one place.
           </p>
         </div>
         <Link
           href="/workspace"
           data-testid="mini-launcher-back-workspace"
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium hover:bg-muted/10"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(232,176,74,0.45)] bg-[#0e1014] px-4 py-2 text-xs font-medium text-[#f3ece0] transition-colors hover:border-[#e8b04a] hover:bg-[#1a1d24]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5 text-[#e8b04a]" />
           Back to Workspace
         </Link>
       </div>
@@ -77,21 +79,20 @@ export function MiniToolsLauncher() {
         <Link
           href={featured.route}
           data-testid="mini-tile-concept-studio"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-primary/40 bg-surface p-6 transition-colors hover:border-primary"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-[rgba(232,176,74,0.55)] bg-[#0e1014] p-6 transition-colors hover:border-[#e8b04a] hover:bg-[#14171d]"
         >
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-[11px] font-medium text-muted">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[rgba(232,176,74,0.35)] bg-[#161a22] px-3 py-1 text-[11px] font-medium text-[#e8b04a]">
               <Box className="h-3.5 w-3.5" />
               Featured Studio
             </div>
-            <h2 className="font-heading text-2xl font-bold">{featured.name}</h2>
-            <p className="text-sm text-muted">
-              {featured.description} Describe your hardware idea, inspect the multi-view 2D drawing
-              and parts list, then generate an interactive 3D concept model.
+            <h2 className="font-heading text-2xl font-bold text-[#f3ece0]">{featured.name}</h2>
+            <p className="text-sm leading-relaxed text-[#cfc6b5]">
+              {featured.description}
             </p>
-            <div className="text-xs text-muted">{featured.mobileSupport} · {featured.honestNote}</div>
+            <div className="text-xs text-[#a79f8f]">{featured.mobileSupport}</div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-fg">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e8b04a] px-5 py-2.5 text-sm font-semibold text-[#0e1014] transition-opacity hover:opacity-90">
             Open Studio <ArrowRight className="h-4 w-4" />
           </span>
         </Link>
@@ -101,37 +102,41 @@ export function MiniToolsLauncher() {
         const tools = getToolsByGroup(group).filter((t) => t.key !== "concept-studio");
         if (tools.length === 0) return null;
         return (
-          <section key={group} className="space-y-3" data-testid={`mini-group-${group.toLowerCase().replace(/\s+/g, "-")}`}>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+          <section
+            key={group}
+            className="space-y-3"
+            data-testid={`mini-group-${group.toLowerCase().replace(/\s+/g, "-")}`}
+          >
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e8b04a]">
               {group}
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {tools.map((tool) => (
                 <Link
                   key={tool.key}
                   href={tool.route}
                   data-testid={`mini-tile-${tool.key}`}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-primary/60"
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[rgba(232,176,74,0.28)] bg-[#0e1014] p-4 transition-colors hover:border-[#e8b04a] hover:bg-[#14171d]"
                 >
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 font-semibold text-sm">
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-background">
+                      <span className="inline-flex items-center gap-2.5 font-semibold text-sm text-[#f3ece0]">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[rgba(232,176,74,0.35)] bg-[#161a22]">
                           {renderIcon(tool.iconName)}
                         </span>
                         {tool.name}
                       </span>
                       {tool.status === "beta" && (
-                        <span className="rounded-full border border-border px-2 py-0.5 text-[10px] uppercase text-muted">
+                        <span className="rounded-full border border-[rgba(232,176,74,0.35)] bg-[#161a22] px-2 py-0.5 text-[10px] font-medium uppercase text-[#e8b04a]">
                           Beta
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-muted">{tool.description}</p>
+                    <p className="text-xs leading-relaxed text-[#cfc6b5]">{tool.description}</p>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted">
+                  <div className="flex items-center justify-between border-t border-[rgba(232,176,74,0.16)] pt-2.5 text-[11px] text-[#a79f8f]">
                     <span>{tool.mobileSupport}</span>
-                    <span className="font-mono text-[10px]">~{tool.jsBudgetKb} KB budget</span>
+                    <span className="text-[#e8b04a] font-medium">Open →</span>
                   </div>
                 </Link>
               ))}

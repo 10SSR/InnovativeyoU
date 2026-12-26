@@ -85,11 +85,18 @@ export function SiteHeader() {
           syncedUidRef.current = user.uid;
           try {
             const idToken = await user.getIdToken();
-            await fetch("/api/auth/session", {
+            const res = await fetch("/api/auth/session", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ idToken }),
             });
+            if (res.ok && typeof window !== "undefined") {
+              const refreshKey = `iyou-sess-ref:${user.uid}`;
+              if (!window.sessionStorage.getItem(refreshKey)) {
+                window.sessionStorage.setItem(refreshKey, "1");
+                router.refresh();
+              }
+            }
           } catch {
             // Non-fatal: keep client UI responsive
           }
@@ -100,7 +107,7 @@ export function SiteHeader() {
     } catch {
       return undefined;
     }
-  }, []);
+  }, [router]);
 
   // Fetch categories for Products dropdown
   useEffect(() => {

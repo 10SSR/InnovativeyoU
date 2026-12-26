@@ -16,6 +16,20 @@
   --ws-font-body: var(--iyu-font-body), "Inter", ui-sans-serif, system-ui, sans-serif;
   --ws-font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
 
+  /* Map shared Tailwind surface/text tokens to Workspace gold-on-black theme
+     so cards/inputs inside /workspace/* remain readable even when global site theme is light */
+  --bg: #07090c;
+  --surface: #0e1014;
+  --surface-2: #161a22;
+  --border: rgba(232, 176, 74, 0.28);
+  --text: #f3ece0;
+  --muted: #a79f8f;
+  --primary: #e8b04a;
+  --primary-fg: #0e1014;
+  --accent: #e8b04a;
+  --accent-fg: #0e1014;
+  color-scheme: dark;
+
   position: relative;
   background-color: var(--ws-bg);
   color: var(--ws-text);
