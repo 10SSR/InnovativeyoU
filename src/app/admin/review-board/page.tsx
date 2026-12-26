@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
@@ -5,9 +7,8 @@ import { getReviewBoardMetrics } from "@/lib/review-board/trace-store";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminReviewBoardPage() {
+async function AdminReviewBoardContent() {
+  await connection();
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || profile?.role !== "admin") {
     redirect("/");
@@ -151,5 +152,19 @@ export default async function AdminReviewBoardPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+export default function AdminReviewBoardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-8 text-sm text-muted">
+          Loading Review Board…
+        </div>
+      }
+    >
+      <AdminReviewBoardContent />
+    </Suspense>
   );
 }
