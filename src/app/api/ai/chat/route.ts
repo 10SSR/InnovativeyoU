@@ -26,6 +26,14 @@ import { INNOVATIVEYOU_SYSTEM_PROMPT } from "@/lib/ai/system-prompt";
 import { AI_TOOL_DECLARATIONS, executeAiTool } from "@/lib/ai/tools";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { Product } from "@/types/domain";
+import {
+  getReviewBoardConfig,
+  runReviewBoard,
+  triageRequest,
+  type StageEvent,
+} from "@/lib/review-board";
+import { generateStructuredDraftWithGemini } from "@/lib/review-board/drafter";
+import { recordPipelineTrace } from "@/lib/review-board/trace-store";
 
 const SAFETY_THROTTLE_MESSAGE =
   "We're getting a lot of requests right now. Please try again in a moment.";
@@ -189,70 +197,237 @@ export async function POST(request: Request) {
       };
 
       try {
-        let fullText = "";
-        let rounds = 0;
+        // Phase 5: Conservative risk-tier triage (Review Board)
+        const triage = triageRequest(parsed.data.message, {
+          hasProductContext: Boolean(parsed.data.productSlug),
+        });
+        const rbCfg = getReviewBoardConfig();
+        const isReviewedTier = triage.tier >= 2;
 
-        while (rounds < 4) {
-          rounds++;
-          const response = await ai.models.generateContent({
-            model: modelName,
+        if (isReviewedTier) {
+          send({
+            type: "stage",
+            stage: "understanding",
+            label: "Understanding",
+          } satisfies { type: "stage" } & StageEvent);
+        }
+
+        let fullText = "";
+        let totalReviewTokens = 0;
+
+        if (isReviewedTier) {
+          // Run tool loop first to ground real catalogue facts & prices
+          let toolRounds = 0;
+          while (toolRounds < 3) {
+            toolRounds++;
+            const toolResp = await ai.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction: `${systemInstruction}\n\nFirst call any needed catalogue/compatibility tools to gather real SKU, price, stock, and electrical data.`,
+                tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
+                temperature: 0.2,
+                maxOutputTokens: 1024,
+              },
+            });
+            const calls = toolResp.functionCalls;
+            if (calls && calls.length > 0) {
+              const candidateContent = toolResp.candidates?.[0]?.content;
+              if (candidateContent) contents.push(candidateContent);
+              const functionResponses = [];
+              for (const call of calls) {
+                const result = await executeAiTool(
+                  call.name ?? "",
+                  (call.args as Record<string, unknown>) ?? {},
+                  collectedProducts
+                );
+                functionResponses.push({
+                  functionResponse: {
+                    name: call.name ?? "",
+                    response: { result },
+                  },
+                });
+              }
+              contents.push({ role: "user", parts: functionResponses });
+              continue;
+            }
+            break;
+          }
+
+          send({
+            type: "stage",
+            stage: "drafting",
+            label: "Drafting",
+          } satisfies { type: "stage" } & StageEvent);
+
+          const draftRes = await generateStructuredDraftWithGemini({
+            ai,
+            model: rbCfg.drafterModel,
+            systemInstruction,
             contents,
-            config: {
-              systemInstruction,
-              tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
-              temperature: 0.3,
-              maxOutputTokens,
-            },
+            maxOutputTokens,
+            cfg: rbCfg,
           });
 
-          const calls = response.functionCalls;
-          if (calls && calls.length > 0) {
-            const candidateContent = response.candidates?.[0]?.content;
-            if (candidateContent) contents.push(candidateContent);
+          if (draftRes) {
+            totalReviewTokens += draftRes.tokensIn + draftRes.tokensOut;
+            const catalogueFacts = Array.from(collectedProducts.values()).map((p) => ({
+              sku: p.sku,
+              name: p.name,
+              priceInr: Math.round(p.price_paise / 100),
+              availability: (p.stock_qty > 0 ? "available" : "coming_soon") as
+                | "available"
+                | "coming_soon",
+            }));
+            const compatInputs = Array.from(collectedProducts.values())
+              .filter((p) => Boolean(p.product_electrical))
+              .map((p) => ({
+                id: p.id,
+                name: p.name,
+                slug: p.slug,
+                quantity: 1,
+                electrical: p.product_electrical ?? null,
+              }));
 
-            const functionResponses = [];
-            for (const call of calls) {
-              const result = await executeAiTool(
-                call.name ?? "",
-                (call.args as Record<string, unknown>) ?? {},
-                collectedProducts
-              );
-              functionResponses.push({
-                functionResponse: {
-                  name: call.name ?? "",
-                  response: { result },
+            const rbResult = await runReviewBoard({
+              source: "chat",
+              userId: user?.id ?? null,
+              userPrompt: parsed.data.message,
+              initialDraft: draftRes.draft,
+              triageOverride: triage,
+              catalogueItems: catalogueFacts,
+              compatComponents: compatInputs,
+              degradedCapReached: access.degraded,
+              cfgOverride: rbCfg,
+              onStage: (ev) => send({ type: "stage", ...ev }),
+              repairDraft: async ({ previousDraft, issues }) => {
+                const repaired = await generateStructuredDraftWithGemini({
+                  ai,
+                  model: rbCfg.drafterModel,
+                  systemInstruction,
+                  contents,
+                  maxOutputTokens,
+                  cfg: rbCfg,
+                  repairContext: { previousDraft, issues },
+                });
+                if (!repaired) return null;
+                return {
+                  draft: repaired.draft,
+                  tokensIn: repaired.tokensIn,
+                  tokensOut: repaired.tokensOut,
+                  model: rbCfg.drafterModel,
+                  durationMs: repaired.durationMs,
+                };
+              },
+            });
+
+            fullText = rbResult.releasedMarkdown;
+            totalReviewTokens += rbResult.trace.totalTokensIn + rbResult.trace.totalTokensOut;
+
+            // Release verified/processed answer only AFTER Judge decides
+            send({ type: "text", content: fullText });
+            send({ type: "review", meta: rbResult.meta });
+            void recordPipelineTrace(rbResult.trace);
+          } else {
+            // Structured draft failed — gracefully fall back to a concise normal response rather than hard-failing
+            const fallbackResp = await ai.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction: `${systemInstruction}\n\nNote: Include explicit safety cautions (common GND, motor driver protection, 3.3V vs 5V logic levels, LiPo/props-off cautions when relevant).`,
+                temperature: 0.3,
+                maxOutputTokens: Math.max(maxOutputTokens, 4096),
+              },
+            });
+            fullText = fallbackResp.text ?? "";
+            if (fullText.trim()) {
+              send({ type: "text", content: fullText });
+              send({
+                type: "review",
+                meta: {
+                  tier: triage.tier,
+                  outcome: "degraded",
+                  statusLabel: "Checked",
+                  checks: [],
+                  reviewersRun: [
+                    { name: "Safety Reviewer", status: "unavailable", issuesFound: 0 },
+                    { name: "Code Reviewer", status: "unavailable", issuesFound: 0 },
+                  ],
+                  fixesApplied: [],
+                  cautions: [],
+                  repairRounds: 0,
+                  elapsedMs: 0,
+                  degradedNote:
+                    "Structured Review Board draft unavailable for this response; please verify wiring and datasheets carefully before powering.",
                 },
               });
             }
-            contents.push({ role: "user", parts: functionResponses });
-            continue;
-          }
-
-          fullText = response.text ?? "";
-          break;
-        }
-
-        if (!fullText) {
-          const streamResp = await ai.models.generateContentStream({
-            model: modelName,
-            contents,
-            config: {
-              systemInstruction,
-              temperature: 0.3,
-              maxOutputTokens,
-            },
-          });
-          for await (const chunk of streamResp) {
-            const t = chunk.text;
-            if (t) {
-              fullText += t;
-              send({ type: "text", content: t });
-            }
           }
         } else {
-          const chunkSize = 48;
-          for (let i = 0; i < fullText.length; i += chunkSize) {
-            send({ type: "text", content: fullText.slice(i, i + chunkSize) });
+          // Tier 0 / Tier 1: keep fast direct streaming (no added review delay)
+          let rounds = 0;
+          while (rounds < 4) {
+            rounds++;
+            const response = await ai.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction,
+                tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
+                temperature: 0.3,
+                maxOutputTokens,
+              },
+            });
+
+            const calls = response.functionCalls;
+            if (calls && calls.length > 0) {
+              const candidateContent = response.candidates?.[0]?.content;
+              if (candidateContent) contents.push(candidateContent);
+
+              const functionResponses = [];
+              for (const call of calls) {
+                const result = await executeAiTool(
+                  call.name ?? "",
+                  (call.args as Record<string, unknown>) ?? {},
+                  collectedProducts
+                );
+                functionResponses.push({
+                  functionResponse: {
+                    name: call.name ?? "",
+                    response: { result },
+                  },
+                });
+              }
+              contents.push({ role: "user", parts: functionResponses });
+              continue;
+            }
+
+            fullText = response.text ?? "";
+            break;
+          }
+
+          if (!fullText) {
+            const streamResp = await ai.models.generateContentStream({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction,
+                temperature: 0.3,
+                maxOutputTokens,
+              },
+            });
+            for await (const chunk of streamResp) {
+              const t = chunk.text;
+              if (t) {
+                fullText += t;
+                send({ type: "text", content: t });
+              }
+            }
+          } else {
+            const chunkSize = 48;
+            for (let i = 0; i < fullText.length; i += chunkSize) {
+              send({ type: "text", content: fullText.slice(i, i + chunkSize) });
+            }
           }
         }
 
@@ -280,9 +455,13 @@ export async function POST(request: Request) {
             );
           }
 
+          const estimatedTokens =
+            totalReviewTokens > 0
+              ? totalReviewTokens
+              : estimateTokenCount(parsed.data.message.length, fullText.length);
           void recordEstimatedTokenUsage({
             userId: user?.id ?? null,
-            estimatedTokens: estimateTokenCount(parsed.data.message.length, fullText.length),
+            estimatedTokens,
           });
           send({ type: "done" });
         } else {

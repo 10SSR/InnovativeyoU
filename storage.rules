@@ -28,6 +28,12 @@ service firebase.storage {
       allow read, write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 10 * 1024 * 1024;
     }
 
+    // Private owner-only PCB Studio manufacturing packages & uploads (max 25 MB)
+    match /pcb-outputs/{userId}/{allPaths=**} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 25 * 1024 * 1024;
+    }
+
     // Private owner-only workspace background images
     match /workspace-backgrounds/{userId}/{allPaths=**} {
       allow read, write: if isSignedIn() && request.auth.uid == userId && request.resource.size < 5 * 1024 * 1024;

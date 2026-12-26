@@ -17,6 +17,7 @@ import {
 } from "./schema";
 import { getGuideLimitsConfig } from "./limits";
 import { validateGuide } from "./validate";
+import { runGuideWholeDocumentCheck } from "@/lib/review-board/guide-adapter";
 
 export interface CatalogueContextItem {
   sku: string;
@@ -834,5 +835,37 @@ export async function generateStructuredGuide(
     };
   }
 
-  return { ok: true, guide: finalZod.data, warnings: finalValidation.warnings };
+  // Review Board whole-document check before releasing PDF bytes
+  const wholeDocCheck = runGuideWholeDocumentCheck(
+    finalZod.data,
+    params.catalogueItems.map((c) => ({
+      sku: c.sku,
+      name: c.name,
+      priceInr: c.priceInr,
+      availability: c.availability,
+    }))
+  );
+  if (!wholeDocCheck.allPassed) {
+    const failedMessages = wholeDocCheck.checks
+      .filter((c) => c.status === "fail")
+      .map((c) => `${c.label}: ${c.explanation}`);
+    await clearDraftCache(params.userId, params.guideId);
+    return {
+      ok: false,
+      stage: "validating",
+      error: failedMessages[0] ?? "Guide failed whole-document Review Board checks.",
+      blockers: failedMessages,
+    };
+  }
+
+  const combinedWarnings = Array.from(
+    new Set([
+      ...finalValidation.warnings,
+      ...wholeDocCheck.checks
+        .filter((c) => c.status === "warn")
+        .map((c) => `${c.label}: ${c.explanation}`),
+    ])
+  );
+
+  return { ok: true, guide: finalZod.data, warnings: combinedWarnings };
 }

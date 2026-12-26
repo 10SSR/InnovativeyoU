@@ -1,0 +1,287 @@
+/**
+ * Curated maker schematic symbol library for PCB Studio.
+ * Original definitions; every entry carries source, verified: false, licence: "MIT".
+ */
+
+import type { SymbolDef } from "./types";
+
+const META = {
+  source: "InnovativeyoU Curated Library (original symbol graphics)",
+  verified: false,
+  licence: "MIT",
+};
+
+export const SYMBOL_LIBRARY: SymbolDef[] = [
+  {
+    key: "Resistor",
+    name: "Resistor",
+    category: "Passive",
+    refPrefix: "R",
+    defaultValue: "10k",
+    defaultFootprint: "R_0805",
+    ...META,
+    pins: [
+      { number: "1", name: "1", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "2", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "rect", x: -2.54, y: -1.0, w: 5.08, h: 2.0 },
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -2.54, y: 0 }] },
+      { kind: "line", points: [{ x: 2.54, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "Capacitor",
+    name: "Capacitor",
+    category: "Passive",
+    refPrefix: "C",
+    defaultValue: "100nF",
+    defaultFootprint: "C_0805",
+    ...META,
+    pins: [
+      { number: "1", name: "1", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "2", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -0.7, y: 0 }] },
+      { kind: "line", points: [{ x: -0.7, y: -2.2 }, { x: -0.7, y: 2.2 }] },
+      { kind: "line", points: [{ x: 0.7, y: -2.2 }, { x: 0.7, y: 2.2 }] },
+      { kind: "line", points: [{ x: 0.7, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "Capacitor_Polarized",
+    name: "Electrolytic Capacitor",
+    category: "Passive",
+    refPrefix: "C",
+    defaultValue: "10uF",
+    defaultFootprint: "CP_Radial_D5.0mm_P2.0mm",
+    ...META,
+    pins: [
+      { number: "1", name: "+", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "-", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -0.8, y: 0 }] },
+      { kind: "rect", x: -1.1, y: -2.2, w: 0.5, h: 4.4, fill: true },
+      { kind: "line", points: [{ x: 0.8, y: -2.2 }, { x: 0.8, y: 2.2 }] },
+      { kind: "line", points: [{ x: 0.8, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "LED",
+    name: "LED",
+    category: "Diodes & LEDs",
+    refPrefix: "D",
+    defaultValue: "Red",
+    defaultFootprint: "LED_D5.0mm",
+    ...META,
+    pins: [
+      { number: "1", name: "A", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "K", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -1.5, y: 0 }] },
+      { kind: "polyline", points: [{ x: -1.5, y: -1.8 }, { x: -1.5, y: 1.8 }, { x: 1.5, y: 0 }, { x: -1.5, y: -1.8 }] },
+      { kind: "line", points: [{ x: 1.5, y: -1.8 }, { x: 1.5, y: 1.8 }] },
+      { kind: "line", points: [{ x: 1.5, y: 0 }, { x: 5.08, y: 0 }] },
+      { kind: "line", points: [{ x: 0, y: -2.4 }, { x: 1.2, y: -3.8 }] },
+      { kind: "line", points: [{ x: 1.2, y: -2.4 }, { x: 2.4, y: -3.8 }] },
+    ],
+  },
+  {
+    key: "Diode",
+    name: "Diode",
+    category: "Diodes & LEDs",
+    refPrefix: "D",
+    defaultValue: "1N4148",
+    defaultFootprint: "R_Axial_DIN0207_P7.62mm",
+    ...META,
+    pins: [
+      { number: "1", name: "A", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "K", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -1.5, y: 0 }] },
+      { kind: "polyline", points: [{ x: -1.5, y: -1.6 }, { x: -1.5, y: 1.6 }, { x: 1.5, y: 0 }, { x: -1.5, y: -1.6 }] },
+      { kind: "line", points: [{ x: 1.5, y: -1.6 }, { x: 1.5, y: 1.6 }] },
+      { kind: "line", points: [{ x: 1.5, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "Conn_01x02",
+    name: "Connector 1x2",
+    category: "Connectors",
+    refPrefix: "J",
+    defaultValue: "PWR_IN",
+    defaultFootprint: "PinHeader_2x1_P2.54mm",
+    ...META,
+    pins: [
+      { number: "1", name: "Pin_1", x: 5.08, y: -1.27, electrical: "passive", orientation: "right" },
+      { number: "2", name: "Pin_2", x: 5.08, y: 1.27, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "rect", x: -2.54, y: -2.8, w: 5.08, h: 5.6 },
+      { kind: "line", points: [{ x: 2.54, y: -1.27 }, { x: 5.08, y: -1.27 }] },
+      { kind: "line", points: [{ x: 2.54, y: 1.27 }, { x: 5.08, y: 1.27 }] },
+    ],
+  },
+  {
+    key: "Conn_01x04",
+    name: "Pin Header 1x4",
+    category: "Connectors",
+    refPrefix: "J",
+    defaultValue: "HDR4",
+    defaultFootprint: "PinHeader_4x1_P2.54mm",
+    ...META,
+    pins: [
+      { number: "1", name: "1", x: 5.08, y: -3.81, electrical: "passive", orientation: "right" },
+      { number: "2", name: "2", x: 5.08, y: -1.27, electrical: "passive", orientation: "right" },
+      { number: "3", name: "3", x: 5.08, y: 1.27, electrical: "passive", orientation: "right" },
+      { number: "4", name: "4", x: 5.08, y: 3.81, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "rect", x: -2.54, y: -5.4, w: 5.08, h: 10.8 },
+      { kind: "line", points: [{ x: 2.54, y: -3.81 }, { x: 5.08, y: -3.81 }] },
+      { kind: "line", points: [{ x: 2.54, y: -1.27 }, { x: 5.08, y: -1.27 }] },
+      { kind: "line", points: [{ x: 2.54, y: 1.27 }, { x: 5.08, y: 1.27 }] },
+      { kind: "line", points: [{ x: 2.54, y: 3.81 }, { x: 5.08, y: 3.81 }] },
+    ],
+  },
+  {
+    key: "Switch_Push",
+    name: "Push Button",
+    category: "Switches",
+    refPrefix: "SW",
+    defaultValue: "BTN",
+    defaultFootprint: "PinHeader_2x1_P2.54mm",
+    ...META,
+    pins: [
+      { number: "1", name: "1", x: -5.08, y: 0, electrical: "passive", orientation: "left" },
+      { number: "2", name: "2", x: 5.08, y: 0, electrical: "passive", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -2.0, y: 0 }] },
+      { kind: "circle", x: -2.0, y: 0, r: 0.45 },
+      { kind: "line", points: [{ x: -2.0, y: -1.6 }, { x: 2.0, y: -1.6 }] },
+      { kind: "line", points: [{ x: 0, y: -1.6 }, { x: 0, y: -3.0 }] },
+      { kind: "circle", x: 2.0, y: 0, r: 0.45 },
+      { kind: "line", points: [{ x: 2.0, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "LM7805",
+    name: "LM7805 5V Regulator",
+    category: "Regulators",
+    refPrefix: "U",
+    defaultValue: "LM7805",
+    defaultFootprint: "TO-220-3",
+    ...META,
+    pins: [
+      { number: "1", name: "IN", x: -7.62, y: 0, electrical: "power_in", orientation: "left" },
+      { number: "2", name: "GND", x: 0, y: 5.08, electrical: "power_in", orientation: "down" },
+      { number: "3", name: "OUT", x: 7.62, y: 0, electrical: "power_out", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "rect", x: -5.08, y: -2.54, w: 10.16, h: 5.08 },
+      { kind: "line", points: [{ x: -7.62, y: 0 }, { x: -5.08, y: 0 }] },
+      { kind: "line", points: [{ x: 0, y: 2.54 }, { x: 0, y: 5.08 }] },
+      { kind: "line", points: [{ x: 5.08, y: 0 }, { x: 7.62, y: 0 }] },
+    ],
+  },
+  {
+    key: "MOSFET_N",
+    name: "N-Channel MOSFET",
+    category: "Transistors",
+    refPrefix: "Q",
+    defaultValue: "2N7002",
+    defaultFootprint: "SOT-23",
+    ...META,
+    pins: [
+      { number: "1", name: "G", x: -5.08, y: 0, electrical: "input", orientation: "left" },
+      { number: "2", name: "S", x: 2.54, y: 5.08, electrical: "passive", orientation: "down" },
+      { number: "3", name: "D", x: 2.54, y: -5.08, electrical: "passive", orientation: "up" },
+    ],
+    graphics: [
+      { kind: "circle", x: 0, y: 0, r: 3.4 },
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -1.4, y: 0 }] },
+      { kind: "line", points: [{ x: -1.4, y: -2.0 }, { x: -1.4, y: 2.0 }] },
+      { kind: "line", points: [{ x: -0.4, y: -2.2 }, { x: -0.4, y: 2.2 }] },
+      { kind: "line", points: [{ x: -0.4, y: -1.4 }, { x: 2.54, y: -1.4 }, { x: 2.54, y: -5.08 }] },
+      { kind: "line", points: [{ x: -0.4, y: 1.4 }, { x: 2.54, y: 1.4 }, { x: 2.54, y: 5.08 }] },
+    ],
+  },
+  {
+    key: "OpAmp",
+    name: "Op-Amp",
+    category: "ICs",
+    refPrefix: "U",
+    defaultValue: "LM358",
+    defaultFootprint: "SOIC-8_3.9x",
+    ...META,
+    pins: [
+      { number: "1", name: "OUT", x: 7.62, y: 0, electrical: "output", orientation: "right" },
+      { number: "2", name: "-", x: -7.62, y: 2.54, electrical: "input", orientation: "left" },
+      { number: "3", name: "+", x: -7.62, y: -2.54, electrical: "input", orientation: "left" },
+    ],
+    graphics: [
+      { kind: "polyline", points: [{ x: -5.08, y: -5.08 }, { x: -5.08, y: 5.08 }, { x: 5.08, y: 0 }, { x: -5.08, y: -5.08 }] },
+      { kind: "line", points: [{ x: -7.62, y: -2.54 }, { x: -5.08, y: -2.54 }] },
+      { kind: "line", points: [{ x: -7.62, y: 2.54 }, { x: -5.08, y: 2.54 }] },
+      { kind: "line", points: [{ x: 5.08, y: 0 }, { x: 7.62, y: 0 }] },
+    ],
+  },
+  {
+    key: "Battery",
+    name: "Battery",
+    category: "Power",
+    refPrefix: "BT",
+    defaultValue: "9V",
+    defaultFootprint: "PinHeader_2x1_P2.54mm",
+    ...META,
+    pins: [
+      { number: "1", name: "+", x: -5.08, y: 0, electrical: "power_out", orientation: "left" },
+      { number: "2", name: "-", x: 5.08, y: 0, electrical: "power_out", orientation: "right" },
+    ],
+    graphics: [
+      { kind: "line", points: [{ x: -5.08, y: 0 }, { x: -0.9, y: 0 }] },
+      { kind: "line", points: [{ x: -0.9, y: -2.6 }, { x: -0.9, y: 2.6 }] },
+      { kind: "rect", x: 0.5, y: -1.4, w: 0.5, h: 2.8, fill: true },
+      { kind: "line", points: [{ x: 1.0, y: 0 }, { x: 5.08, y: 0 }] },
+    ],
+  },
+  {
+    key: "GND",
+    name: "GND",
+    category: "Power",
+    refPrefix: "#PWR",
+    defaultValue: "GND",
+    defaultFootprint: "",
+    isPower: true,
+    ...META,
+    pins: [{ number: "1", name: "GND", x: 0, y: 0, electrical: "power_in", orientation: "up" }],
+    graphics: [
+      { kind: "line", points: [{ x: 0, y: 0 }, { x: 0, y: 2.0 }] },
+      { kind: "polyline", points: [{ x: -2.0, y: 2.0 }, { x: 2.0, y: 2.0 }, { x: 0, y: 4.0 }, { x: -2.0, y: 2.0 }] },
+    ],
+  },
+  {
+    key: "VCC",
+    name: "VCC / 5V",
+    category: "Power",
+    refPrefix: "#PWR",
+    defaultValue: "VCC",
+    defaultFootprint: "",
+    isPower: true,
+    ...META,
+    pins: [{ number: "1", name: "VCC", x: 0, y: 0, electrical: "power_in", orientation: "down" }],
+    graphics: [
+      { kind: "line", points: [{ x: 0, y: 0 }, { x: 0, y: -2.5 }] },
+      { kind: "line", points: [{ x: -1.6, y: -2.5 }, { x: 1.6, y: -2.5 }] },
+    ],
+  },
+];
+
+export function getSymbolDef(key: string): SymbolDef | undefined {
+  return SYMBOL_LIBRARY.find((s) => s.key === key);
+}

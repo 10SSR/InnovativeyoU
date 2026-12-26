@@ -422,6 +422,8 @@ service cloud.firestore {
 
     match /ai_guest_migrations/{docId} { allow read, write: if false; }
     match /ai_usage/{docId} { allow read, write: if false; }
+    match /review_board_traces/{traceId} { allow read: if isAdmin(); allow write: if false; }
+    match /review_board_cache/{cacheKey} { allow read, write: if false; }
     match /rate_limits/{docId} { allow read, write: if false; }
     match /audit_log/{docId} { allow read: if isAdmin(); allow write: if false; }
     match /search_logs/{docId} { allow create: if true; allow read: if isAdmin(); }
@@ -521,6 +523,17 @@ service cloud.firestore {
     }
 
     match /materials/{materialKey} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // PCB Studio curated libraries (public read, admin write)
+    match /pcbLibrary/symbols/{key} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /pcbLibrary/footprints/{key} {
       allow read: if true;
       allow write: if isAdmin();
     }

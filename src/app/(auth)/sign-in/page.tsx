@@ -53,18 +53,29 @@ function SignInForm() {
       return onAuthStateChanged(auth, async (user) => {
         if (!user) return;
         try {
-          const idToken = await user.getIdToken();
-          await createServerSession(idToken);
-          router.replace(safeNext);
-          router.refresh();
-        } catch {
-          // Stay on sign-in page if session sync fails
+          let idToken = await user.getIdToken(false);
+          try {
+            await createServerSession(idToken);
+          } catch {
+            // Retry once with a force-refreshed token in case the cached token was stale
+            idToken = await user.getIdToken(true);
+            await createServerSession(idToken);
+          }
+          window.location.replace(safeNext);
+        } catch (err) {
+          console.error(
+            "Session sync failed on sign-in page:",
+            err instanceof Error ? err.message : "unknown"
+          );
+          toast("Your session expired. Please sign in again to continue.", {
+            type: "info",
+          });
         }
       });
     } catch {
       return undefined;
     }
-  }, [router, safeNext]);
+  }, [safeNext]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();

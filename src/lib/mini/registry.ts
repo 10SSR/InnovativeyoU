@@ -105,15 +105,15 @@ export const MINI_TOOLS_REGISTRY: MiniToolRegistryEntry[] = [
   },
   {
     key: "pcb-viewer",
-    name: "PCB Viewer",
+    name: "PCB Studio",
     group: "Electronics",
-    description: "Review your board layout, dimensions, and key checks carefully before sending it for fabrication.",
+    description: "Schematic editor, PCB layout, routing, DRC, 3D view, manufacturing outputs, and real Gerber RS-274X/X2 viewer.",
     route: "/workspace/tools/pcb-viewer",
     mobileSupport: "Best on a laptop",
     status: "beta",
     iconName: "layers",
-    jsBudgetKb: 95,
-    honestNote: "View only. This is not a PCB design tool.",
+    jsBudgetKb: 220,
+    honestNote: "Rules use user-entered fab limits. Verify all outputs against your fab before ordering.",
   },
   // Code
   {

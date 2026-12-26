@@ -28,6 +28,8 @@ import { useCartStore } from "@/stores/cart-store";
 import { toast } from "@/components/ui/toast";
 import { SignupGateModal } from "./signup-gate-modal";
 import { GuideCard, type GuideCardState } from "./guide-card";
+import { ReviewBoardSummary, ReviewStageChips } from "./review-board-badge";
+import type { PublicReviewMeta, StageEvent } from "@/lib/review-board/types";
 
 interface ChatMessage {
   id: string;
@@ -36,6 +38,8 @@ interface ChatMessage {
   products?: Product[];
   isError?: boolean;
   isGuestGate?: boolean;
+  reviewMeta?: PublicReviewMeta;
+  activeStage?: StageEvent | null;
 }
 
 interface ConversationItem {
@@ -613,12 +617,30 @@ export function AssistantPanel({
             conversationId?: string;
             message?: string;
             error?: string;
+            stage?: StageEvent["stage"];
+            label?: string;
+            meta?: PublicReviewMeta;
           };
 
-          if (event.type === "text" && event.content) {
+          if (event.type === "stage" && event.stage && event.label) {
+            const ev: StageEvent = { stage: event.stage, label: event.label };
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, activeStage: ev } : m))
+            );
+          } else if (event.type === "review" && event.meta) {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantId ? { ...m, content: m.content + event.content } : m
+                m.id === assistantId
+                  ? { ...m, reviewMeta: event.meta, activeStage: null }
+                  : m
+              )
+            );
+          } else if (event.type === "text" && event.content) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, content: m.content + event.content, activeStage: null }
+                  : m
               )
             );
           } else if (event.type === "products" && event.items) {
@@ -1008,21 +1030,45 @@ export function AssistantPanel({
                     {msg.role === "user" ? (
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     ) : (
-                      <div className="prose prose-sm dark:prose-invert max-w-none space-y-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-2 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          components={{
-                            code: ({ className, children }) => (
-                              <CodeBlock className={className}>{children}</CodeBlock>
-                            ),
-                          }}
-                        >
-                          {msg.content || (streaming ? "Thinking & checking catalogue..." : "")}
-                        </ReactMarkdown>
-                      </div>
+                      <>
+                        {msg.activeStage && !msg.content && (
+                          <ReviewStageChips activeStage={msg.activeStage} />
+                        )}
+                        <div className="prose prose-sm dark:prose-invert max-w-none space-y-2 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-surface-2 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                              code: ({ className, children }) => (
+                                <CodeBlock className={className}>{children}</CodeBlock>
+                              ),
+                            }}
+                          >
+                            {msg.content ||
+                              (streaming && !msg.activeStage
+                                ? "Thinking & checking catalogue..."
+                                : "")}
+                          </ReactMarkdown>
+                        </div>
+                        {msg.reviewMeta && (
+                          <ReviewBoardSummary
+                            meta={msg.reviewMeta}
+                            onRetry={() => {
+                              const prevUser = [...messages]
+                                .slice(0, messages.findIndex((m) => m.id === msg.id))
+                                .reverse()
+                                .find((m) => m.role === "user");
+                              if (prevUser) void sendMessage(prevUser.content);
+                            }}
+                          />
+                        )}
+                      </>
                     )}
 
-                    {msg.role === "assistant" && msg.content && !streaming && !msg.isError && (
+                    {msg.role === "assistant" &&
+                      msg.content &&
+                      !streaming &&
+                      !msg.isError &&
+                      msg.reviewMeta?.outcome !== "blocked" && (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
                         <button
                           type="button"

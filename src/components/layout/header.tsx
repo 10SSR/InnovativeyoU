@@ -84,21 +84,33 @@ export function SiteHeader() {
         if (user && syncedUidRef.current !== user.uid) {
           syncedUidRef.current = user.uid;
           try {
-            const idToken = await user.getIdToken();
-            const res = await fetch("/api/auth/session", {
+            let idToken = await user.getIdToken(false);
+            let res = await fetch("/api/auth/session", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ idToken }),
             });
+            if (!res.ok) {
+              // Retry once with a force-refreshed ID token
+              idToken = await user.getIdToken(true);
+              res = await fetch("/api/auth/session", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ idToken }),
+              });
+            }
             if (res.ok && typeof window !== "undefined") {
               const refreshKey = `iyou-sess-ref:${user.uid}`;
               if (!window.sessionStorage.getItem(refreshKey)) {
                 window.sessionStorage.setItem(refreshKey, "1");
                 router.refresh();
               }
+            } else {
+              // Allow retry on future navigation/auth events
+              syncedUidRef.current = null;
             }
           } catch {
-            // Non-fatal: keep client UI responsive
+            syncedUidRef.current = null;
           }
         } else if (!user) {
           syncedUidRef.current = null;

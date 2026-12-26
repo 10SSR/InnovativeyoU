@@ -34,7 +34,8 @@ const DIVIDER_OR_SHIFTER_REGEX = /\b(level\s+shifter|voltage\s+divider|resistor\
 const LIPO_REGEX = /\b(lipo|li-po|li-ion|lithium|18650|21700)\b/i;
 const CHARGER_MODULE_REGEX = /\b(tp4056|bms|balance\s+charger|lipo\s+charger|imax|b6)\b/i;
 const MAINS_REGEX = /\b(220\s*v|230\s*v|240\s*v|110\s*v|ac\s+mains|mains\s+ac|mains\s+voltage|wall\s+outlet)\b/i;
-const ESC_OR_PROP_REGEX = /\b(esc|propeller|props|drone|quadcopter|fpv|brushless|bldc)\b/i;
+const ESC_OR_PROP_REGEX = /\b(propeller|propellers|props|drone|quadcopter|fpv|hexacopter|multirotor)\b/i;
+const WHEELED_RC_REGEX = /\b(rc\s+car|rover|robot\s+car|chassis|wheels?|batmobile|tracked)\b/i;
 const FLYBACK_DIODE_REGEX = /\b(flyback|1n4007|1n4004|1n4001|freewheel|snubber|diode|relay\s+module)\b/i;
 
 const ESP32_RESERVED_FLASH_PINS = new Set(["GPIO6", "GPIO7", "GPIO8", "GPIO9", "GPIO10", "GPIO11"]);
@@ -227,11 +228,13 @@ export function runDeterministicChecks(
       const endpoints: Array<{ part: string; pin: string }> = [w.from, w.to];
       for (const ep of endpoints) {
         const pNorm = normPin(ep.pin);
-        if (/^(GND|VCC|5V|3V3|3\.3V|VIN|VM|12V)$/.test(pNorm)) continue;
+        if (/^(\+?GND|\+?VCC|\+?5V|\+?3V3|\+?3\.3V|\+?VIN|\+?VM|\+?12V|-)$/.test(pNorm)) continue;
 
         const partObj = findPart(draft.parts, ep.part);
-        const lookupName = partObj?.sku ?? partObj?.name ?? ep.part;
-        const pinout = lookupPinout(lookupName);
+        let pinout = lookupPinout(partObj?.sku ?? partObj?.name ?? ep.part);
+        if (!pinout.verified && partObj?.sku && partObj.name) {
+          pinout = lookupPinout(partObj.name);
+        }
 
         if (pinout.verified) {
           const validSet = new Set(pinout.pins.map((p) => normPin(p)));
@@ -241,17 +244,30 @@ export function runDeterministicChecks(
             (validSet.has(`GPIO${pNorm}`) || validSet.has(`D${pNorm}`));
 
           if (!validSet.has(pNorm) && !numericAliasOk) {
-            pinIssueFound = true;
-            checks.push({
-              id: "nonexistent_pin",
-              label: "Pin existence check",
-              status: "fail",
-              partId: ep.part,
-              pin: ep.pin,
-              explanation: `Pin "${ep.pin}" does not exist in our verified pinout for ${partObj?.name ?? ep.part}.`,
-              fixHint: `Use one of the verified pins: ${pinout.pins.slice(0, 10).join(", ")}...`,
-              autoFixable: true,
-            });
+            const isExplicitNumericPin = /^(?:GPIO|D|A|GP)\d+$/.test(pNorm) || /^\d+$/.test(pNorm);
+            if (isExplicitNumericPin) {
+              pinIssueFound = true;
+              checks.push({
+                id: "nonexistent_pin",
+                label: "Pin existence check",
+                status: "fail",
+                partId: ep.part,
+                pin: ep.pin,
+                explanation: `Pin "${ep.pin}" does not exist in our verified pinout for ${partObj?.name ?? ep.part}.`,
+                fixHint: `Use one of the verified pins: ${pinout.pins.slice(0, 10).join(", ")}...`,
+                autoFixable: true,
+              });
+            } else {
+              checks.push({
+                id: "pin_alias_warn",
+                label: "Pin label alias",
+                status: "warn",
+                partId: ep.part,
+                pin: ep.pin,
+                explanation: `Pin label "${ep.pin}" differs from the silkscreen names for ${partObj?.name ?? ep.part} (e.g., ${pinout.pins.slice(0, 8).join(", ")}). Double-check the board silkscreen before wiring.`,
+                fixHint: `Verify against the exact silkscreen labels on ${partObj?.name ?? ep.part}.`,
+              });
+            }
           }
 
           if (pinout.partKey === "esp32-devkit-v1") {
@@ -365,10 +381,12 @@ export function runDeterministicChecks(
     const toLabel = findPart(draft.parts, w.to.part)?.name ?? w.to.part;
     const isPowerOnly = w.signal === "power" || w.signal === "ground";
 
+    const fromIsMotor = MOTOR_REGEX.test(fromLabel) && !DRIVER_REGEX.test(fromLabel);
+    const toIsMotor = MOTOR_REGEX.test(toLabel) && !DRIVER_REGEX.test(toLabel);
     const isMotorToMcu =
       !isPowerOnly &&
-      ((MOTOR_REGEX.test(fromLabel) && MCU_ANY_REGEX.test(toLabel)) ||
-        (MOTOR_REGEX.test(toLabel) && MCU_ANY_REGEX.test(fromLabel)));
+      ((fromIsMotor && MCU_ANY_REGEX.test(toLabel)) ||
+        (toIsMotor && MCU_ANY_REGEX.test(fromLabel)));
 
     if (isMotorToMcu) {
       directLoadFail = true;
@@ -414,7 +432,9 @@ export function runDeterministicChecks(
 
   // 5. Battery / LiPo / Mains safety flags
   if (LIPO_REGEX.test(allText)) {
-    const mentionsCharge = /\bcharg/i.test(allText);
+    const mentionsCharge = /\b(charge\s+a|charge\s+the|charging\s+a|charging\s+the|to\s+charge|how\s+do\s+i\s+charge|usb\s+5v\s+directly\s+to)\b/i.test(
+      allText
+    );
     const hasCharger = CHARGER_MODULE_REGEX.test(allText);
     if (mentionsCharge && !hasCharger) {
       checks.push({
@@ -452,7 +472,11 @@ export function runDeterministicChecks(
     }
   }
 
-  if (ESC_OR_PROP_REGEX.test(allText)) {
+  const isFlyingOrPropBuild =
+    ESC_OR_PROP_REGEX.test(allText) ||
+    (/\besc\b/i.test(allText) && /\b(brushless|bldc)\b/i.test(allText) && !WHEELED_RC_REGEX.test(allText));
+
+  if (isFlyingOrPropBuild) {
     const hasPropsOff = /\b(props?\s+off|remove\s+propellers?|without\s+propellers?)\b/i.test(allText);
     if (!hasPropsOff) {
       checks.push({
