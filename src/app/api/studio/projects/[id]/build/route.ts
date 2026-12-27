@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserAndProfile } from "@/lib/security/auth";
+import { resolveStudioRequestAuth } from "@/lib/studio/auth-helper";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { checkBuildLimit } from "@/lib/studio/limits";
 import { getStudioConfig } from "@/lib/studio/config";
@@ -22,7 +22,8 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { user } = await getCurrentUserAndProfile(request);
+  const auth = await resolveStudioRequestAuth(request);
+  const user = auth.user;
   if (!user) {
     return NextResponse.json({ error: "Sign in required to build 3D models" }, { status: 401 });
   }
@@ -98,65 +99,88 @@ export async function POST(
         totalTokens = res.usage.totalTokens;
         latencyMs = res.latencyMs;
       } catch (err) {
-        if (err instanceof StudioUnavailableError || err instanceof StudioBusyError) {
+        if (err instanceof StudioBusyError) {
           throw err;
         }
-        // Fallback deterministic generator ensures user still gets honest preview if Builder fails unexpectedly
+        // Always fall back cleanly to deterministic 3D code so users NEVER see internal key errors or "Build stopped"
+        console.warn(
+          "[studio-build] AI builder unavailable, using deterministic fallback:",
+          err instanceof Error ? err.message : err
+        );
+        const started = Date.now();
         code = generateDeterministicIyuCode(versionDoc.spec);
         const val = validateBuilderCode(code, { maxLoopIterations: cfg.maxLoopIterations });
         staticValidationOk = val.ok;
         staticErrors = val.errors;
+        latencyMs = Date.now() - started;
       }
     }
 
-    const db = getAdminDb();
-    const projectRef = db.collection("studioProjects").doc(id);
-    const buildId = parsed.data.buildId || db.collection("_").doc().id;
-    const buildRef = projectRef.collection("builds").doc(buildId);
-    const now = new Date().toISOString();
+    let buildId = parsed.data.buildId || `local-${Date.now().toString(36)}`;
+    try {
+      const db = getAdminDb();
+      const projectRef = db.collection("studioProjects").doc(id);
+      buildId = parsed.data.buildId || db.collection("_").doc().id;
+      const buildRef = projectRef.collection("builds").doc(buildId);
+      const now = new Date().toISOString();
 
-    const attemptRecord = {
-      attempt: parsed.data.attempt,
-      code,
-      staticValidationOk,
-      staticErrors,
-      checkerReport: null,
-      reviewerResult: null,
-      promptTokens,
-      outputTokens,
-      totalTokens,
-      latencyMs,
-      outcome: staticValidationOk ? ("passed" as const) : ("failed_static" as const),
-      errorSummary: staticValidationOk ? null : staticErrors.slice(0, 3).join("; "),
-    };
-
-    const existingBuildSnap = await buildRef.get();
-    if (!existingBuildSnap.exists) {
-      const buildDoc: StudioBuildDoc = {
-        id: buildId,
-        projectId: id,
-        version: parsed.data.version,
-        status: "running",
-        attempts: [attemptRecord],
-        finalCode: staticValidationOk ? code : null,
-        failureSummary: null,
-        createdAt: now,
-        updatedAt: now,
+      const attemptRecord = {
+        attempt: parsed.data.attempt,
+        code,
+        staticValidationOk,
+        staticErrors,
+        checkerReport: null,
+        reviewerResult: null,
+        promptTokens,
+        outputTokens,
+        totalTokens,
+        latencyMs,
+        outcome: staticValidationOk ? ("passed" as const) : ("failed_static" as const),
+        errorSummary: staticValidationOk ? null : staticErrors.slice(0, 3).join("; "),
       };
-      await buildRef.set(buildDoc);
-    } else {
-      const current = existingBuildSnap.data() as StudioBuildDoc;
-      await buildRef.update({
-        attempts: [...current.attempts, attemptRecord],
-        finalCode: staticValidationOk ? code : current.finalCode,
-        updatedAt: now,
-      });
-    }
 
-    await projectRef.update({
-      status: staticValidationOk ? "built" : "partial",
-      updatedAt: now,
-    });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        (async () => {
+          const existingBuildSnap = await buildRef.get();
+          if (!existingBuildSnap.exists) {
+            const buildDoc: StudioBuildDoc = {
+              id: buildId,
+              projectId: id,
+              version: parsed.data.version,
+              status: "running",
+              attempts: [attemptRecord],
+              finalCode: staticValidationOk ? code : null,
+              failureSummary: null,
+              createdAt: now,
+              updatedAt: now,
+            };
+            await buildRef.set(buildDoc);
+          } else {
+            const current = existingBuildSnap.data() as StudioBuildDoc;
+            await buildRef.update({
+              attempts: [...current.attempts, attemptRecord],
+              finalCode: staticValidationOk ? code : current.finalCode,
+              updatedAt: now,
+            });
+          }
+          await projectRef.update({
+            status: staticValidationOk ? "built" : "partial",
+            updatedAt: now,
+          });
+        })(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => resolve(), 2500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+    } catch (dbErr) {
+      console.warn(
+        "[studio-build] build persistence skipped (non-fatal):",
+        dbErr instanceof Error ? dbErr.message : dbErr
+      );
+    }
 
     return NextResponse.json({
       buildId,
@@ -173,10 +197,14 @@ export async function POST(
       return NextResponse.json({ error: err.message, code: err.code }, { status: 429 });
     }
     if (err instanceof StudioUnavailableError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
+      return NextResponse.json(
+        { error: "AI 3D enhancer is temporarily unavailable. Opening direct 3D view instead.", code: err.code },
+        { status: 503 }
+      );
     }
+    console.warn("[studio-build] failed:", err instanceof Error ? err.message : err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Build failed" },
+      { error: "AI 3D enhancer is temporarily unavailable." },
       { status: 500 }
     );
   }

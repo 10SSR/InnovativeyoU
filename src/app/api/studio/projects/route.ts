@@ -107,15 +107,44 @@ export async function POST(request: Request) {
       ipHash,
     });
 
-    const { project, version } = await createStudioProject({
-      ownerUid: user.id,
-      spec: planned.spec,
-      changeNote: parsed.data.simplify
-        ? "Simplified initial concept from idea"
-        : "Initial concept from idea",
-      createdBy: "planner",
-      normalizationLog: planned.normalizationLog,
-    });
+    let project;
+    let version;
+    try {
+      const created = await createStudioProject({
+        ownerUid: user.id,
+        spec: planned.spec,
+        changeNote: parsed.data.simplify
+          ? "Simplified initial concept from idea"
+          : "Initial concept from idea",
+        createdBy: "planner",
+        normalizationLog: planned.normalizationLog,
+      });
+      project = created.project;
+      version = created.version;
+    } catch (saveErr) {
+      console.warn(
+        "[studio-projects] cloud save failed; returning preview spec:",
+        saveErr instanceof Error ? saveErr.message : saveErr
+      );
+      return NextResponse.json(
+        {
+          saved: false,
+          saveWarning: "Cloud save is temporarily unavailable — showing your concept preview.",
+          spec: planned.spec,
+          catalogueByKey: planned.catalogueByKey,
+          usage: planned.usage,
+          latencyMs: planned.latencyMs,
+          attempts: planned.attempts,
+          repairAttempts: planned.repairAttempts,
+          salvaged: planned.salvaged,
+          ladderStep: planned.ladderStep,
+          fallbackUsed: planned.fallbackUsed,
+          referenceId: planned.referenceId,
+          archetypeId: planned.archetypeId,
+        },
+        { status: 200 }
+      );
+    }
 
     return NextResponse.json(
       {

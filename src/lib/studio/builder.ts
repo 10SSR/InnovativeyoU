@@ -69,7 +69,7 @@ export async function runBuilderAI(input: {
   projectId: string;
 }): Promise<BuilderResult> {
   if (!hasGeminiApiKey()) {
-    throw new StudioUnavailableError("GEMINI_API_KEY is not configured on the server.");
+    throw new StudioUnavailableError("AI 3D enhancer is temporarily unavailable.");
   }
 
   const cfg = getStudioConfig();

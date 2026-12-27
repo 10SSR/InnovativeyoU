@@ -29,35 +29,63 @@ export async function getCurrentUserAndProfile(request?: Request): Promise<{
     const decoded = bearerToken
       ? await adminAuth.verifyIdToken(bearerToken, true)
       : await adminAuth.verifySessionCookie(sessionCookie!, true);
-    const adminDb = getAdminDb();
-    const profileRef = adminDb.collection("profiles").doc(decoded.uid);
-    const snap = await profileRef.get();
 
-    const shouldBeAdmin = isAdminEmail(decoded.email);
+    // Best-effort profile lookup: if Firestore quota is exhausted or times out,
+    // keep the verified Firebase user identity while leaving profile null
+    // (requireAdminUser stays fail-closed without a verified admin profile).
+    try {
+      const adminDb = getAdminDb();
+      const profileRef = adminDb.collection("profiles").doc(decoded.uid);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const snap = await Promise.race([
+        profileRef.get(),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 2500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
 
-    if (!snap.exists) {
-      const newProfile: Profile = {
-        id: decoded.uid,
-        email: decoded.email ?? null,
-        full_name: decoded.name ?? "",
-        avatar_url: decoded.picture ?? null,
-        phone: null,
-        role: shouldBeAdmin ? "admin" : "customer",
-        tier: "free",
-        created_at: new Date().toISOString(),
-      };
-      await profileRef.set(newProfile);
-      return { user: { id: decoded.uid, email: decoded.email }, profile: newProfile };
+      if (!snap) {
+        return { user: { id: decoded.uid, email: decoded.email }, profile: null };
+      }
+
+      const shouldBeAdmin = isAdminEmail(decoded.email);
+
+      if (!snap.exists) {
+        const newProfile: Profile = {
+          id: decoded.uid,
+          email: decoded.email ?? null,
+          full_name: decoded.name ?? "",
+          avatar_url: decoded.picture ?? null,
+          phone: null,
+          role: shouldBeAdmin ? "admin" : "customer",
+          tier: "free",
+          created_at: new Date().toISOString(),
+        };
+        let writeTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          profileRef.set(newProfile),
+          new Promise<void>((resolve) => {
+            writeTimer = setTimeout(() => resolve(), 2000);
+          }),
+        ]).finally(() => {
+          if (writeTimer) clearTimeout(writeTimer);
+        });
+        return { user: { id: decoded.uid, email: decoded.email }, profile: newProfile };
+      }
+
+      const profile = snap.data() as Profile;
+      if (shouldBeAdmin && profile.role !== "admin") {
+        await profileRef.update({ role: "admin" });
+        await adminAuth.setCustomUserClaims(decoded.uid, { admin: true });
+        profile.role = "admin";
+      }
+
+      return { user: { id: decoded.uid, email: decoded.email }, profile };
+    } catch {
+      return { user: { id: decoded.uid, email: decoded.email }, profile: null };
     }
-
-    const profile = snap.data() as Profile;
-    if (shouldBeAdmin && profile.role !== "admin") {
-      await profileRef.update({ role: "admin" });
-      await adminAuth.setCustomUserClaims(decoded.uid, { admin: true });
-      profile.role = "admin";
-    }
-
-    return { user: { id: decoded.uid, email: decoded.email }, profile };
   } catch {
     return { user: null, profile: null };
   }

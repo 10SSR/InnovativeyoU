@@ -61,10 +61,10 @@ export async function resolveStudioRequestAuth(request?: Request): Promise<Studi
 
   try {
     const adminAuth = getAdminAuth();
-    // Avoid checkRevoked=true network call hanging when quota/network is tight for ID tokens
+    // Allow sufficient time for first-call Google JWKS cert fetch on cold servers.
     const decoded = bearerToken
-      ? await withShortTimeout(adminAuth.verifyIdToken(bearerToken), 3500, null)
-      : await withShortTimeout(adminAuth.verifySessionCookie(sessionCookie!), 3500, null);
+      ? await withShortTimeout(adminAuth.verifyIdToken(bearerToken), 8000, null)
+      : await withShortTimeout(adminAuth.verifySessionCookie(sessionCookie!), 8000, null);
 
     if (!decoded) {
       return {
@@ -101,6 +101,7 @@ export async function resolveStudioRequestAuth(request?: Request): Promise<Studi
       err && typeof err === "object" && "code" in err
         ? String((err as { code?: unknown }).code ?? "")
         : "";
+    console.warn("[studio-auth] token verification failed:", code || (err instanceof Error ? err.message : "unknown"));
     const authError: StudioAuthResult["authError"] = /expired/i.test(code)
       ? "expired_token"
       : /revoked/i.test(code)

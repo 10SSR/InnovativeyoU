@@ -105,7 +105,13 @@ export function ConceptStudioLanding({
           needsMoreInfo?: boolean;
           reason?: string;
           questions?: string[];
-          project?: { id: string };
+          project?: StudioProjectDoc;
+          version?: import("@/lib/studio/storage").StudioVersionDoc;
+          saved?: boolean;
+          saveWarning?: string;
+          spec?: DesignSpec;
+          fallbackUsed?: boolean;
+          catalogueByKey?: Record<string, CatalogueMatch | null>;
         }>("/api/studio/projects", {
           method: "POST",
           body: { idea: activeIdea },
@@ -120,18 +126,81 @@ export function ConceptStudioLanding({
           });
           return;
         }
-        if (!result.ok || !result.data?.project?.id) {
-          setErrorState(
+        if (result.ok && result.data?.project?.id) {
+          if (result.data.version) {
+            try {
+              window.sessionStorage.setItem(
+                `iyou_studio_proj:${result.data.project.id}`,
+                JSON.stringify({
+                  project: result.data.project,
+                  version: result.data.version,
+                  catalogueByKey: result.data.catalogueByKey ?? {},
+                })
+              );
+            } catch {
+              // non-fatal
+            }
+          }
+          toast("Concept spec created!", { type: "success" });
+          router.push(`/workspace/studio/${result.data.project.id}`);
+          return;
+        }
+        if (result.ok && result.data?.spec) {
+          setDraftSpec(result.data.spec);
+          setFallbackUsed(Boolean(result.data.fallbackUsed));
+          setCatalogueByKey(result.data.catalogueByKey ?? {});
+          toast(
+            result.data.saveWarning ||
+              "Concept ready! Preview shown (cloud save temporarily unavailable).",
+            { type: "info" }
+          );
+          return;
+        }
+
+        // If saving to account failed (401 stale token or Firestore quota 5xx),
+        // fall back seamlessly to preview mode so the user ALWAYS gets their design!
+        setStatusMessage("Generating your concept preview…");
+        const fallbackResult = await studioFetch<{
+          needsMoreInfo?: boolean;
+          reason?: string;
+          questions?: string[];
+          spec?: DesignSpec;
+          fallbackUsed?: boolean;
+          catalogueByKey?: Record<string, CatalogueMatch | null>;
+        }>("/api/studio/plan", {
+          method: "POST",
+          body: { idea: activeIdea },
+          onStatus: setStatusMessage,
+        });
+        if (fallbackResult.data?.needsMoreInfo && Array.isArray(fallbackResult.data.questions)) {
+          setNeedsMoreInfo({
+            reason:
+              fallbackResult.data.reason || "Tell me what you'd like to build — here are three ideas:",
+            questions: fallbackResult.data.questions,
+          });
+          return;
+        }
+        if (fallbackResult.ok && fallbackResult.data?.spec) {
+          setDraftSpec(fallbackResult.data.spec);
+          setFallbackUsed(Boolean(fallbackResult.data.fallbackUsed));
+          setCatalogueByKey(fallbackResult.data.catalogueByKey ?? {});
+          toast(
+            result.status === 401
+              ? "Concept ready! Preview shown (couldn't verify session to save)."
+              : "Concept ready! Preview shown (cloud save temporarily unavailable).",
+            { type: "info" }
+          );
+          return;
+        }
+
+        setErrorState(
+          fallbackResult.error ??
             result.error ?? {
               kind: "server_error",
               message: "Something went wrong on our side.",
               referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
             }
-          );
-          return;
-        }
-        toast("Concept spec created!", { type: "success" });
-        router.push(`/workspace/studio/${result.data.project.id}`);
+        );
         return;
       }
 

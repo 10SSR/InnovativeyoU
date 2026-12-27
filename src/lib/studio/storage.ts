@@ -109,6 +109,31 @@ function sanitizeNormalizationLog(
   }));
 }
 
+const MAX_CACHED_PROJECTS = 50;
+type CachedProjectEntry = {
+  project: StudioProjectDoc;
+  versions: StudioVersionDoc[];
+  builds: StudioBuildDoc[];
+};
+const globalForStudioCache = globalThis as typeof globalThis & {
+  __iyouStudioProjectsCache?: Map<string, CachedProjectEntry>;
+};
+const recentProjectsCache =
+  globalForStudioCache.__iyouStudioProjectsCache ??
+  (globalForStudioCache.__iyouStudioProjectsCache = new Map<string, CachedProjectEntry>());
+
+function cacheStudioProject(
+  project: StudioProjectDoc,
+  versions: StudioVersionDoc[],
+  builds: StudioBuildDoc[] = []
+): void {
+  if (recentProjectsCache.size >= MAX_CACHED_PROJECTS && !recentProjectsCache.has(project.id)) {
+    const oldestKey = recentProjectsCache.keys().next().value;
+    if (oldestKey) recentProjectsCache.delete(oldestKey);
+  }
+  recentProjectsCache.set(project.id, { project, versions, builds });
+}
+
 export async function createStudioProject(input: {
   ownerUid: string;
   spec: DesignSpec;
@@ -145,21 +170,47 @@ export async function createStudioProject(input: {
   const batch = db.batch();
   batch.set(ref, project);
   batch.set(ref.collection("versions").doc("1"), version);
-  await batch.commit();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    batch.commit(),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Firestore write timed out")), 3500);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+
+  // Always cache locally so immediate navigation to /workspace/studio/[id] works even if
+  // Firestore read quota is exhausted right after creating the project.
+  cacheStudioProject(project, [version], []);
 
   return { project, version };
 }
 
 export async function listStudioProjects(ownerUid: string): Promise<StudioProjectDoc[]> {
-  if (!isFirebaseAdminConfigured()) return [];
-  const db = getAdminDb();
-  const snap = await db
-    .collection("studioProjects")
-    .where("ownerUid", "==", ownerUid)
-    .get();
-  return (snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudioProjectDoc, "id">) }))).sort(
-    (a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
-  );
+  const cachedForUser = Array.from(recentProjectsCache.values())
+    .filter((entry) => entry.project.ownerUid === ownerUid)
+    .map((entry) => entry.project);
+
+  if (!isFirebaseAdminConfigured()) return cachedForUser;
+  try {
+    const db = getAdminDb();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      db.collection("studioProjects").where("ownerUid", "==", ownerUid).get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap) return cachedForUser;
+    return (snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudioProjectDoc, "id">) }))).sort(
+      (a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")
+    );
+  } catch {
+    return cachedForUser;
+  }
 }
 
 export async function getStudioProjectWithVersions(
@@ -170,24 +221,56 @@ export async function getStudioProjectWithVersions(
   versions: StudioVersionDoc[];
   builds: StudioBuildDoc[];
 } | null> {
-  if (!isFirebaseAdminConfigured()) return null;
-  const db = getAdminDb();
-  const ref = db.collection("studioProjects").doc(projectId);
-  const snap = await ref.get();
-  if (!snap.exists) return null;
-  const data = snap.data() as Omit<StudioProjectDoc, "id">;
-  if (data.ownerUid !== ownerUid) return null;
+  const cached = recentProjectsCache.get(projectId);
+  const cachedIfOwned = cached && cached.project.ownerUid === ownerUid ? cached : null;
 
-  const [vSnap, bSnap] = await Promise.all([
-    ref.collection("versions").orderBy("version", "desc").limit(50).get(),
-    ref.collection("builds").orderBy("createdAt", "desc").limit(20).get(),
-  ]);
+  if (!isFirebaseAdminConfigured()) return cachedIfOwned;
+  try {
+    const db = getAdminDb();
+    const ref = db.collection("studioProjects").doc(projectId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      ref.get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap) return cachedIfOwned;
+    if (!snap.exists) return cachedIfOwned;
+    const data = snap.data() as Omit<StudioProjectDoc, "id">;
+    if (data.ownerUid !== ownerUid) return null;
 
-  return {
-    project: { id: snap.id, ...data },
-    versions: vSnap.docs.map((d) => d.data() as StudioVersionDoc),
-    builds: bSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudioBuildDoc, "id">) })),
-  };
+    let subTimer: ReturnType<typeof setTimeout> | undefined;
+    const subResults = await Promise.race([
+      Promise.all([
+        ref.collection("versions").orderBy("version", "desc").limit(50).get(),
+        ref.collection("builds").orderBy("createdAt", "desc").limit(20).get(),
+      ]),
+      new Promise<null>((resolve) => {
+        subTimer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (subTimer) clearTimeout(subTimer);
+    });
+
+    if (!subResults) return cachedIfOwned;
+    const [vSnap, bSnap] = subResults;
+    const result = {
+      project: { id: snap.id, ...data },
+      versions: vSnap.docs.map((d) => d.data() as StudioVersionDoc),
+      builds: bSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudioBuildDoc, "id">) })),
+    };
+    cacheStudioProject(result.project, result.versions, result.builds);
+    return result;
+  } catch (err) {
+    console.warn(
+      "[studio-storage] getStudioProjectWithVersions failed, using cache if available:",
+      err instanceof Error ? err.message : err
+    );
+    return cachedIfOwned;
+  }
 }
 
 export async function appendStudioVersion(input: {
@@ -236,25 +319,79 @@ export async function approveStudioVersion(
   ownerUid: string,
   versionNumber: number
 ): Promise<StudioProjectDoc | null> {
-  const db = getAdminDb();
-  const ref = db.collection("studioProjects").doc(projectId);
   const now = new Date().toISOString();
+  const cached = recentProjectsCache.get(projectId);
+  const cachedIfOwned = cached && cached.project.ownerUid === ownerUid ? cached : null;
 
-  const snap = await ref.get();
-  if (!snap.exists) return null;
-  const data = snap.data() as Omit<StudioProjectDoc, "id">;
-  if (data.ownerUid !== ownerUid) return null;
-
-  const vSnap = await ref.collection("versions").doc(String(versionNumber)).get();
-  if (!vSnap.exists) return null;
-
-  const updates = {
-    approvedVersion: versionNumber,
-    status: "approved" as StudioProjectStatus,
-    updatedAt: now,
+  const approveInCache = (): StudioProjectDoc | null => {
+    if (!cachedIfOwned) return null;
+    const updated: StudioProjectDoc = {
+      ...cachedIfOwned.project,
+      approvedVersion: versionNumber,
+      status: "approved",
+      updatedAt: now,
+    };
+    cacheStudioProject(updated, cachedIfOwned.versions, cachedIfOwned.builds);
+    return updated;
   };
-  await ref.update(updates);
-  return { id: ref.id, ...data, ...updates };
+
+  if (!isFirebaseAdminConfigured()) return approveInCache();
+
+  try {
+    const db = getAdminDb();
+    const ref = db.collection("studioProjects").doc(projectId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      ref.get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap) return approveInCache();
+    if (!snap.exists) return approveInCache();
+    const data = snap.data() as Omit<StudioProjectDoc, "id">;
+    if (data.ownerUid !== ownerUid) return null;
+
+    let vTimer: ReturnType<typeof setTimeout> | undefined;
+    const vSnap = await Promise.race([
+      ref.collection("versions").doc(String(versionNumber)).get(),
+      new Promise<null>((resolve) => {
+        vTimer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (vTimer) clearTimeout(vTimer);
+    });
+    if (!vSnap) return approveInCache();
+    if (!vSnap.exists) return approveInCache();
+
+    const updates = {
+      approvedVersion: versionNumber,
+      status: "approved" as StudioProjectStatus,
+      updatedAt: now,
+    };
+    let uTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      ref.update(updates),
+      new Promise<void>((resolve) => {
+        uTimer = setTimeout(() => resolve(), 2500);
+      }),
+    ]).finally(() => {
+      if (uTimer) clearTimeout(uTimer);
+    });
+    const updated: StudioProjectDoc = { id: ref.id, ...data, ...updates };
+    if (cachedIfOwned) {
+      cacheStudioProject(updated, cachedIfOwned.versions, cachedIfOwned.builds);
+    }
+    return updated;
+  } catch (err) {
+    console.warn(
+      "[studio-storage] approveStudioVersion failed, falling back to cache:",
+      err instanceof Error ? err.message : err
+    );
+    return approveInCache();
+  }
 }
 
 export function normalizeUsageForLog(usage: TokenUsage) {

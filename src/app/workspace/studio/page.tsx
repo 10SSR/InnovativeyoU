@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getCurrentUserAndProfile } from "@/lib/security/auth";
+import { resolveStudioRequestAuth } from "@/lib/studio/auth-helper";
 import { listStudioProjects } from "@/lib/studio/storage";
 import { ConceptStudioLanding } from "@/components/studio/concept-studio-landing";
 
 async function StudioLandingContent() {
   await connection();
-  const { user } = await getCurrentUserAndProfile();
-  const projects = user ? await listStudioProjects(user.id) : [];
+  const { user } = await resolveStudioRequestAuth();
+  const projects = user ? await listStudioProjects(user.id).catch(() => []) : [];
   return <ConceptStudioLanding isAuthenticated={Boolean(user)} initialProjects={projects} />;
 }
 

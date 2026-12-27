@@ -1,22 +1,23 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { notFound, redirect } from "next/navigation";
-import { getCurrentUserAndProfile } from "@/lib/security/auth";
+import { redirect } from "next/navigation";
+import { resolveStudioRequestAuth } from "@/lib/studio/auth-helper";
 import { getStudioProjectWithVersions } from "@/lib/studio/storage";
 import { attachVerifiedSkusToSpec } from "@/lib/studio/catalogue-lookup";
 import { StudioProjectClient } from "@/components/studio/studio-project-client";
+import { StudioProjectSessionFallback } from "@/components/studio/studio-session-fallback";
 
 async function StudioProjectContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const { user } = await getCurrentUserAndProfile();
+  const { user } = await resolveStudioRequestAuth();
   if (!user) {
     redirect(`/sign-in?next=/workspace/studio/${id}`);
   }
 
   const data = await getStudioProjectWithVersions(id, user.id);
   if (!data) {
-    notFound();
+    return <StudioProjectSessionFallback projectId={id} />;
   }
 
   const latestSpec = data.versions[0]?.spec;

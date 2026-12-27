@@ -26,29 +26,68 @@ export async function POST(request: Request) {
       expiresIn: FIVE_DAYS_MS,
     });
 
-    const adminDb = getAdminDb();
-    const profileRef = adminDb.collection("profiles").doc(decoded.uid);
-    const snap = await profileRef.get();
-    const shouldBeAdmin = isAdminEmail(decoded.email);
-
-    if (!snap.exists) {
-      await profileRef.set({
-        id: decoded.uid,
-        email: decoded.email ?? null,
-        full_name: decoded.name ?? "",
-        avatar_url: decoded.picture ?? null,
-        phone: null,
-        role: shouldBeAdmin ? "admin" : "customer",
-        tier: "free",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+    // Best-effort profile sync: Firestore quota exhaustion or transient DB issues
+    // must NOT prevent setting the verified Firebase __session cookie.
+    let profileSynced = false;
+    try {
+      const adminDb = getAdminDb();
+      const profileRef = adminDb.collection("profiles").doc(decoded.uid);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const snap = await Promise.race([
+        profileRef.get(),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 2500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
       });
-    } else if (shouldBeAdmin && snap.data()?.role !== "admin") {
-      await profileRef.update({ role: "admin", updated_at: new Date().toISOString() });
-    }
 
-    if (shouldBeAdmin && !decoded.admin) {
-      await adminAuth.setCustomUserClaims(decoded.uid, { admin: true });
+      const shouldBeAdmin = isAdminEmail(decoded.email);
+
+      if (snap && !snap.exists) {
+        let writeTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          profileRef.set({
+            id: decoded.uid,
+            email: decoded.email ?? null,
+            full_name: decoded.name ?? "",
+            avatar_url: decoded.picture ?? null,
+            phone: null,
+            role: shouldBeAdmin ? "admin" : "customer",
+            tier: "free",
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }),
+          new Promise<void>((resolve) => {
+            writeTimer = setTimeout(() => resolve(), 2500);
+          }),
+        ]).finally(() => {
+          if (writeTimer) clearTimeout(writeTimer);
+        });
+        profileSynced = true;
+      } else if (snap) {
+        if (shouldBeAdmin && snap.data()?.role !== "admin") {
+          let updTimer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            profileRef.update({ role: "admin", updated_at: new Date().toISOString() }),
+            new Promise<void>((resolve) => {
+              updTimer = setTimeout(() => resolve(), 2500);
+            }),
+          ]).finally(() => {
+            if (updTimer) clearTimeout(updTimer);
+          });
+        }
+        profileSynced = true;
+      }
+
+      if (shouldBeAdmin && !decoded.admin) {
+        await adminAuth.setCustomUserClaims(decoded.uid, { admin: true });
+      }
+    } catch (dbErr) {
+      console.warn(
+        "Session profile sync skipped (non-fatal):",
+        dbErr instanceof Error ? dbErr.message : dbErr
+      );
     }
 
     const isHttps =
@@ -66,7 +105,15 @@ export async function POST(request: Request) {
     const guestId = await getGuestIdFromCookies();
     if (guestId) {
       try {
-        await migrateGuestConversationsToUser(guestId, decoded.uid);
+        let migTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          migrateGuestConversationsToUser(guestId, decoded.uid),
+          new Promise<void>((resolve) => {
+            migTimer = setTimeout(() => resolve(), 2000);
+          }),
+        ]).finally(() => {
+          if (migTimer) clearTimeout(migTimer);
+        });
       } catch (err) {
         console.error(
           "Guest conversation migration failed:",
@@ -76,7 +123,7 @@ export async function POST(request: Request) {
       cookieStore.delete(GUEST_COOKIE_NAME);
     }
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, profileSynced });
   } catch (err) {
     console.error("Session creation failed:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });

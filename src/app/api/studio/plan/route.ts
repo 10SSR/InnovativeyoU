@@ -32,24 +32,8 @@ export async function POST(request: Request) {
     }
 
     const auth = await resolveStudioRequestAuth(request);
-    if (auth.hadBearerToken && auth.authError) {
-      const refId = await recordStudioErrorTrace({
-        uid: null,
-        idea: parsed.data.idea,
-        stage: "planner",
-        error: new Error(`Auth error: ${auth.authError}`),
-        statusCode: 401,
-      });
-      return NextResponse.json(
-        {
-          error: "Your session expired. Please sign in again to continue.",
-          code: "AUTH_EXPIRED",
-          referenceId: refId,
-        },
-        { status: 401 }
-      );
-    }
-
+    // Planning works for both signed-in users and guests; if a token is stale/expired,
+    // proceed as guest instead of blocking the user with a sign-in error.
     const user = auth.user;
     const ipHash = hashIp(getClientIp(request));
 
