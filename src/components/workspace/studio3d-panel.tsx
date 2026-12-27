@@ -33,29 +33,59 @@ interface ModelParams {
   mode: "solid" | "enclosure";
 }
 
-export function Studio3DPanel({ projectName }: { projectName: string }) {
+export interface Studio3DPanelSnapshot {
+  params: ModelParams;
+  selectedBoardId: string;
+  bedId: string;
+  layerHeight: number;
+  infillPct: number;
+}
+
+export function Studio3DPanel({
+  projectName,
+  externalSnapshot,
+  onSnapshotChange,
+}: {
+  projectName: string;
+  externalSnapshot?: Studio3DPanelSnapshot | null;
+  onSnapshotChange?: (snap: Studio3DPanelSnapshot) => void;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const meshRef = useRef<THREE.Mesh | null>(null);
   const boardMeshRef = useRef<THREE.Mesh | null>(null);
 
-  const [params, setParams] = useState<ModelParams>({
-    widthMm: 60,
-    depthMm: 45,
-    heightMm: 22,
-    filletMm: 3,
-    wallMm: 2.4,
-    mode: "solid",
-  });
+  const [params, setParams] = useState<ModelParams>(
+    externalSnapshot?.params ?? {
+      widthMm: 60,
+      depthMm: 45,
+      heightMm: 22,
+      filletMm: 3,
+      wallMm: 2.4,
+      mode: "solid",
+    }
+  );
   const [past, setPast] = useState<ModelParams[]>([]);
   const [future, setFuture] = useState<ModelParams[]>([]);
   const [importedGeo, setImportedGeo] = useState<THREE.BufferGeometry | null>(null);
-  const [selectedBoardId, setSelectedBoardId] = useState<string>("uno");
+  const [selectedBoardId, setSelectedBoardId] = useState<string>(
+    externalSnapshot?.selectedBoardId ?? "uno"
+  );
   const [showBoardRef, setShowBoardRef] = useState(true);
 
-  const [bedId, setBedId] = useState(PRINTER_BEDS[0]!.id);
-  const [layerHeight, setLayerHeight] = useState(0.2);
-  const [infillPct, setInfillPct] = useState(20);
+  const [bedId, setBedId] = useState(externalSnapshot?.bedId ?? PRINTER_BEDS[0]!.id);
+  const [layerHeight, setLayerHeight] = useState(externalSnapshot?.layerHeight ?? 0.2);
+  const [infillPct, setInfillPct] = useState(externalSnapshot?.infillPct ?? 20);
   const [sliceResult, setSliceResult] = useState<SliceResult | null>(null);
+
+  useEffect(() => {
+    onSnapshotChange?.({
+      params,
+      selectedBoardId,
+      bedId,
+      layerHeight,
+      infillPct,
+    });
+  }, [params, selectedBoardId, bedId, layerHeight, infillPct, onSnapshotChange]);
 
   const activeGeometry = useMemo(() => {
     if (importedGeo) return importedGeo;

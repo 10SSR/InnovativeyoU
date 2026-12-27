@@ -35,6 +35,8 @@ import { GuideCard, type GuideCardState } from "./guide-card";
 import { ReviewBoardSummary, ReviewStageChips } from "./review-board-badge";
 import type { PublicReviewMeta, StageEvent } from "@/lib/review-board/types";
 import { filterAndSortChatProducts } from "@/lib/reliability/catalogue-hygiene";
+import { HistoryPanel } from "@/components/history/history-panel";
+import { useHistory } from "@/hooks/use-history";
 
 interface ChatMessage {
   id: string;
@@ -143,6 +145,8 @@ export function AssistantPanel({
 
   // History sidebar / drawer state
   const [historyOpen, setHistoryOpen] = useState(!compact);
+  // Reuse existing Ask IU chat history storage via shared HistoryPanel (no duplicate copy)
+  const chatHistory = useHistory({ tool: "ask-iu" });
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
@@ -188,12 +192,13 @@ export function AssistantPanel({
       } else if (data.code === "SIGNUP_REQUIRED") {
         setGuestGateReached(true);
       }
+      void chatHistory.refresh();
     } catch {
       // ignore
     } finally {
       setLoadingHistory(false);
     }
-  }, []);
+  }, [chatHistory]);
 
   useEffect(() => {
     let active = true;
@@ -909,11 +914,43 @@ export function AssistantPanel({
             : "h-[72vh] min-h-[540px] rounded-2xl"
       }`}
     >
-      {/* Desktop collapsible sidebar on /assistant */}
-      {!compact && historyOpen && (
-        <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-border">
-          {historySidebarContent}
-        </aside>
+      {/* Shared left History panel (reuses existing /api/ai/conversations directly) */}
+      {!compact && (
+        <div className="hidden md:flex shrink-0 p-2 border-r border-border bg-bg/40">
+          <HistoryPanel
+            tool="ask-iu"
+            items={chatHistory.items}
+            activeId={conversationId}
+            loading={loadingHistory && chatHistory.items.length === 0}
+            errorRetrying={chatHistory.errorRetrying}
+            offlineFallback={chatHistory.offlineFallback}
+            isGuest={!isAuthenticated}
+            title="History"
+            emptyCtaLabel="Start your first chat"
+            onSelect={(item) => void openConversation(item.id)}
+            onNew={startNewChat}
+            onRename={chatHistory.rename}
+            onTogglePin={chatHistory.togglePin}
+            onDelete={async (item) => {
+              await chatHistory.softDelete(item);
+              if (conversationId === item.id) {
+                setMessages([]);
+                setConversationId(null);
+              }
+            }}
+            onRestore={chatHistory.restore}
+            onHardDelete={async (item) => {
+              await chatHistory.hardDelete(item);
+              setConversations((prev) => prev.filter((c) => c.id !== item.id));
+              if (conversationId === item.id) {
+                setMessages([]);
+                setConversationId(null);
+              }
+            }}
+            onRetry={() => void chatHistory.refresh()}
+            className="h-full border-0 bg-transparent p-1"
+          />
+        </div>
       )}
 
       {/* Drawer overlay for compact widget or mobile */}
@@ -940,16 +977,18 @@ export function AssistantPanel({
           className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2.5 sm:px-4 sm:py-3 select-none"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setHistoryOpen((o) => !o)}
-              title="Toggle chat history"
-              aria-label="Toggle chat history"
-            >
-              <History className="h-4 w-4 text-muted" />
-            </Button>
+            {compact && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setHistoryOpen((o) => !o)}
+                title="Toggle chat history"
+                aria-label="Toggle chat history"
+              >
+                <History className="h-4 w-4 text-muted" />
+              </Button>
+            )}
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-ai/15 text-ai">
               <Sparkles className="h-4 w-4" />
             </span>

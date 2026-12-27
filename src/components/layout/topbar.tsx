@@ -618,6 +618,16 @@ export function TopBar({
                     <li>
                       <Link
                         className="iyu-side__link"
+                        href="/history"
+                        data-testid="account-menu-history"
+                        onClick={() => setAccountMenuOpen(false)}
+                      >
+                        History
+                      </Link>
+                    </li>
+                    <li>
+                      <Link
+                        className="iyu-side__link"
                         href="/account/orders"
                         onClick={() => setAccountMenuOpen(false)}
                       >

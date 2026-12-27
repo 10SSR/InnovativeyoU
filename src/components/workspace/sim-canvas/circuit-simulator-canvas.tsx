@@ -40,6 +40,11 @@ import type {
 } from "@/lib/workspace/sim/canvas/types";
 import { PartDrawing } from "./part-drawing";
 import { toast } from "@/components/ui/toast";
+import { HistoryPanel } from "@/components/history/history-panel";
+import { useHistory } from "@/hooks/use-history";
+import { circuitSimAdapter } from "@/lib/history/adapters/circuit-sim";
+import { generateHistoryId } from "@/lib/history/sync";
+import type { HistoryItemMeta } from "@/lib/history/types";
 
 const STORAGE_KEY = "iyou-circuit-sim-v1";
 const WIRE_COLORS = [
@@ -70,6 +75,9 @@ export function CircuitSimulatorCanvas() {
   const svgRef = useRef<SVGSVGElement>(null);
   const runnerRef = useRef<AvrSimRunner | null>(null);
   const clipboardRef = useRef<CanvasPart | null>(null);
+  const circuitHistory = useHistory({ tool: "circuit-sim" });
+  const [historyItemId, setHistoryItemId] = useState<string>("");
+  const [historyTouched, setHistoryTouched] = useState(false);
 
   const [state, setState] = useState<CircuitCanvasState>(() => {
     if (typeof window !== "undefined") {
@@ -143,6 +151,7 @@ export function CircuitSimulatorCanvas() {
   // History helper
   const commitState = useCallback(
     (updater: (prev: CircuitCanvasState) => CircuitCanvasState) => {
+      setHistoryTouched(true);
       setState((prev) => {
         const next = updater(prev);
         setPast((p) => [...p.slice(-49), prev]);
@@ -463,14 +472,107 @@ export function CircuitSimulatorCanvas() {
     }));
   };
 
+  // Restore ?historyId=... when opened from /history
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hid = new URLSearchParams(window.location.search).get("historyId");
+    if (!hid) {
+      queueMicrotask(() => setHistoryItemId((cur) => cur || generateHistoryId("ci")));
+      return;
+    }
+    let active = true;
+    void circuitHistory.openItem(hid).then((opened) => {
+      if (!active || !opened) {
+        if (active) setHistoryItemId((cur) => cur || generateHistoryId("ci"));
+        return;
+      }
+      const migrated = circuitSimAdapter.migrate(opened.payload.data, opened.payload.schemaVersion);
+      setHistoryItemId(hid);
+      setState(migrated);
+      setPast([]);
+      setFuture([]);
+      setHistoryTouched(true);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Autosave edits to shared History (2s debounce)
+  useEffect(() => {
+    if (!historyTouched || !historyItemId) return;
+    circuitHistory.autosave({
+      id: historyItemId,
+      title: circuitSimAdapter.makeTitle(state),
+      summary: circuitSimAdapter.makeSummary?.(state) ?? "",
+      thumbnail: circuitSimAdapter.makeThumbnail?.(state) ?? null,
+      schemaVersion: circuitSimAdapter.schemaVersion,
+      payload: circuitSimAdapter.serialize(state),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, historyTouched, historyItemId]);
+
+  const handleSelectHistoryItem = async (item: HistoryItemMeta) => {
+    const opened = await circuitHistory.openItem(item.id);
+    if (!opened) return;
+    const migrated = circuitSimAdapter.migrate(opened.payload.data, opened.payload.schemaVersion);
+    setRunning(false);
+    setHistoryItemId(item.id);
+    setState(migrated);
+    setPast([]);
+    setFuture([]);
+    setHistoryTouched(true);
+  };
+
   return (
-    <div className="flex flex-col gap-2 text-xs text-foreground" data-testid="circuit-canvas-app">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+      <HistoryPanel
+        tool="circuit-sim"
+        items={circuitHistory.items}
+        activeId={historyItemId}
+        loading={circuitHistory.loading}
+        errorRetrying={circuitHistory.errorRetrying}
+        offlineFallback={circuitHistory.offlineFallback}
+        saveStatus={circuitHistory.saveStatus}
+        isGuest={circuitHistory.isGuest}
+        activeCount={circuitHistory.activeCount}
+        maxItems={circuitHistory.maxItems}
+        limitMessage={circuitHistory.limitMessage}
+        onSelect={(item) => void handleSelectHistoryItem(item)}
+        onNew={() => {
+          setRunning(false);
+          setHistoryItemId(generateHistoryId("ci"));
+          setState(makeBlankState());
+          setPast([]);
+          setFuture([]);
+          setHistoryTouched(true);
+        }}
+        onRename={async (item, nextTitle) => {
+          const ok = await circuitHistory.rename(item, nextTitle);
+          if (item.id === historyItemId) {
+            setState((prev) => ({ ...prev, name: nextTitle }));
+          }
+          return ok;
+        }}
+        onTogglePin={circuitHistory.togglePin}
+        onDuplicate={circuitHistory.duplicate}
+        onDelete={circuitHistory.softDelete}
+        onRestore={circuitHistory.restore}
+        onHardDelete={circuitHistory.hardDelete}
+        onRetry={() => void circuitHistory.refresh()}
+        className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
+      />
+      <div className="min-w-0 flex-1 flex flex-col gap-2 text-xs text-foreground" data-testid="circuit-canvas-app">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
             value={state.name}
-            onChange={(e) => setState((prev) => ({ ...prev, name: e.target.value }))}
+            onChange={(e) => {
+              setHistoryTouched(true);
+              setState((prev) => ({ ...prev, name: e.target.value }));
+            }}
             aria-label="Circuit name"
             className="w-40 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold"
           />
@@ -1110,6 +1212,7 @@ export function CircuitSimulatorCanvas() {
             )}
           </div>
         )}
+      </div>
       </div>
     </div>
   );

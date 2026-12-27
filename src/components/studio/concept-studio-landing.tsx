@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Box, ChevronDown, ChevronRight, Sparkles, FolderOpen, ArrowRight } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useHistory } from "@/hooks/use-history";
+import { HistoryPanel } from "@/components/history/history-panel";
+import { conceptStudioAdapter } from "@/lib/history/adapters/concept-studio";
+import { generateHistoryId } from "@/lib/history/sync";
+import type { HistoryItemMeta } from "@/lib/history/types";
 import { studioFetch, type StudioClientError } from "@/lib/studio/studio-client";
 import type { DesignSpec } from "@/lib/studio/spec-schema";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
@@ -35,6 +40,8 @@ export function ConceptStudioLanding({
 }: ConceptStudioLandingProps) {
   const router = useRouter();
   const { user: clientUser, loading: authLoading } = useAuth();
+  const studioHistory = useHistory({ tool: "concept-studio" });
+  const ideaInputRef = useRef<HTMLTextAreaElement>(null);
   const effectiveAuthenticated = authLoading ? isAuthenticated : Boolean(clientUser || isAuthenticated);
   const [idea, setIdea] = useState("");
   const [loading, setLoading] = useState(false);
@@ -242,6 +249,46 @@ export function ConceptStudioLanding({
       setDraftSpec(result.data.spec);
       setFallbackUsed(Boolean(result.data.fallbackUsed));
       setCatalogueByKey(result.data.catalogueByKey ?? {});
+      const localId = generateHistoryId("cs");
+      const now = new Date().toISOString();
+      const localProject: StudioProjectDoc = {
+        id: localId,
+        ownerUid: clientUser?.uid ?? "guest",
+        title: result.data.spec.title,
+        status: "draft",
+        currentVersion: 1,
+        approvedVersion: null,
+        thumbnailUrl: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const localVersion = {
+        version: 1,
+        spec: result.data.spec,
+        changeNote: "Initial concept spec",
+        createdBy: "planner" as const,
+        createdAt: now,
+      };
+      const histState = {
+        project: localProject,
+        versions: [localVersion],
+        activeVersionNum: 1,
+        mainMode: "drawing" as const,
+        leftTab: "parts" as const,
+        mobileTab: "drawing" as const,
+        selectedVariant: result.data.spec.variant ?? null,
+      };
+      const saveRes = await studioHistory.saveNow({
+        id: localId,
+        title: conceptStudioAdapter.makeTitle(histState),
+        summary: conceptStudioAdapter.makeSummary?.(histState) ?? "",
+        thumbnail: conceptStudioAdapter.makeThumbnail?.(histState) ?? null,
+        schemaVersion: conceptStudioAdapter.schemaVersion,
+        payload: conceptStudioAdapter.serialize(histState),
+      });
+      if (!saveRes.ok && saveRes.message) {
+        toast(saveRes.message, { type: "warning" });
+      }
       if (opts.upgradeFromSpec) {
         toast("Updated concept with more detail!", { type: "success" });
       }
@@ -290,8 +337,79 @@ export function ConceptStudioLanding({
     }
   };
 
+  const handleSelectHistoryItem = async (item: HistoryItemMeta) => {
+    const opened = await studioHistory.openItem(item.id);
+    if (opened) {
+      const migrated = conceptStudioAdapter.migrate(
+        opened.payload.data,
+        opened.payload.schemaVersion
+      );
+      if (effectiveAuthenticated && !migrated.project.ownerUid.startsWith("guest")) {
+        try {
+          window.sessionStorage.setItem(
+            `iyou_studio_proj:${item.id}`,
+            JSON.stringify({
+              project: migrated.project,
+              version: migrated.versions[0],
+              versions: migrated.versions,
+              activeVersionNum: migrated.activeVersionNum,
+              mainMode: migrated.mainMode,
+              leftTab: migrated.leftTab,
+              mobileTab: migrated.mobileTab,
+              catalogueByKey: {},
+            })
+          );
+        } catch {
+          // non-fatal
+        }
+        router.push(
+          `/workspace/studio/${encodeURIComponent(item.id)}${migrated.mainMode === "3d" ? "?view=3d" : ""}`
+        );
+        return;
+      }
+      const activeSpec =
+        migrated.versions.find((v) => v.version === migrated.activeVersionNum)?.spec ??
+        migrated.versions[0]?.spec;
+      if (activeSpec) {
+        setDraftSpec(activeSpec);
+        setIdea(activeSpec.title);
+        return;
+      }
+    }
+    router.push(`/workspace/studio/${encodeURIComponent(item.id)}`);
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 py-8 sm:px-6 lg:flex-row lg:items-start">
+      <HistoryPanel
+        tool="concept-studio"
+        items={studioHistory.items}
+        activeId={null}
+        loading={studioHistory.loading}
+        errorRetrying={studioHistory.errorRetrying}
+        offlineFallback={studioHistory.offlineFallback}
+        saveStatus={studioHistory.saveStatus}
+        isGuest={studioHistory.isGuest}
+        activeCount={studioHistory.activeCount}
+        maxItems={studioHistory.maxItems}
+        limitMessage={studioHistory.limitMessage}
+        onSelect={(item) => void handleSelectHistoryItem(item)}
+        onNew={() => {
+          setDraftSpec(null);
+          setErrorState(null);
+          setIdea("");
+          ideaInputRef.current?.focus();
+        }}
+        onRename={studioHistory.rename}
+        onTogglePin={studioHistory.togglePin}
+        onDuplicate={studioHistory.duplicate}
+        onDelete={studioHistory.softDelete}
+        onRestore={studioHistory.restore}
+        onHardDelete={studioHistory.hardDelete}
+        onRetry={() => void studioHistory.refresh()}
+        className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
+      />
+      <div className="min-w-0 flex-1 space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted">
@@ -325,6 +443,7 @@ export function ConceptStudioLanding({
           What are you building?
         </label>
         <textarea
+          ref={ideaInputRef}
           id="studio-idea-input"
           data-testid="studio-idea-input"
           value={idea}
@@ -617,6 +736,7 @@ export function ConceptStudioLanding({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-27T22:14:46.963Z",
+  "results": [
+    {
+      "name": "Guest notice shown in Concept Studio",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Scenario 1a: Create design appears in left History",
+      "pass": true,
+      "detail": "1 item(s), history-item-cs_61953dbc301f4f45"
+    },
+    {
+      "name": "Scenario 1b: Reload & reopen restores design",
+      "pass": true,
+      "detail": "count=1, restoredTitle=\"bionic hand\""
+    },
+    {
+      "name": "Scenario 2a: Created 3 distinct designs",
+      "pass": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "Scenario 2b: Rename works",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Scenario 2c: Pin moves item to Pinned group",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Scenario 2d: Undo delete restores item immediately",
+      "pass": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "Scenario 2e: Restore from Recently deleted works",
+      "pass": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "Scenario 3: Typo-tolerant search ('binoic hnd')",
+      "pass": true,
+      "detail": "matches=1, top=\"bionic hand Just now\""
+    },
+    {
+      "name": "Phase 5: /history lists items across tools with filters",
+      "pass": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "Phase 3: Ask IU renders shared left HistoryPanel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Phase 3: Circuit Simulator renders left HistoryPanel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Phase 3: PCB Studio renders left HistoryPanel",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Scenario 8: Offline indicator & reconnect event handled cleanly",
+      "pass": true,
+      "detail": "status=\"Offline · saved locally\""
+    },
+    {
+      "name": "Scenario 7: Honest limit banner shown when full",
+      "pass": true,
+      "detail": "Guest history is full (10 items) — delete old items or sign in to save up to 200."
+    },
+    {
+      "name": "Scenario 4: Mobile drawer opens and closes with swipe left",
+      "pass": true,
+      "detail": "drawerClosed=true"
+    },
+    {
+      "name": "Scenario 6: Isolated context B sees zero items from context A",
+      "pass": true,
+      "detail": "contextBItems=0"
+    }
+  ]
+}

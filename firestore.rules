@@ -220,6 +220,15 @@ service cloud.firestore {
       allow read, write: if isOwner(userId);
     }
 
+    // Cross-tool History (strictly owner-only: list meta + payload/main subcollection)
+    match /users/{userId}/history/{itemId} {
+      allow read, write: if isOwner(userId);
+
+      match /payload/{payloadId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
     // Community: unique lowercase usernames (written via transaction/Admin SDK)
     match /usernames/{username} {
       allow read: if true;

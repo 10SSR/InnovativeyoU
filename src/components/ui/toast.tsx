@@ -6,11 +6,18 @@ import { cn } from "@/lib/utils/cn";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+  testId?: string;
+}
+
 export interface ToastItem {
   id: string;
   title: string;
   description?: string;
   type: ToastType;
+  action?: ToastAction;
 }
 
 interface ToastState {
@@ -26,17 +33,21 @@ export const useToastStore = create<ToastState>((set) => ({
     set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
     setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
-    }, 4500);
+    }, toast.action ? 7000 : 4500);
   },
   removeToast: (id) =>
     set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
 }));
 
-export function toast(title: string, opts?: { description?: string; type?: ToastType }) {
+export function toast(
+  title: string,
+  opts?: { description?: string; type?: ToastType; action?: ToastAction }
+) {
   useToastStore.getState().addToast({
     title,
     description: opts?.description,
     type: opts?.type ?? "info",
+    action: opts?.action,
   });
 }
 
@@ -87,6 +98,19 @@ export function Toaster() {
               <p className="text-sm font-semibold">{item.title}</p>
               {item.description && (
                 <p className="mt-0.5 text-xs text-muted">{item.description}</p>
+              )}
+              {item.action && (
+                <button
+                  type="button"
+                  data-testid={item.action.testId ?? "toast-action-btn"}
+                  onClick={() => {
+                    item.action?.onClick();
+                    removeToast(item.id);
+                  }}
+                  className="mt-2 inline-flex items-center rounded-full border border-primary/50 bg-primary/15 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/25"
+                >
+                  {item.action.label}
+                </button>
               )}
             </div>
             <button

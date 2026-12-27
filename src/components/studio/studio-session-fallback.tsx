@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/hooks/use-auth";
+import { getScopeFromUid, openHistoryItemPayload } from "@/lib/history/sync";
+import { conceptStudioAdapter } from "@/lib/history/adapters/concept-studio";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
 import type {
   StudioBuildDoc,
@@ -12,45 +15,93 @@ import { StudioProjectClient } from "./studio-project-client";
 
 interface CachedPayload {
   project: StudioProjectDoc;
-  version: StudioVersionDoc;
+  version?: StudioVersionDoc;
+  versions?: StudioVersionDoc[];
+  activeVersionNum?: number;
+  mainMode?: "drawing" | "3d";
+  leftTab?: "parts" | "tree" | "params";
+  mobileTab?: "drawing" | "parts" | "chat" | "3d";
   catalogueByKey?: Record<string, CatalogueMatch | null>;
 }
 
 export function StudioProjectSessionFallback({ projectId }: { projectId: string }) {
+  const { user, loading: authLoading } = useAuth();
   const [payload, setPayload] = useState<CachedPayload | null>(null);
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
-    queueMicrotask(() => {
-      if (!active) return;
+    (async () => {
       try {
         const raw = window.sessionStorage.getItem(`iyou_studio_proj:${projectId}`);
         if (raw) {
           const parsed = JSON.parse(raw) as CachedPayload;
-          if (parsed?.project?.id === projectId && parsed?.version?.spec) {
-            setPayload(parsed);
+          if (
+            parsed?.project?.id === projectId &&
+            (parsed.versions?.length || parsed.version?.spec)
+          ) {
+            if (active) setPayload(parsed);
+            return;
           }
         }
       } catch {
         // ignore storage parse/access errors
-      } finally {
-        setChecked(true);
       }
-    });
+
+      // Restore from shared History IndexedDB/Firestore (handles guest designs, offline, quota limits)
+      try {
+        const scope = getScopeFromUid(user?.uid);
+        let opened = await openHistoryItemPayload(scope, projectId);
+        if (!opened && scope !== "guest") {
+          opened = await openHistoryItemPayload("guest", projectId);
+        }
+        if (opened && active) {
+          const migrated = conceptStudioAdapter.migrate(
+            opened.payload.data,
+            opened.payload.schemaVersion
+          );
+          setPayload({
+            project: migrated.project,
+            versions: migrated.versions,
+            activeVersionNum: migrated.activeVersionNum,
+            mainMode: migrated.mainMode,
+            leftTab: migrated.leftTab,
+            mobileTab: migrated.mobileTab,
+            catalogueByKey: {},
+          });
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (active) setChecked(true);
+      }
+    })();
     return () => {
       active = false;
     };
-  }, [projectId]);
+  }, [projectId, user?.uid, authLoading]);
 
   if (payload) {
     const builds: StudioBuildDoc[] = [];
+    const versions =
+      payload.versions && payload.versions.length > 0
+        ? payload.versions
+        : payload.version
+          ? [payload.version]
+          : [];
     return (
       <StudioProjectClient
         initialProject={payload.project}
-        initialVersions={[payload.version]}
+        initialVersions={versions}
         initialBuilds={builds}
         initialCatalogueByKey={payload.catalogueByKey ?? {}}
+        initialTabState={{
+          activeVersionNum: payload.activeVersionNum,
+          mainMode: payload.mainMode,
+          leftTab: payload.leftTab,
+          mobileTab: payload.mobileTab,
+        }}
       />
     );
   }

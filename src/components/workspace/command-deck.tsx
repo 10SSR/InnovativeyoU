@@ -18,6 +18,7 @@ import {
   Sparkles,
   LogIn,
   Sliders,
+  History,
 } from "lucide-react";
 import { FEATURES } from "@/lib/flags";
 import { PROJECT_TEMPLATES } from "@/lib/workspace/templates";
@@ -416,6 +417,14 @@ export function CommandDeck({
             <span className="ws-mono text-xs text-[var(--ws-muted)]" data-testid="ws-clock">
               {deviceNow ? deviceNow.clock : ""}
             </span>
+            <Link
+              href="/history"
+              data-testid="ws-all-history"
+              className="ws-btn ws-btn--ghost text-xs"
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">All history</span>
+            </Link>
             <Link
               href="/workspace/tools"
               data-testid="ws-open-mini-tools"

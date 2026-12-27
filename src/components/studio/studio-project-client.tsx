@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,6 +41,13 @@ import { StudioDrawingSheet } from "./drawing-sheet";
 import { StudioPartsTable, aggregateSpecParts } from "./parts-table";
 import { StudioViewerErrorBoundary } from "./viewer-error-boundary";
 import { ArchetypeParamsPanel, AssemblyTreePanel } from "./archetype-params-panel";
+import { HistoryPanel } from "@/components/history/history-panel";
+import { useHistory } from "@/hooks/use-history";
+import {
+  conceptStudioAdapter,
+  type ConceptStudioHistoryState,
+} from "@/lib/history/adapters/concept-studio";
+import type { HistoryItemMeta } from "@/lib/history/types";
 
 const Studio3DViewer = dynamic(
   () => import("./studio-3d-viewer").then((m) => m.Studio3DViewer),
@@ -61,6 +68,12 @@ interface StudioProjectClientProps {
   initialVersions: StudioVersionDoc[];
   initialBuilds: StudioBuildDoc[];
   initialCatalogueByKey: Record<string, CatalogueMatch | null>;
+  initialTabState?: {
+    activeVersionNum?: number;
+    mainMode?: "drawing" | "3d";
+    leftTab?: "parts" | "tree" | "params";
+    mobileTab?: "drawing" | "parts" | "chat" | "3d";
+  };
 }
 
 export function StudioProjectClient({
@@ -68,20 +81,27 @@ export function StudioProjectClient({
   initialVersions,
   initialBuilds,
   initialCatalogueByKey,
+  initialTabState,
 }: StudioProjectClientProps) {
   const router = useRouter();
+  const studioHistory = useHistory({ tool: "concept-studio" });
   const [project, setProject] = useState<StudioProjectDoc>(initialProject);
   const [versions, setVersions] = useState<StudioVersionDoc[]>(initialVersions);
   const [catalogueByKey, setCatalogueByKey] =
     useState<Record<string, CatalogueMatch | null>>(initialCatalogueByKey);
   const [activeVersionNum, setActiveVersionNum] = useState<number>(
-    initialVersions[0]?.version ?? initialProject.currentVersion
+    initialTabState?.activeVersionNum ??
+      initialVersions[0]?.version ??
+      initialProject.currentVersion
   );
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(() => new Set());
   const [isolatedPartId, setIsolatedPartId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<"parts" | "tree" | "params">("parts");
+  const [leftTab, setLeftTab] = useState<"parts" | "tree" | "params">(
+    initialTabState?.leftTab ?? "parts"
+  );
   const [mainMode, setMainMode] = useState<"drawing" | "3d">(() => {
+    if (initialTabState?.mainMode) return initialTabState.mainMode;
     if (typeof window !== "undefined") {
       const view = new URLSearchParams(window.location.search).get("view");
       if (view === "3d") return "3d";
@@ -89,6 +109,7 @@ export function StudioProjectClient({
     return "drawing";
   });
   const [mobileTab, setMobileTab] = useState<"drawing" | "parts" | "chat" | "3d">(() => {
+    if (initialTabState?.mobileTab) return initialTabState.mobileTab;
     if (typeof window !== "undefined") {
       const view = new URLSearchParams(window.location.search).get("view");
       if (view === "3d") return "3d";
@@ -556,6 +577,74 @@ export function StudioProjectClient({
     }
   };
 
+  // Snapshot & autosave active design into shared History (debounced 2s; immediate on first open)
+  const initialHistorySavedRef = useRef(false);
+  useEffect(() => {
+    if (!versions.length) return;
+    const activeDoc = versions.find((v) => v.version === activeVersionNum) ?? versions[0];
+    if (!activeDoc) return;
+    const historyState: ConceptStudioHistoryState = {
+      project,
+      versions,
+      activeVersionNum: activeDoc.version,
+      mainMode,
+      leftTab,
+      mobileTab,
+      archetypeId,
+      archParams,
+      selectedVariant: activeDoc.spec.variant ?? null,
+    };
+    const savePayload = {
+      id: project.id,
+      title: conceptStudioAdapter.makeTitle(historyState),
+      summary: conceptStudioAdapter.makeSummary?.(historyState) ?? "",
+      thumbnail: conceptStudioAdapter.makeThumbnail?.(historyState) ?? null,
+      schemaVersion: conceptStudioAdapter.schemaVersion,
+      payload: conceptStudioAdapter.serialize(historyState),
+      extra: { mainMode, leftTab },
+    };
+    if (!initialHistorySavedRef.current) {
+      initialHistorySavedRef.current = true;
+      void studioHistory.saveNow(savePayload);
+      return;
+    }
+    studioHistory.autosave(savePayload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, versions, activeVersionNum, mainMode, leftTab, mobileTab, archetypeId, archParams]);
+
+  const handleSelectHistoryItem = async (item: HistoryItemMeta) => {
+    if (item.id === project.id) return;
+    const opened = await studioHistory.openItem(item.id);
+    if (opened) {
+      const migrated = conceptStudioAdapter.migrate(
+        opened.payload.data,
+        opened.payload.schemaVersion
+      );
+      try {
+        window.sessionStorage.setItem(
+          `iyou_studio_proj:${item.id}`,
+          JSON.stringify({
+            project: migrated.project,
+            version: migrated.versions[0],
+            versions: migrated.versions,
+            activeVersionNum: migrated.activeVersionNum,
+            mainMode: migrated.mainMode,
+            leftTab: migrated.leftTab,
+            mobileTab: migrated.mobileTab,
+            catalogueByKey: {},
+          })
+        );
+      } catch {
+        // non-fatal
+      }
+      router.push(
+        `/workspace/studio/${encodeURIComponent(item.id)}${migrated.mainMode === "3d" ? "?view=3d" : ""}`
+      );
+      return;
+    }
+    router.push(`/workspace/studio/${encodeURIComponent(item.id)}`);
+  };
+
   if (!activeVersionDoc) {
     return (
       <div className="mx-auto max-w-4xl p-8 text-center text-sm text-muted">
@@ -565,7 +654,37 @@ export function StudioProjectClient({
   }
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-6 sm:px-6">
+    <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-4 py-6 sm:px-6 lg:flex-row lg:items-start">
+      <HistoryPanel
+        tool="concept-studio"
+        items={studioHistory.items}
+        activeId={project.id}
+        loading={studioHistory.loading}
+        errorRetrying={studioHistory.errorRetrying}
+        offlineFallback={studioHistory.offlineFallback}
+        saveStatus={studioHistory.saveStatus}
+        isGuest={studioHistory.isGuest}
+        activeCount={studioHistory.activeCount}
+        maxItems={studioHistory.maxItems}
+        limitMessage={studioHistory.limitMessage}
+        onSelect={(item) => void handleSelectHistoryItem(item)}
+        onNew={() => router.push("/workspace/studio")}
+        onRename={async (item, nextTitle) => {
+          const ok = await studioHistory.rename(item, nextTitle);
+          if (item.id === project.id) {
+            setProject((p) => ({ ...p, title: nextTitle }));
+          }
+          return ok;
+        }}
+        onTogglePin={studioHistory.togglePin}
+        onDuplicate={studioHistory.duplicate}
+        onDelete={studioHistory.softDelete}
+        onRestore={studioHistory.restore}
+        onHardDelete={studioHistory.hardDelete}
+        onRetry={() => void studioHistory.refresh()}
+        className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
+      />
+      <div className="min-w-0 flex-1 space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -686,7 +805,7 @@ export function StudioProjectClient({
             onClick={() => setShowHistory((v) => !v)}
             className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10"
           >
-            <History className="h-3.5 w-3.5" /> History ({versions.length})
+            <History className="h-3.5 w-3.5" /> Versions ({versions.length})
           </button>
           {builtCode && (
             <button
@@ -829,7 +948,7 @@ export function StudioProjectClient({
 
       {showHistory && (
         <div className="rounded-2xl border border-border bg-surface p-4" data-testid="studio-version-history">
-          <div className="mb-2 text-xs font-semibold">Version history</div>
+          <div className="mb-2 text-xs font-semibold">Versions</div>
           <div className="flex flex-wrap gap-2">
             {sortedVersionsDesc.map((v) => (
               <div
@@ -1133,6 +1252,7 @@ export function StudioProjectClient({
             </button>
           </form>
         </div>
+      </div>
       </div>
     </div>
   );

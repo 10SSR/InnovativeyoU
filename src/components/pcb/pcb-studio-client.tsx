@@ -48,6 +48,11 @@ import {
 import { GerberViewerPanel } from "./gerber-viewer-panel";
 import { PcbCanvasPanel } from "./pcb-canvas-panel";
 import { SchematicPanel } from "./schematic-panel";
+import { HistoryPanel } from "@/components/history/history-panel";
+import { useHistory } from "@/hooks/use-history";
+import { pcbStudioAdapter } from "@/lib/history/adapters/pcb-studio";
+import { generateHistoryId } from "@/lib/history/sync";
+import type { HistoryItemMeta } from "@/lib/history/types";
 
 const Pcb3DView = dynamic(() => import("./pcb-3d-view").then((m) => m.Pcb3DView), {
   ssr: false,
@@ -79,6 +84,8 @@ const SHORTCUTS = [
 
 export function PcbStudioClient() {
   const stackRef = useRef<CommandStack<PcbStudioProject> | null>(null);
+  const pcbHistory = useHistory({ tool: "pcb-studio" });
+  const [historyItemId, setHistoryItemId] = useState<string>("");
   const [project, setProject] = useState<PcbStudioProject>(() => createEmptyProject("Untitled Board"));
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -126,15 +133,67 @@ export function PcbStudioClient() {
     return () => window.clearTimeout(t);
   }, [syncHistoryFlags]);
 
-  // Autosave to localStorage
+  // Autosave to localStorage & shared History (2s debounced)
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !historyItemId) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...project, unit, updatedAt: new Date().toISOString() }));
     } catch {
       // ignore quota
     }
-  }, [project, unit, hydrated]);
+    const histState = { project, activeTab, unit, gridMm };
+    pcbHistory.autosave({
+      id: historyItemId,
+      title: pcbStudioAdapter.makeTitle(histState),
+      summary: pcbStudioAdapter.makeSummary?.(histState) ?? "",
+      thumbnail: pcbStudioAdapter.makeThumbnail?.(histState) ?? null,
+      schemaVersion: pcbStudioAdapter.schemaVersion,
+      payload: pcbStudioAdapter.serialize(histState),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, unit, activeTab, gridMm, hydrated, historyItemId]);
+
+  // Restore ?historyId=... when opened from /history
+  useEffect(() => {
+    if (!hydrated || typeof window === "undefined") return;
+    const hid = new URLSearchParams(window.location.search).get("historyId");
+    if (!hid) {
+      queueMicrotask(() => setHistoryItemId((cur) => cur || generateHistoryId("pcb")));
+      return;
+    }
+    let active = true;
+    void pcbHistory.openItem(hid).then((opened) => {
+      if (!active || !opened) {
+        if (active) setHistoryItemId((cur) => cur || generateHistoryId("pcb"));
+        return;
+      }
+      const migrated = pcbStudioAdapter.migrate(opened.payload.data, opened.payload.schemaVersion);
+      setHistoryItemId(hid);
+      stackRef.current = new CommandStack(migrated.project);
+      setProject(migrated.project);
+      setActiveTab(migrated.activeTab);
+      setUnit(migrated.unit);
+      setGridMm(migrated.gridMm);
+      syncHistoryFlags();
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  const handleSelectHistoryItem = async (item: HistoryItemMeta) => {
+    const opened = await pcbHistory.openItem(item.id);
+    if (!opened) return;
+    const migrated = pcbStudioAdapter.migrate(opened.payload.data, opened.payload.schemaVersion);
+    setHistoryItemId(item.id);
+    stackRef.current = new CommandStack(migrated.project);
+    setProject(migrated.project);
+    setActiveTab(migrated.activeTab);
+    setUnit(migrated.unit);
+    setGridMm(migrated.gridMm);
+    syncHistoryFlags();
+  };
 
   const commit = useCallback((next: PcbStudioProject, label: string) => {
     if (!stackRef.current) stackRef.current = new CommandStack(project);
@@ -249,7 +308,37 @@ export function PcbStudioClient() {
   const viaPreset = VIA_PRESETS_MM[viaPresetIdx] ?? VIA_PRESETS_MM[1]!;
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-80px)] max-w-[1680px] flex-col gap-2.5 px-3 py-3 sm:px-5" data-testid="pcb-studio-root">
+    <div className="mx-auto flex min-h-[calc(100vh-80px)] max-w-[1760px] flex-col gap-3 px-3 py-3 sm:px-5 lg:flex-row lg:items-start" data-testid="pcb-studio-root">
+      <HistoryPanel
+        tool="pcb-studio"
+        items={pcbHistory.items}
+        activeId={historyItemId}
+        loading={pcbHistory.loading}
+        errorRetrying={pcbHistory.errorRetrying}
+        offlineFallback={pcbHistory.offlineFallback}
+        saveStatus={pcbHistory.saveStatus}
+        isGuest={pcbHistory.isGuest}
+        activeCount={pcbHistory.activeCount}
+        maxItems={pcbHistory.maxItems}
+        limitMessage={pcbHistory.limitMessage}
+        onSelect={(item) => void handleSelectHistoryItem(item)}
+        onNew={() => {
+          const fresh = createEmptyProject("Untitled Board");
+          setHistoryItemId(generateHistoryId("pcb"));
+          stackRef.current = new CommandStack(fresh);
+          setProject(fresh);
+          syncHistoryFlags();
+        }}
+        onRename={pcbHistory.rename}
+        onTogglePin={pcbHistory.togglePin}
+        onDuplicate={pcbHistory.duplicate}
+        onDelete={pcbHistory.softDelete}
+        onRestore={pcbHistory.restore}
+        onHardDelete={pcbHistory.hardDelete}
+        onRetry={() => void pcbHistory.refresh()}
+        className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
       {/* Header / Menu Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -608,6 +697,7 @@ export function PcbStudioClient() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
