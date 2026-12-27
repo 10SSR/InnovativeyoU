@@ -145,8 +145,9 @@ export function ReviewBoardSummary({
               data-testid="review-retry-button"
               onClick={onRetry}
               className="rounded-lg border border-border bg-bg px-2 py-0.5 font-medium text-text hover:border-primary"
+              title="Retry from saved checkpoint after automatic recovery exhausted"
             >
-              Try again
+              Retry
             </button>
           )}
         </div>

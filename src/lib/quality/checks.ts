@@ -160,6 +160,44 @@ export function checkRcVehiclePromises(
 }
 
 /**
+ * Removes unsupported hardware claims (e.g. "optical isolation" on standard L298N modules)
+ * from user-facing prose so hallucinations never reach the PDF or chat.
+ */
+export function sanitizeUnsupportedClaims(text: string): { text: string; removed: string[] } {
+  const removed: string[] = [];
+  let out = text;
+  if (/\bl298n\b/i.test(out) && /\boptic(al|ally)\s+isolat(ed|ion)\b/i.test(out)) {
+    out = out
+      .replace(/\s*,?\s*with\s+optical\s+isolation\b/gi, "")
+      .replace(/\s*and\s+optical\s+isolation\b/gi, "")
+      .replace(/\boptical\s+isolation\b/gi, "H-bridge direction and PWM control");
+    removed.push("Removed unsupported claim: standard L298N modules do not have optical isolation.");
+  }
+  return { text: out.replace(/\s{2,}/g, " ").trim(), removed };
+}
+
+/**
+ * Regulator headroom check (unverified datasheet estimate -> Notes to verify, not a hard block).
+ */
+export function checkRegulatorHeadroom(draft: StructuredDraft): DeterministicCheckResult[] {
+  const allText = draft.parts.map((p) => `${p.name} ${p.role}`).join(" ");
+  const hasL298n = /\bl298n\b/i.test(allText);
+  const has2sPack = /\b(2s|7\.4\s*v|8\.4\s*v|2\s*x\s*18650)\b/i.test(allText);
+  if (hasL298n && has2sPack) {
+    return [
+      {
+        id: "regulator_headroom",
+        label: "Regulator headroom",
+        status: "warn",
+        explanation:
+          "Notes to verify (verified: false, check the datasheet): On an L298N module powered by a 2S pack (~6.0–6.6 V near empty), the onboard 5 V regulator may have thin headroom once battery sag is accounted for. Use a separate buck converter if the controller resets under motor load.",
+      },
+    ];
+  }
+  return [];
+}
+
+/**
  * Consolidates repeated "Pinout for X is not verified" warnings into a single concise line.
  */
 export function consolidateWarnings(warnings: string[], maxLines = 6): string[] {

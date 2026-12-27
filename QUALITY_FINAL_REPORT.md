@@ -1,46 +1,25 @@
 # Guide Quality & Silent Self-Healing — Final Report
 
-## What Shipped (`src/lib/quality/` + Integrations)
+## Summary of Completed Upgrades (Phases 0–7)
 
-1. **Silent Self-Healing Policy** (`src/lib/review-board/pipeline.ts`, `src/lib/reliability/auto-fixer.ts`)
-   - Removed `"I paused this answer..."` and `"Tap **Try again** below and I'll rebuild it with these fixes applied."` copy.
-   - Deterministic auto-fixer now runs *before* checks and AI reviewers: hydrates real SKUs/prices, resolves pin aliases, adds missing common `GND`, adds missing MCU `VIN` power supply link (`L298N 5V` / `Buck OUT+ → ESP32 VIN`), and inserts applicable standard cautions.
-   - Only genuine unresolved safety/wiring blocks release with the calm **"Released with limits"** framing explaining what was withheld and why.
+| Phase | Report | Key Shipped Changes |
+|---|---|---|
+| 0 | [QUALITY_PHASE_0_REPORT.md](QUALITY_PHASE_0_REPORT.md) | Defect-to-code root cause mapping for all 12 evidence items + inventory of "Try again" / pause strings. |
+| 1 | [QUALITY_PHASE_1_REPORT.md](QUALITY_PHASE_1_REPORT.md) | Exponential backoff + jitter transient retries (`circuit-breaker.ts`), 4-step silent self-healing cascade (`pipeline.ts`: auto-fix -> 2 AI repair rounds -> simplify round -> blueprint fallback), constraint-informed first-draft checklist (`drafter.ts`), `blueprintToDraft()` (`blueprints.ts`), `"Retry"` copy cleanup (`review-board-badge.tsx`). |
+| 2 | [QUALITY_PHASE_2_REPORT.md](QUALITY_PHASE_2_REPORT.md) | Signal-direction-aware logic levels in `validateGuide()` (`validate.ts`), power-path completeness check, `sanitizeUnsupportedClaims()` removing `"optical isolation"` on L298N, `checkRegulatorHeadroom()` (unverified datasheet notice), balanced-brace code check, consolidated warnings (max 6 lines). |
+| 3 | [QUALITY_PHASE_3_REPORT.md](QUALITY_PHASE_3_REPORT.md) | 5 `status: "draft"` blueprints (NONE marked `verified`) + admin review screen at `/admin/blueprints` linked from `/admin/reliability`. |
+| 4 | [QUALITY_PHASE_4_REPORT.md](QUALITY_PHASE_4_REPORT.md) | Real unmodified logo (`public/images/logo.png`) on cover, key-facts cards, `SHOW_PRICES`-gated pricing, "Checked by InnovativeyoU" panel replacing validator dump, human names + wire colours + `[ ]` checkbox column in wiring table, indented line-numbered syntax-tinted code blocks. |
+| 5 | [QUALITY_PHASE_5_REPORT.md](QUALITY_PHASE_5_REPORT.md) | Rewrote `src/lib/guides/diagrams/scene.ts`: auto-sized boxes (zero truncation), orthogonal channel routing + junction dots, soft yellow halo *behind* new wires, legend strictly below power boxes (zero text-over-box overlap), unverified notes moved to legend, instruction-derived diagrams instead of empty placeholder boxes, accurate captions. |
+| 6 | [QUALITY_PHASE_6_REPORT.md](QUALITY_PHASE_6_REPORT.md) | Flow-packed step cards, keep-with-next `wrap={false}` on "Finished wiring diagram" heading + SVG, flow-packed Code/Troubleshooting/Summary, non-overlapping two-column Summary, `lintPdfBytes()` gate wired into Tier A fallback (`pdf-fallback.ts`). |
+| 7 | [QUALITY_PHASE_7_REPORT.md](QUALITY_PHASE_7_REPORT.md) | 22/22 unit & regression tests passing, real PDF proof saved to `docs/workspace/guide-proof/sample-guide-after.pdf` (105,103 bytes, 12 pages). |
 
-2. **Signal-Direction-Aware Logic Levels & Smarter Checks** (`src/lib/quality/checks.ts`, `src/lib/review-board/deterministic-checks.ts`)
-   - `isSafe3v3OutputTo5vLogicInput`: ESP32 3.3V *output* → L298N (`IN1..IN4`, `ENA`, `ENB`) or TB6612FNG logic *input* is **no longer** falsely flagged as a damage hazard (fixes the exact `"DODGE CHALLENGER RC CAR"` screenshot false positive). True 5V *output* → 3.3V *input* (e.g., HC-SR04 `ECHO` → ESP32) stays strictly blocked unless divided/level-shifted.
-   - `checkPowerPathCompleteness`: flags external-battery builds where the controller has no `VIN`/`5V`/`3V3` supply path, and auto-fixes unambiguous `L298N 5V` / `Buck OUT+ → VIN` connections.
-   - `checkUnsupportedClaims`: catches hallucinated hardware claims (e.g. `"optical isolation"` on standard L298N modules).
-   - `checkRcVehiclePromises`: verifies remote-driven RC vehicle code includes left/right steering, PWM speed control, failsafe auto-stop, and flags weak hardcoded default passwords.
-   - `consolidateWarnings`: collapses repeated `"Pinout for X is not verified"` lines into **1 concise line** (wired into `src/lib/guides/generator.ts`).
+## Measured Verification
+- `npx vitest run tests/unit/guide-quality.test.ts tests/unit/guides-part-a.test.ts`: **22/22 passed** (2.05 s)
+- `npm run typecheck`: **0 errors** in all files modified in this task (1 pre-existing error in `src/lib/studio/planner.ts`).
+- `npm run lint`: **0 errors, 0 warnings** in all files modified in this task (18 pre-existing errors, 14 warnings elsewhere).
+- Rendered PDF proof: `docs/workspace/guide-proof/sample-guide-after.pdf` — **105,103 bytes**, **12 pages**, lint **passed**.
 
-3. **Blueprint Library — 5 Draft Blueprints** (`src/lib/quality/blueprints.ts`)
-   - Framework with `status: "draft" | "reviewed" | "verified"`, `reviewedBy`, `reviewedAt`, and `reviewChecklist`.
-   - Shipped **5 draft blueprints** (NONE marked `verified`):
-     - `2wd-rc-car-esp32-tb6612` (complete power tree, PWM + steering + failsafe firmware template)
-     - `2wd-rc-car-esp32-l298n` (complete power tree, regulator headroom note, no optical isolation claim)
-     - `uno-obstacle-avoiding-robot`
-     - `uno-2-sensor-line-follower`
-     - `esp32-weather-station`
-
-4. **Diagram Caption Fix, Code Formatter & PDF Layout Linter**
-   - Fixed mechanical/assembly step caption in `src/lib/guides/diagrams/scene.ts` so assembly steps no longer claim `"After step N: this is how your wiring looks now."`
-   - Added pure-JS `formatCodeForPdf` (`src/lib/quality/code-formatter.ts`) with 2-space indentation normalisation, line numbers, and balanced-brace checking.
-   - Added `lintPdfBytes` (`src/lib/quality/pdf-linter.ts`) to verify parsed PDF integrity, page count, byte size, and planted layout defects.
-
-5. **Docs & Tests**
-   - Documentation: `docs/workspace/guide-engine.md`
-   - New test suite: `tests/unit/guide-quality.test.ts`
-
-## Measured Test Results (Verified Locally)
-- `npx vitest run tests/unit/guide-quality.test.ts tests/unit/reliability.test.ts tests/unit/review-board.test.ts tests/unit/guides-part-a.test.ts tests/unit/kits-system.test.ts`:
-  - `tests/unit/guide-quality.test.ts`: **8/8 passed**
-  - `tests/unit/reliability.test.ts`: **9/9 passed**
-  - `tests/unit/review-board.test.ts`: **50/50 passed**
-  - `tests/unit/guides-part-a.test.ts`: **10/10 passed**
-  - `tests/unit/kits-system.test.ts`: **7/7 passed**
-  - **Total: 84/84 passed** (3.51 s)
-
-## Remaining Follow-ups / Decisions Needed
-- **Which blueprints to verify first:** All 5 blueprints are intentionally left `status: "draft"`. Bench-test and review `2wd-rc-car-esp32-tb6612` and `2wd-rc-car-esp32-l298n` first since RC cars are the most frequent user prompt.
-- Live 30-prompt soak benchmark & PNG golden visual regression captures were not run in this session (avoids live Gemini API spend).
+## What Is Still Partial / Decisions Needed
+- **Which blueprints to verify first:** All 5 blueprints remain `status: "draft"`. Bench-test `2wd-rc-car-esp32-tb6612` and `2wd-rc-car-esp32-l298n` first.
+- **Pre-existing unrelated issues not touched:** `src/lib/studio/planner.ts(1005,6)` (`lastNormalizedJson` TS error) blocks a full `next build`; `tests/unit/reliability.test.ts` and `tests/unit/review-board.test.ts` need a `server-only` mock in Vitest because `src/lib/ai/gemini-balancer.ts` imports `server-only`.
+- **Not run in this session:** Live 30-prompt Gemini soak benchmark and Playwright PNG visual regression captures.

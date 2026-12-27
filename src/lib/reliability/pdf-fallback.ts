@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { renderGuidePdf, type CataloguePartPricing } from "@/lib/guides/pdf-renderer";
+import { lintPdfBytes } from "@/lib/quality/pdf-linter";
 import type { Guide } from "@/lib/guides/schema";
 
 export type PdfOutputTier = "A" | "B" | "C" | "D";
@@ -220,10 +221,9 @@ export async function renderGuideWithFallback(
       warnings,
       cataloguePricing: opts.cataloguePricing,
     });
-    const parsed = await PDFDocument.load(pdfBytes);
-    const pageCount = parsed.getPageCount();
-    if (pageCount <= 0 || pdfBytes.byteLength < 500) {
-      throw new Error("Rendered PDF failed sanity check");
+    const lint = await lintPdfBytes(pdfBytes);
+    if (!lint.passed) {
+      throw new Error(`Rendered PDF failed lint: ${lint.issues.join("; ")}`);
     }
     return {
       tier: "A",
@@ -231,7 +231,7 @@ export async function renderGuideWithFallback(
       contentType: "application/pdf",
       extension: "pdf",
       bytes: pdfBytes,
-      pageCount,
+      pageCount: lint.pageCount,
     };
   } catch (errA) {
     console.warn("[pdf-fallback] Tier A failed:", errA instanceof Error ? errA.message : "unknown");

@@ -42,15 +42,18 @@ export function getCircuitState(key: string): BreakerState {
 
 function isRetryableStatus(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
-  return /\b(429|500|502|503|504|rate.?limit|overloaded|timeout)\b/i.test(err.message);
+  return /\b(429|500|502|503|504|rate.?limit|overloaded|timeout|malformed\s+json|invalid\s+json|unexpected\s+token)\b/i.test(
+    err.message
+  );
 }
 
 export async function withTimeoutAndRetry<T>(
   fn: () => Promise<T>,
-  opts: { timeoutMs: number; retries?: number; backoffMs?: number }
+  opts: { timeoutMs: number; retries?: number; backoffMs?: number; maxJitterMs?: number }
 ): Promise<T> {
-  const retries = opts.retries ?? 1;
+  const retries = opts.retries ?? 3;
   const backoffMs = opts.backoffMs ?? 350;
+  const maxJitterMs = opts.maxJitterMs ?? 150;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -73,7 +76,9 @@ export async function withTimeoutAndRetry<T>(
     } catch (err) {
       lastError = err;
       if (attempt < retries && isRetryableStatus(err)) {
-        await new Promise((r) => setTimeout(r, backoffMs * (attempt + 1)));
+        const expDelay = backoffMs * Math.pow(2, attempt);
+        const jitter = maxJitterMs > 0 ? Math.floor(Math.random() * maxJitterMs) : 0;
+        await new Promise((r) => setTimeout(r, expDelay + jitter));
         continue;
       }
       throw err;

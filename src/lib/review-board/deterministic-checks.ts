@@ -6,7 +6,9 @@ import {
   checkPowerPathCompleteness,
   checkUnsupportedClaims,
   checkRcVehiclePromises,
+  checkRegulatorHeadroom,
 } from "@/lib/quality/checks";
+import { formatCodeForPdf } from "@/lib/quality/code-formatter";
 import type {
   DeterministicCheckResult,
   DeterministicReport,
@@ -702,13 +704,29 @@ export function runDeterministicChecks(
     });
   }
 
-  // 10. Quality checks: power-path completeness, unsupported claims, RC promises
+  // 10. Quality checks: power-path completeness, regulator headroom, unsupported claims, RC promises, balanced braces
   const powerPathRes = checkPowerPathCompleteness(draft);
   if (powerPathRes.check.status !== "skipped") {
     checks.push(powerPathRes.check);
   }
+  checks.push(...checkRegulatorHeadroom(draft));
   checks.push(...checkUnsupportedClaims(draft));
   checks.push(...checkRcVehiclePromises(options.userPrompt, draft));
+  if (hasCode) {
+    const unbalanced = draft.code.filter((c) => {
+      if (!/\b(cpp|c|ino|arduino|js|ts|javascript)\b/i.test(c.language)) return false;
+      return !formatCodeForPdf(c.content).balancedBraces;
+    });
+    if (unbalanced.length > 0) {
+      checks.push({
+        id: "code_balanced_braces",
+        label: "Code syntax check",
+        status: "warn",
+        explanation: `Unbalanced braces detected in ${unbalanced.map((u) => u.filename).join(", ")}. Review code blocks before compiling.`,
+        fixHint: "Check matching { and } braces in setup(), loop(), and helper functions.",
+      });
+    }
+  }
 
   return summariseReport(checks);
 }

@@ -3,7 +3,7 @@ import type { StructuredDraft } from "@/lib/review-board/types";
 import { resolvePinAlias } from "./pin-canonicaliser";
 import { hydratePartsFromCatalogue } from "./catalogue-hygiene";
 import { applyStandardCautions } from "./cautions";
-import { checkPowerPathCompleteness } from "@/lib/quality/checks";
+import { checkPowerPathCompleteness, sanitizeUnsupportedClaims } from "@/lib/quality/checks";
 
 const MCU_REGEX = /\b(esp32|esp8266|rp2040|pico|stm32|arduino|uno|nano|mega)\b/i;
 
@@ -103,6 +103,21 @@ export function autoFixStructuredDraft(
   const cautionRes = applyStandardCautions(draft, userPrompt);
   draft = cautionRes.draft;
   fixes.push(...cautionRes.fixes);
+
+  // 5. Strip unsupported hardware claims (e.g. "optical isolation" on standard L298N modules)
+  const answerSanitized = sanitizeUnsupportedClaims(draft.answerMarkdown);
+  if (answerSanitized.removed.length > 0) {
+    draft = { ...draft, answerMarkdown: answerSanitized.text };
+    fixes.push(...answerSanitized.removed);
+  }
+  const updatedParts = draft.parts.map((p) => {
+    if (/\bl298n\b/i.test(p.name) && /\boptic(al|ally)\s+isolat/i.test(p.role)) {
+      fixes.push(`FIXED: corrected part description for ${p.name} (removed unsupported optical isolation claim)`);
+      return { ...p, role: "Dual H-bridge Motor Driver" };
+    }
+    return p;
+  });
+  draft = { ...draft, parts: updatedParts };
 
   return { draft, fixes };
 }

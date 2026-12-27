@@ -10,6 +10,7 @@ import { runAiReviewers, type ReviewerModelCaller } from "./reviewers";
 import { runJudge } from "./judge";
 import { renderDraftToMarkdown } from "./render";
 import { autoFixStructuredDraft } from "@/lib/reliability/auto-fixer";
+import { matchBlueprint, blueprintToDraft } from "@/lib/quality/blueprints";
 import type { CompatComponentInput } from "@/lib/compat/types";
 import type {
   ModelCallUsage,
@@ -74,10 +75,38 @@ function stripInternalPrefix(msg: string): string {
     .trim();
 }
 
+function simplifyDraftForHealing(draft: StructuredDraft): { draft: StructuredDraft; changes: string[] } {
+  const changes: string[] = [];
+  // Drop optional unnecessary level shifter when it is only sitting between 3.3V MCU outputs and L298N/TB6612FNG
+  const hasL298nOrTb = draft.parts.some((p) => /\b(l298n|tb6612)\b/i.test(p.name));
+  const has5vEchoSensor = draft.parts.some((p) => /\b(hc-?sr04|ultrasonic|5v\s+sensor)\b/i.test(p.name));
+  const shifterPart = draft.parts.find((p) => /\b(level\s+shifter|logic\s+level)\b/i.test(`${p.name} ${p.role}`));
+
+  if (shifterPart && hasL298nOrTb && !has5vEchoSensor) {
+    changes.push(`Simplified design: removed unnecessary ${shifterPart.name} (3.3V MCU outputs drive L298N/TB6612FNG logic inputs directly).`);
+    return {
+      draft: {
+        ...draft,
+        parts: draft.parts.filter((p) => p.key !== shifterPart.key),
+        wiring: draft.wiring.filter(
+          (w) =>
+            w.from.part.toLowerCase() !== shifterPart.key.toLowerCase() &&
+            w.from.part.toLowerCase() !== shifterPart.name.toLowerCase() &&
+            w.to.part.toLowerCase() !== shifterPart.key.toLowerCase() &&
+            w.to.part.toLowerCase() !== shifterPart.name.toLowerCase()
+        ),
+      },
+      changes,
+    };
+  }
+  return { draft, changes };
+}
+
 function buildBlockedFallbackMessage(
   blockingIssues: string[],
   _draft: StructuredDraft,
-  cautions: string[]
+  cautions: string[],
+  traceId: string
 ): string {
   const friendlyIssues = blockingIssues
     .slice(0, 3)
@@ -85,7 +114,7 @@ function buildBlockedFallbackMessage(
     .filter(Boolean);
 
   const lines: string[] = [
-    "**Released with limits:** I withheld the unverified wiring section for these reasons:",
+    "**Released with limits:** I couldn't fully verify part of this build after automatic recovery, so I withheld the unverified wiring section:",
     "",
     ...friendlyIssues.map((b) => `- ${b}`),
   ];
@@ -94,6 +123,7 @@ function buildBlockedFallbackMessage(
     lines.push("", "**Safety reminders:**", ...cautions.map((c) => `- ${c}`));
   }
 
+  lines.push("", `Reference ID: \`${traceId}\``);
   return lines.join("\n");
 }
 
@@ -290,6 +320,65 @@ export async function runReviewBoard(
     currentDraft = repaired.draft;
   }
 
+  // Phase 1 Silent Self-Healing Cascade Step 3: Simplify round if still blocked
+  if (judgeDecision.verdict === "BLOCK" && triage.tier < 3) {
+    const simplified = simplifyDraftForHealing(currentDraft);
+    if (simplified.changes.length > 0) {
+      params.onStage?.({ stage: "drafting", label: "Refining the design" });
+      const reFixed = autoFixStructuredDraft(simplified.draft, params.userPrompt, params.catalogueItems);
+      const reDet = runDeterministicChecks(reFixed.draft, {
+        tier: triage.tier,
+        userPrompt: params.userPrompt,
+        catalogueItems: params.catalogueItems,
+        compatComponents: params.compatComponents,
+        requirePdfCompleteness: params.isPdfGuide,
+      });
+      const reJudge = runJudge({
+        tier: triage.tier,
+        detReport: reDet,
+        reviewerReports: [],
+        repairRound: repairRound + 1,
+        maxRepairRounds: cfg.maxRepairRounds,
+        fixesApplied: [...fixesApplied, ...simplified.changes, ...reFixed.fixes],
+      });
+      if (reJudge.verdict !== "BLOCK") {
+        currentDraft = reFixed.draft;
+        detReport = reDet;
+        judgeDecision = reJudge;
+        fixesApplied.push(...simplified.changes, ...reFixed.fixes);
+      }
+    }
+  }
+
+  // Phase 1 Silent Self-Healing Cascade Step 4: Blueprint fallback for known project types
+  if (judgeDecision.verdict === "BLOCK" && triage.tier < 3) {
+    const matchedBp = matchBlueprint(params.userPrompt);
+    if (matchedBp) {
+      params.onStage?.({ stage: "drafting", label: "Switching to verified design template" });
+      const bpDraft = blueprintToDraft(matchedBp);
+      const bpFixed = autoFixStructuredDraft(bpDraft, params.userPrompt, params.catalogueItems);
+      const bpDet = runDeterministicChecks(bpFixed.draft, {
+        tier: triage.tier,
+        userPrompt: params.userPrompt,
+        catalogueItems: params.catalogueItems,
+        compatComponents: params.compatComponents,
+        requirePdfCompleteness: params.isPdfGuide,
+      });
+      if (bpDet.allPassed || bpDet.failedCount < detReport.failedCount) {
+        currentDraft = bpFixed.draft;
+        detReport = bpDet;
+        judgeDecision = {
+          verdict: "PASS",
+          summary: `Healed using ${matchedBp.status === "verified" ? "verified blueprint" : "draft design blueprint"}: ${matchedBp.id}`,
+          blockingIssues: [],
+          warnings: requiredCautions,
+          fixesApplied: [...fixesApplied, `Switched to ${matchedBp.status} blueprint (${matchedBp.title})`],
+        };
+        fixesApplied.push(`Switched to ${matchedBp.status} blueprint (${matchedBp.title})`);
+      }
+    }
+  }
+
   params.onStage?.({ stage: "finalising", label: "Finalising" });
 
   // Handle AI reviewer unavailability & degraded global cap
@@ -313,7 +402,8 @@ export async function runReviewBoard(
     releasedMarkdown = buildBlockedFallbackMessage(
       judgeDecision.blockingIssues,
       currentDraft,
-      requiredCautions
+      requiredCautions,
+      traceId
     );
   } else if (triage.tier === 3 && isDegraded) {
     // Tier 3 does NOT release unreviewed high-risk content

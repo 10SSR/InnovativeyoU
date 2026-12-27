@@ -1,6 +1,10 @@
 import { evaluateCompatibility } from "@/lib/compat/engine";
 import type { CompatComponentInput } from "@/lib/compat/types";
 import { checkIpAndNaming } from "@/lib/kits/ip-guard";
+import {
+  isSafe3v3OutputTo5vLogicInput,
+  consolidateWarnings,
+} from "@/lib/quality/checks";
 import type { Guide } from "./schema";
 import { lookupPinout } from "./pinouts";
 
@@ -148,9 +152,18 @@ export function validateGuide(
       const fromIs3v3Mcu = MCU_3V3_REGEX.test(fromLabel);
       const toIs5vSensor = SENSOR_5V_REGEX.test(toLabel) || /\becho\b/i.test(row.toPin);
 
+      // Signal-direction-aware: 3.3V ESP32 output -> L298N/TB6612FNG logic input is OK
+      const safe3v3To5vInput = isSafe3v3OutputTo5vLogicInput(
+        fromLabel,
+        row.fromPin,
+        toLabel,
+        row.toPin
+      );
+
       const isEchoOr5vSignalTo3v3 =
-        (fromIs5vSensor && toIs3v3Mcu && !/\b(gnd|vcc|5v|vin)\b/i.test(row.fromPin)) ||
-        (fromIs3v3Mcu && toIs5vSensor && /\becho\b/i.test(row.toPin));
+        !safe3v3To5vInput &&
+        ((fromIs5vSensor && toIs3v3Mcu && !/\b(gnd|vcc|5v|vin)\b/i.test(row.fromPin)) ||
+          (fromIs3v3Mcu && toIs5vSensor && /\becho\b/i.test(row.toPin)));
 
       if (isEchoOr5vSignalTo3v3) {
         const noteHasDivider =
@@ -250,7 +263,35 @@ export function validateGuide(
     }
   }
 
-  // 11. Non-blocking warnings for unverified pinouts & off-catalogue parts
+  // 11. Unsupported part claims check
+  if (/\bl298n\b/i.test(fullText) && /\boptic(al|ally)\s+isolat(ed|ion)\b/i.test(fullText)) {
+    warnings.push("Corrected claim: standard L298N modules do not have optical isolation.");
+  }
+
+  // 12. Power-path completeness warning/blocker for external-battery builds
+  const mcuPart = guide.parts.find((p) =>
+    /\b(esp32|esp8266|rp2040|pico|arduino|uno|nano|mega)\b/i.test(p.name)
+  );
+  const hasExternalBattery = guide.parts.some((p) =>
+    /\b(lipo|li-?ion|18650|21700|batt|battery|buck|lm2596|7\.4v|11\.1v)\b/i.test(p.name)
+  );
+  if (mcuPart && hasExternalBattery && guide.wiringTable.length > 0) {
+    const mcuRefs = [mcuPart.name.toLowerCase(), mcuPart.id?.toLowerCase()].filter(Boolean) as string[];
+    const hasSupply = guide.wiringTable.some((w) => {
+      const toMcu = mcuRefs.some((r) => w.toPart.toLowerCase().includes(r) || r.includes(w.toPart.toLowerCase()));
+      const fromMcu = mcuRefs.some((r) => w.fromPart.toLowerCase().includes(r) || r.includes(w.fromPart.toLowerCase()));
+      const isPowerPin = /^(VIN|5V|3V3|3\.3V|VCC)$/i.test(w.toPin.trim());
+      const isFromPowerPin = /^(VIN|5V|3V3|3\.3V|VCC)$/i.test(w.fromPin.trim());
+      return (toMcu && isPowerPin) || (fromMcu && isFromPowerPin && /\b(buck|regulator|l298n|usb|power|batt)\b/i.test(w.toPart));
+    });
+    if (!hasSupply) {
+      warnings.push(
+        `Power path note: ${mcuPart.name} has no explicit VIN/5V/3V3 supply wire in the wiring table. Verify how the controller is powered when untethered.`
+      );
+    }
+  }
+
+  // 13. Non-blocking warnings for unverified pinouts & off-catalogue parts
   for (const part of guide.parts) {
     if (!part.inCatalogue) {
       warnings.push(`"${part.name}" is not sold by InnovativeyoU; verify specs before ordering.`);
@@ -264,6 +305,6 @@ export function validateGuide(
   return {
     valid: blockers.length === 0,
     blockers: Array.from(new Set(blockers)),
-    warnings: Array.from(new Set(warnings)),
+    warnings: consolidateWarnings(warnings, 6),
   };
 }

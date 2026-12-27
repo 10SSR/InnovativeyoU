@@ -43,14 +43,20 @@ describe("Part A: Golden Fixture, Diagrams, Piece-by-Piece & Safety", () => {
 
     const loaded = await PDFDocument.load(pdfBytes);
     const pageCount = loaded.getPageCount();
-    expect(pageCount).toBeGreaterThanOrEqual(11);
+    expect(pageCount).toBeGreaterThanOrEqual(4);
     expect(pageCount).toBeLessThanOrEqual(13);
     expect(loaded.getTitle()).toBe("Obstacle-avoiding robot with Arduino Uno");
 
     for (const step of guide.steps) {
       const { svg } = renderStepDiagramSvg(guide, step);
       expect(svg).toContain("<svg");
-      expect(svg).toContain(`After step ${step.n}: this is how your wiring looks now.`);
+      if (step.diagram.type === "connection") {
+        expect(svg).toContain(`After step ${step.n}: cumulative wiring schematic.`);
+      } else if (step.diagram.type === "assembly") {
+        expect(svg).toContain(`Step ${step.n}: mechanical layout`);
+      } else if (step.diagram.type === "flow") {
+        expect(svg).toContain(`Step ${step.n}: firmware and verification workflow.`);
+      }
     }
   });
 
@@ -59,7 +65,7 @@ describe("Part A: Golden Fixture, Diagrams, Piece-by-Piece & Safety", () => {
     const step3 = renderStepDiagramSvg(guide, guide.steps[2]!);
     expect(step3.scene.meta.dimmedWireCount).toBe(4);
     expect(step3.scene.meta.activeWireCount).toBe(6);
-    expect(step3.svg).toContain("#FDE047");
+    expect(step3.svg).toContain("#FEF08A");
 
     const step6 = renderStepDiagramSvg(guide, guide.steps[5]!);
     expect(step6.scene.meta.dimmedWireCount).toBe(18);

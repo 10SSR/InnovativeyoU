@@ -155,8 +155,14 @@ export async function generateStructuredDraftWithGemini(opts: {
         "",
         "Return ONLY a valid JSON StructuredDraft object matching the response schema.",
         "The user-facing wiring table, parts list, and code will be rendered directly from this JSON.",
-        "Never invent SKUs or prices — only include SKUs returned by catalogue tools; mark external parts as inCatalogue: false, availability: 'not_sold'.",
-        "Always include common GND in wiring[], never drive motors or bare relays directly from MCU GPIO, and use a voltage divider/level shifter for 5V signals into 3.3V MCUs.",
+        "FIRST-DRAFT REQUIREMENTS CHECKLIST (follow strictly):",
+        "1. Never invent SKUs or prices — only include SKUs returned by catalogue tools; mark external parts as inCatalogue: false, availability: 'not_sold'.",
+        "2. Every powered controller and logic part (ESP32, Arduino, sensors, drivers) MUST have an explicit power supply path (VIN/5V/3V3) traceable to a battery, USB, or regulator.",
+        "3. Always include common GND in wiring[], never drive motors or bare relays directly from MCU GPIO.",
+        "4. Signal direction matters for level shifting: use a voltage divider/level shifter ONLY when a 5V output drives a 3.3V-only input (e.g. HC-SR04 ECHO -> ESP32). Do NOT add a level shifter for 3.3V ESP32 outputs driving L298N or TB6612FNG logic inputs.",
+        "5. For remote-driven RC vehicles, include forward, reverse, left, right, stop, PWM speed control, a failsafe auto-stop timeout, and a placeholder AP password (<SET_STRONG_PASSWORD_8+_CHARS>).",
+        "6. List every part referenced in wiring[] inside parts[], and use only real silkscreen pin names.",
+        "7. Do not make unsupported claims about parts (e.g., never claim L298N modules have optical isolation).",
       ].join("\n");
 
   const finalContents: Content[] = opts.repairContext

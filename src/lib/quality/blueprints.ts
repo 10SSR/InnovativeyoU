@@ -312,3 +312,71 @@ export function matchBlueprint(prompt: string): ProjectBlueprint | null {
   }
   return null;
 }
+
+/**
+ * Converts a ProjectBlueprint into a StructuredDraft for silent self-healing fallback
+ * or constraint-informed starting drafts. Always preserves blueprint status honesty
+ * ("Draft design" unless a human admin explicitly marked status === "verified").
+ */
+export function blueprintToDraft(bp: ProjectBlueprint): import("@/lib/review-board/types").StructuredDraft {
+  const nameById = new Map(bp.parts.map((p) => [p.id, p.name]));
+  const statusLabel = bp.status === "verified" ? "Verified blueprint" : "Draft design";
+  return {
+    answerMarkdown: [
+      `## ${bp.title}`,
+      `> **${statusLabel}** — starting from our structured ${bp.title} blueprint. Verify pinouts and polarity before powering.`,
+      "",
+      `- **Difficulty:** ${bp.difficulty}`,
+      `- **Estimated time:** ${bp.estimatedTime}`,
+      "",
+      "All wiring connections, common ground, controller power supply path, and starter code with failsafe are included below.",
+    ].join("\n"),
+    assumptions: [`Based on ${statusLabel}: ${bp.id}`],
+    hazards: bp.cautions.map((note) => ({
+      type: /lipo|li-?ion|battery|charg/i.test(note)
+        ? ("lipo_charging" as const)
+        : ("other" as const),
+      note,
+    })),
+    parts: bp.parts.map((p) => ({
+      key: p.id,
+      name: p.name,
+      sku: null,
+      qty: p.qty,
+      role: p.role,
+      inCatalogue: false,
+      priceInr: null,
+      availability: "unknown" as const,
+    })),
+    wiring: bp.wiringTable.map((w) => ({
+      from: { part: nameById.get(w.fromPart) ?? w.fromPart, pin: w.fromPin },
+      to: { part: nameById.get(w.toPart) ?? w.toPart, pin: w.toPin },
+      signal:
+        w.role === "power"
+          ? "power"
+          : w.role === "ground"
+            ? "ground"
+            : w.role === "motor"
+              ? "motor"
+              : "digital",
+      note: w.note,
+    })),
+    power: [],
+    code: bp.firmwareTemplate
+      ? [
+          {
+            language: "cpp",
+            filename: `${bp.id}.ino`,
+            content: bp.firmwareTemplate,
+          },
+        ]
+      : [],
+    steps: [
+      { n: 1, title: "Gather & inspect parts", body: "Check each module against the parts list and verify voltage ratings before wiring." },
+      { n: 2, title: "Power & ground wiring", body: "Wire battery, switch, regulator/driver power rails, and common GND with power off." },
+      { n: 3, title: "Signal & motor wiring", body: "Connect controller GPIOs to driver/sensor pins and verify against the wiring table." },
+      { n: 4, title: "Flash firmware & bench test", body: "Upload the starter firmware, keep wheels/load off the ground, and run the test plan." },
+    ],
+    testPlan: bp.testPlan,
+  };
+}

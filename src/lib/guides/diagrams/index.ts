@@ -1,9 +1,9 @@
 import type { Guide, GuideStep } from "../schema";
-import { buildDiagramScene, DIAGRAM_CAPTION } from "./scene";
+import { buildDiagramScene, DIAGRAM_CAPTION, resolvePartDisplayName } from "./scene";
 import type { DiagramScene, SceneElement } from "./types";
 
 export type { DiagramScene, SceneElement };
-export { buildDiagramScene, DIAGRAM_CAPTION };
+export { buildDiagramScene, DIAGRAM_CAPTION, resolvePartDisplayName };
 
 function escXml(s: string): string {
   return s

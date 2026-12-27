@@ -3,29 +3,68 @@ import { lookupPinout } from "../pinouts";
 import type { DiagramScene, SceneElement } from "./types";
 
 export const DIAGRAM_CAPTION =
-  "Schematic-style diagram generated for this guide. Verify against the datasheets before powering.";
+  "Schematic-style diagram generated from the wiring table. Verify pinouts against official datasheets before powering.";
 
 const WIRE_STYLE_BY_ROLE: Record<string, { color: string; dash?: number[]; label: string }> = {
-  power: { color: "#DC2626", label: "PWR" },
-  ground: { color: "#111827", dash: [6, 3], label: "GND" },
-  signal: { color: "#EA580C", dash: [3, 2], label: "SIG" },
-  sig_a: { color: "#2563EB", dash: [3, 2], label: "SIG" },
-  sig_b: { color: "#16A34A", dash: [8, 3, 2, 3], label: "DAT" },
-  sig_c: { color: "#9333EA", dash: [2, 2], label: "CTL" },
-  sig_d: { color: "#0891B2", label: "BUS" },
+  power: { color: "#DC2626", label: "Power" },
+  ground: { color: "#111827", dash: [6, 3], label: "Ground" },
+  motor: { color: "#D97706", label: "Motor" },
+  signal: { color: "#2563EB", dash: [3, 2], label: "Signal" },
+  sig_a: { color: "#2563EB", label: "Signal" },
+  sig_b: { color: "#059669", dash: [7, 3, 2, 3], label: "Data" },
+  sig_c: { color: "#7C3AED", dash: [3, 2], label: "Control" },
+  sig_d: { color: "#0891B2", label: "Bus" },
   sig_e: { color: "#DB2777", dash: [5, 2], label: "PWM" },
-  sig_f: { color: "#CA8A04", dash: [4, 2], label: "EN" },
+  sig_f: { color: "#EA580C", dash: [4, 2], label: "Enable" },
 };
 
 function classifyWire(row: GuideWiringRow, idx: number): { color: string; dash?: number[]; label: string } {
-  if (row.role && WIRE_STYLE_BY_ROLE[row.role]) {
-    return WIRE_STYLE_BY_ROLE[row.role]!;
+  const roleKey = (row.role ?? "").toLowerCase();
+  if (roleKey && WIRE_STYLE_BY_ROLE[roleKey]) {
+    return WIRE_STYLE_BY_ROLE[roleKey]!;
   }
   const pins = `${row.fromPin} ${row.toPin} ${row.wireColour ?? ""}`.toLowerCase();
   if (/\b(gnd|ground|0v|black|-)\b/.test(pins)) return WIRE_STYLE_BY_ROLE.ground!;
   if (/\b(vcc|5v|3v3|3\.3v|12v|\+12v|vin|vm|power|red|\+)\b/.test(pins)) return WIRE_STYLE_BY_ROLE.power!;
+  if (/\b(out[1-4]|ao[12]|bo[12]|motor|m[12][+-]?)\b/.test(pins)) return WIRE_STYLE_BY_ROLE.motor!;
   const sigKeys = ["sig_a", "sig_b", "sig_c", "sig_d", "sig_e", "sig_f"] as const;
   return WIRE_STYLE_BY_ROLE[sigKeys[idx % sigKeys.length]!]!;
+}
+
+/**
+ * Resolves a wiring part key/id/name to the human-readable part name from guide.parts.
+ */
+export function resolvePartDisplayName(partKey: string, parts: GuidePart[]): string {
+  const keyLower = partKey.trim().toLowerCase();
+  const matched = parts.find(
+    (p) =>
+      p.id?.toLowerCase() === keyLower ||
+      p.name.toLowerCase() === keyLower
+  );
+  return matched ? matched.name : partKey;
+}
+
+function estimateTextWidth(text: string, fontSize: number): number {
+  return Math.ceil(text.length * fontSize * 0.56);
+}
+
+function wrapLabel(text: string, maxChars: number): string[] {
+  const words = text.trim().split(/\s+/);
+  if (words.length <= 1 || text.length <= maxChars) return [text.trim()];
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    if (!cur) {
+      cur = w;
+    } else if (`${cur} ${w}`.length <= maxChars) {
+      cur = `${cur} ${w}`;
+    } else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
 }
 
 function resolveStepWireIndices(guide: Guide, step: GuideStep): number[] {
@@ -46,9 +85,6 @@ function resolveStepWireIndices(guide: Guide, step: GuideStep): number[] {
   return Array.from(indices).filter((i) => i >= 0 && i < guide.wiringTable.length);
 }
 
-/**
- * Collects wiring indices up to `step.n` for cumulative connection diagrams.
- */
 function getCumulativeWiringIndices(guide: Guide, step: GuideStep): {
   earlier: number[];
   current: number[];
@@ -64,7 +100,6 @@ function getCumulativeWiringIndices(guide: Guide, step: GuideStep): {
     }
   }
 
-  // If this is the synthetic full-overview step (n > guide.steps.length), include all wires
   if (step.n > guide.steps.length && guide.wiringTable.length > 0) {
     guide.wiringTable.forEach((_, idx) => currentSet.add(idx));
   }
@@ -75,69 +110,59 @@ function getCumulativeWiringIndices(guide: Guide, step: GuideStep): {
   };
 }
 
-type ColumnRole = "load" | "middle" | "sensor" | "power";
+type ColumnRole = "load" | "driver" | "mcu" | "sensor" | "power";
 
 function classifyPartColumn(partKey: string, parts: GuidePart[]): ColumnRole {
+  const displayName = resolvePartDisplayName(partKey, parts);
   const matched = parts.find(
     (p) =>
       p.id?.toLowerCase() === partKey.toLowerCase() ||
       p.name.toLowerCase() === partKey.toLowerCase()
   );
-  const text = `${partKey} ${matched?.name ?? ""} ${matched?.role ?? ""}`.toLowerCase();
-  if (/\b(batt|18650|lipo|li-ion|power|supply|adapter|buck|boost)\b/.test(text)) return "power";
+  const text = `${partKey} ${displayName} ${matched?.role ?? ""}`.toLowerCase();
+  if (/\b(batt|18650|lipo|li-ion|power|supply|adapter|buck|boost|switch|rocker)\b/.test(text)) return "power";
   if (/\b(motor|servo|led|buzzer|relay|solenoid|pump|fan|wheel|actuator)\b/.test(text)) return "load";
+  if (/\b(l298n|tb6612|drv8833|driver|h-bridge|shifter|level\s+shifter|mosfet)\b/.test(text)) return "driver";
   if (/\b(sensor|hc-sr04|hcsr04|dht|ultrasonic|ir|ldr|bmp|mpu|gps|oled|lcd|display)\b/.test(text)) return "sensor";
-  return "middle";
+  return "mcu";
 }
 
 function buildConnectionScene(guide: Guide, step: GuideStep): DiagramScene {
-  const width = 860;
+  const width = 920;
   const elements: SceneElement[] = [];
   const { earlier, current } = getCumulativeWiringIndices(guide, step);
-  const allIndices = [...earlier, ...current];
-  const unverifiedParts: string[] = [];
+  const unverifiedParts = new Set<string>();
 
   const isOverview = step.n > guide.steps.length;
   const caption = isOverview
     ? DIAGRAM_CAPTION
-    : `After step ${step.n}: this is how your wiring looks now. Schematic-style diagram, not a photo.`;
+    : `After step ${step.n}: cumulative wiring schematic. Highlighted lines were added in this step.`;
 
-  // Gather all wired parts (or fallback to all parts on step 1 if no wires yet)
-  const partMap = new Map<string, Set<string>>();
+  // Canonicalize part keys to display names for clean layout and zero internal ID leaks
+  const partPins = new Map<string, Set<string>>();
   for (const w of guide.wiringTable) {
-    if (!partMap.has(w.fromPart)) partMap.set(w.fromPart, new Set());
-    if (!partMap.has(w.toPart)) partMap.set(w.toPart, new Set());
-    partMap.get(w.fromPart)!.add(w.fromPin);
-    partMap.get(w.toPart)!.add(w.toPin);
+    const f = resolvePartDisplayName(w.fromPart, guide.parts);
+    const t = resolvePartDisplayName(w.toPart, guide.parts);
+    if (!partPins.has(f)) partPins.set(f, new Set());
+    if (!partPins.has(t)) partPins.set(t, new Set());
+    partPins.get(f)!.add(w.fromPin);
+    partPins.get(t)!.add(w.toPin);
   }
 
-  if (partMap.size === 0) {
-    return buildFallbackBoxScene(step, "connection", "No wiring connections in this guide.", caption);
+  if (partPins.size === 0) {
+    return buildInstructionFlowScene(step, "connection", caption);
   }
 
-  const partKeys = Array.from(partMap.keys());
   const byCol: Record<ColumnRole, string[]> = {
     load: [],
-    middle: [],
+    driver: [],
+    mcu: [],
     sensor: [],
     power: [],
   };
-  for (const key of partKeys) {
-    byCol[classifyPartColumn(key, guide.parts)].push(key);
+  for (const name of partPins.keys()) {
+    byCol[classifyPartColumn(name, guide.parts)].push(name);
   }
-
-  const colX: Record<ColumnRole, number> = {
-    load: 16,
-    middle: 220,
-    sensor: 660,
-    power: 310,
-  };
-  const colW: Record<ColumnRole, number> = {
-    load: 130,
-    middle: 165,
-    sensor: 175,
-    power: 220,
-  };
 
   interface PinAnchor {
     x: number;
@@ -145,209 +170,304 @@ function buildConnectionScene(guide: Guide, step: GuideStep): DiagramScene {
     side: "left" | "right" | "top";
   }
   const pinAnchors = new Map<string, PinAnchor>();
-  let maxTopBottom = 180;
+  const pinUseCount = new Map<string, number>();
+  for (const w of guide.wiringTable) {
+    const fk = `${resolvePartDisplayName(w.fromPart, guide.parts)}::${w.fromPin}`;
+    const tk = `${resolvePartDisplayName(w.toPart, guide.parts)}::${w.toPin}`;
+    pinUseCount.set(fk, (pinUseCount.get(fk) ?? 0) + 1);
+    pinUseCount.set(tk, (pinUseCount.get(tk) ?? 0) + 1);
+  }
 
-  // Layout loads, middle (spread horizontally if multiple middle parts like Driver + MCU), sensors
-  const middleParts = byCol.middle;
+  const computeBoxWidth = (displayName: string, pins: string[], minW: number, maxW: number): number => {
+    const nameLines = wrapLabel(displayName, 22);
+    const widestTitle = Math.max(...nameLines.map((l) => estimateTextWidth(l, 9.5)), 0);
+    const widestPin = Math.max(...pins.map((p) => estimateTextWidth(p, 8.5)), 0);
+    return Math.min(maxW, Math.max(minW, Math.max(widestTitle + 28, widestPin * 2 + 44)));
+  };
+
+  let maxMainBottom = 140;
+
   const placeBox = (
-    key: string,
+    displayName: string,
     x: number,
     y: number,
     w: number,
     pinSide: "left" | "right" | "top",
-    fill: string
+    fill: string,
+    stroke: string
   ): number => {
-    const matched = guide.parts.find(
-      (p) => p.id?.toLowerCase() === key.toLowerCase() || p.name.toLowerCase() === key.toLowerCase()
-    );
-    const displayName = matched ? matched.name : key;
-    const usedPins = Array.from(partMap.get(key) ?? []);
+    const matched = guide.parts.find((p) => p.name.toLowerCase() === displayName.toLowerCase());
+    const usedPins = Array.from(partPins.get(displayName) ?? []);
     const pinout = lookupPinout(matched?.sku ?? displayName, usedPins);
-    if (!pinout.verified) unverifiedParts.push(displayName);
+    if (!pinout.verified) unverifiedParts.add(displayName);
 
-    const headerH = pinout.verified ? 26 : 36;
+    const titleLines = wrapLabel(displayName, Math.max(14, Math.floor((w - 16) / 5.5)));
+    const headerH = 12 + titleLines.length * 13;
     const pinRowH = 22;
-    const h = pinSide === "top" ? 52 : headerH + Math.max(1, usedPins.length) * pinRowH + 10;
+    const h = pinSide === "top" ? Math.max(62, headerH + 28) : headerH + Math.max(1, usedPins.length) * pinRowH + 10;
 
+    // Box background (subtle, clean border — never heavy yellow)
     elements.push({
       kind: "rect",
       x,
       y,
       w,
       h,
-      rx: 8,
+      rx: 7,
       fill,
-      stroke: pinout.verified ? "#334155" : "#D97706",
-      strokeWidth: 1.5,
+      stroke,
+      strokeWidth: 1.4,
     });
+    // Header divider
     elements.push({
-      kind: "text",
-      x: x + w / 2,
-      y: y + 16,
-      text: displayName.slice(0, 22),
-      size: 10,
-      color: "#0F172A",
-      weight: "bold",
-      anchor: "middle",
+      kind: "line",
+      x1: x + 1,
+      y1: y + headerH,
+      x2: x + w - 1,
+      y2: y + headerH,
+      stroke: "#CBD5E1",
+      strokeWidth: 0.8,
     });
-    if (!pinout.verified) {
+
+    // Wrapped title — zero truncation!
+    titleLines.forEach((line, idx) => {
       elements.push({
         kind: "text",
         x: x + w / 2,
-        y: y + 29,
-        text: "Pinout not verified, check datasheet",
-        size: 7.5,
-        color: "#B45309",
+        y: y + 15 + idx * 12.5,
+        text: line,
+        size: 9.2,
+        color: "#0F172A",
+        weight: "bold",
         anchor: "middle",
       });
-    }
+    });
 
     usedPins.forEach((pin, idx) => {
       if (pinSide === "top") {
         const px = x + ((idx + 1) / (usedPins.length + 1)) * w;
         const py = y;
-        pinAnchors.set(`${key}::${pin}`, { x: px, y: py, side: "top" });
+        pinAnchors.set(`${displayName}::${pin}`, { x: px, y: py, side: "top" });
         elements.push({
           kind: "circle",
           cx: px,
           cy: py,
-          r: 4,
+          r: 3.5,
           fill: "#FFFFFF",
           stroke: "#0F172A",
-          strokeWidth: 1.5,
+          strokeWidth: 1.4,
         });
         elements.push({
           kind: "text",
           x: px,
-          y: py + 32,
-          text: pin.slice(0, 10),
-          size: 9.5,
-          color: "#0F172A",
+          y: py + headerH + 16,
+          text: pin,
+          size: 8.5,
+          color: "#1E293B",
           weight: "bold",
           anchor: "middle",
         });
       } else {
         const py = y + headerH + 14 + idx * pinRowH;
         const px = pinSide === "right" ? x + w : x;
-        pinAnchors.set(`${key}::${pin}`, { x: px, y: py, side: pinSide });
+        pinAnchors.set(`${displayName}::${pin}`, { x: px, y: py, side: pinSide });
         elements.push({
           kind: "circle",
           cx: px,
           cy: py,
-          r: 4,
+          r: 3.5,
           fill: "#FFFFFF",
           stroke: "#0F172A",
-          strokeWidth: 1.5,
+          strokeWidth: 1.4,
         });
         elements.push({
           kind: "text",
-          x: pinSide === "right" ? px - 8 : px + 8,
-          y: py + 3.5,
-          text: pin.slice(0, 14),
-          size: 9,
+          x: pinSide === "right" ? px - 9 : px + 9,
+          y: py + 3,
+          text: pin,
+          size: 8.4,
           color: "#334155",
           anchor: pinSide === "right" ? "end" : "start",
         });
       }
     });
 
-    maxTopBottom = Math.max(maxTopBottom, y + h);
-    return y + h + 16;
+    const bottom = y + h;
+    if (pinSide !== "top") {
+      maxMainBottom = Math.max(maxMainBottom, bottom);
+    }
+    return bottom;
   };
 
-  let ly = 42;
-  for (const k of byCol.load) ly = placeBox(k, colX.load, ly, colW.load, "right", "#FFF7ED");
+  // Dedicated horizontal bands with generous routing channels between columns
+  let ly = 48;
+  for (const name of byCol.load) {
+    const w = computeBoxWidth(name, Array.from(partPins.get(name) ?? []), 128, 160);
+    ly = placeBox(name, 20, ly, w, "right", "#FFF7ED", "#EA580C") + 18;
+  }
 
-  // Middle parts placed side-by-side if 2 (e.g. Driver + MCU), stacked if >2
-  middleParts.forEach((k, idx) => {
-    const mx = middleParts.length === 2 ? (idx === 0 ? 200 : 440) : 320;
-    const my = middleParts.length > 2 ? 42 + idx * 140 : 42;
-    const side: "left" | "right" = idx === 0 && middleParts.length === 2 ? "right" : "left";
-    placeBox(k, mx, my, colW.middle, side, idx === 0 ? "#EEF2FF" : "#ECFEFF");
+  let dy = 48;
+  for (const name of byCol.driver) {
+    const w = computeBoxWidth(name, Array.from(partPins.get(name) ?? []), 156, 185);
+    dy = placeBox(name, 232, dy, w, "right", "#EEF2FF", "#4F46E5") + 18;
+  }
+
+  let my = 48;
+  for (const name of byCol.mcu) {
+    const w = computeBoxWidth(name, Array.from(partPins.get(name) ?? []), 160, 188);
+    my = placeBox(name, 480, my, w, "left", "#ECFEFF", "#0891B2") + 18;
+  }
+
+  let sy = 48;
+  for (const name of byCol.sensor) {
+    const w = computeBoxWidth(name, Array.from(partPins.get(name) ?? []), 156, 185);
+    sy = placeBox(name, 718, sy, w, "left", "#F0FDF4", "#059669") + 18;
+  }
+
+  // Power & switch band strictly BELOW main boxes + routing channel (zero overlap!)
+  const powerY = maxMainBottom + 44;
+  let maxPowerBottom = powerY;
+  const powerGap = 24;
+  const totalPowerCount = Math.max(1, byCol.power.length);
+  const powerBoxW = Math.min(220, Math.floor((width - 120 - (totalPowerCount - 1) * powerGap) / totalPowerCount));
+  const powerStartX = (width - (byCol.power.length * powerBoxW + Math.max(0, byCol.power.length - 1) * powerGap)) / 2;
+
+  byCol.power.forEach((name, idx) => {
+    const px = powerStartX + idx * (powerBoxW + powerGap);
+    const bot = placeBox(name, px, powerY, powerBoxW, "top", "#FEFCE8", "#CA8A04");
+    maxPowerBottom = Math.max(maxPowerBottom, bot);
   });
 
-  let sy = 42;
-  for (const k of byCol.sensor) sy = placeBox(k, colX.sensor, sy, colW.sensor, "left", "#F0FDF4");
+  // Orthogonal routing in dedicated channels (earlier dimmed first, current soft highlight BEHIND wire)
+  const wireBackElements: SceneElement[] = [];
+  const wireFrontElements: SceneElement[] = [];
+  const drawnDots = new Set<string>();
 
-  // Power boxes at bottom
-  const powerY = maxTopBottom + 36;
-  byCol.power.forEach((k, idx) => {
-    placeBox(k, 220 + idx * 240, powerY, colW.power, "top", "#FEFCE8");
-  });
-
-  // Route cumulative wires (dimmed earlier first, then highlighted current on top)
   const drawWire = (wIdx: number, isCurrent: boolean, laneIdx: number) => {
     const row = guide.wiringTable[wIdx]!;
-    const a = pinAnchors.get(`${row.fromPart}::${row.fromPin}`);
-    const b = pinAnchors.get(`${row.toPart}::${row.toPin}`);
+    const fName = resolvePartDisplayName(row.fromPart, guide.parts);
+    const tName = resolvePartDisplayName(row.toPart, guide.parts);
+    const a = pinAnchors.get(`${fName}::${row.fromPin}`);
+    const b = pinAnchors.get(`${tName}::${row.toPin}`);
     if (!a || !b) return;
 
     const style = classifyWire(row, wIdx);
-    const midX = (a.x + b.x) / 2 + ((laneIdx % 5) - 2) * 8;
-    const pts: [number, number][] =
-      a.side === "top" || b.side === "top"
-        ? [
-            [a.x, a.y],
-            [a.x, Math.min(a.y, b.y) - 18 - (laneIdx % 4) * 6],
-            [b.x, Math.min(a.y, b.y) - 18 - (laneIdx % 4) * 6],
-            [b.x, b.y],
-          ]
-        : [
-            [a.x, a.y],
-            [midX, a.y],
-            [midX, b.y],
-            [b.x, b.y],
-          ];
+    const laneOffset = ((laneIdx % 7) - 3) * 6;
+    let pts: [number, number][];
+
+    if (a.side === "top" || b.side === "top") {
+      const busY = maxMainBottom + 18 + ((laneIdx % 4) * 5);
+      pts = [
+        [a.x, a.y],
+        [a.x, busY],
+        [b.x, busY],
+        [b.x, b.y],
+      ];
+    } else if (Math.abs(a.x - b.x) < 12) {
+      const sideX = a.side === "right" ? a.x + 18 + (laneIdx % 5) * 6 : a.x - 18 - (laneIdx % 5) * 6;
+      pts = [
+        [a.x, a.y],
+        [sideX, a.y],
+        [sideX, b.y],
+        [b.x, b.y],
+      ];
+    } else {
+      const channelX = (a.x + b.x) / 2 + laneOffset;
+      pts = [
+        [a.x, a.y],
+        [channelX, a.y],
+        [channelX, b.y],
+        [b.x, b.y],
+      ];
+    }
 
     if (isCurrent) {
-      elements.push({
+      // Soft halo strictly BEHIND the wire (never covers the wire!)
+      wireBackElements.push({
         kind: "polyline",
         points: pts,
-        stroke: "#FDE047",
-        strokeWidth: 7.5,
-        opacity: 0.78,
+        stroke: "#FEF08A",
+        strokeWidth: 5.5,
+        opacity: 0.55,
       });
-      elements.push({
+      wireFrontElements.push({
         kind: "polyline",
         points: pts,
         stroke: style.color,
-        strokeWidth: 2.8,
+        strokeWidth: 2,
         dash: style.dash,
         opacity: 1,
       });
     } else {
-      elements.push({
+      wireFrontElements.push({
         kind: "polyline",
         points: pts,
         stroke: style.color,
-        strokeWidth: 1.8,
+        strokeWidth: 1.4,
         dash: style.dash,
-        opacity: 0.4,
+        opacity: 0.35,
       });
+    }
+
+    // Junction dots where multiple wires share a pin
+    for (const [key, anchor] of [
+      [`${fName}::${row.fromPin}`, a],
+      [`${tName}::${row.toPin}`, b],
+    ] as const) {
+      if ((pinUseCount.get(key) ?? 0) > 1 && !drawnDots.has(key)) {
+        drawnDots.add(key);
+        wireFrontElements.push({
+          kind: "circle",
+          cx: anchor.x,
+          cy: anchor.y,
+          r: 2.5,
+          fill: "#0F172A",
+        });
+      }
     }
   };
 
   earlier.forEach((wIdx, i) => drawWire(wIdx, false, i));
   current.forEach((wIdx, i) => drawWire(wIdx, true, earlier.length + i));
 
-  const bottomY = maxTopBottom + 24;
+  // Legend strictly BELOW all power boxes (zero text-over-box collisions)
+  const legendTopY = (byCol.power.length > 0 ? maxPowerBottom : maxMainBottom) + 22;
+  const legendLines: string[] = [
+    `Wire colours: Red = Power  |  Black dashed = Ground  |  Amber = Motor  |  Blue/Green/Purple = Signals  |  Soft yellow halo = Added this step (${current.length})  |  Dimmed = Earlier (${earlier.length})`,
+  ];
+  if (unverifiedParts.size > 0) {
+    legendLines.push(`Check datasheet pinouts before wiring: ${Array.from(unverifiedParts).join(", ")}.`);
+  }
+
   elements.push({
-    kind: "text",
-    x: 16,
-    y: bottomY,
-    text: `Power=Red  |  Ground=Black  |  Signal=Coloured  |  Highlighted (${current.length}) = Added this step  |  Dimmed (${earlier.length}) = Earlier steps`,
-    size: 8.5,
-    color: "#334155",
+    kind: "line",
+    x1: 20,
+    y1: legendTopY - 10,
+    x2: width - 20,
+    y2: legendTopY - 10,
+    stroke: "#CBD5E1",
+    strokeWidth: 0.8,
   });
 
-  const height = bottomY + 26;
+  legendLines.forEach((line, idx) => {
+    elements.push({
+      kind: "text",
+      x: 20,
+      y: legendTopY + 4 + idx * 13,
+      text: line,
+      size: 8.2,
+      color: idx === 0 ? "#334155" : "#B45309",
+    });
+  });
+
+  const height = legendTopY + 12 + legendLines.length * 14 + 14;
   elements.push({
     kind: "text",
-    x: 16,
+    x: 20,
     y: height - 8,
     text: caption,
-    size: 8.5,
-    color: "#475569",
+    size: 8,
+    color: "#64748B",
   });
 
   return {
@@ -356,32 +476,121 @@ function buildConnectionScene(guide: Guide, step: GuideStep): DiagramScene {
     title: step.diagram.title,
     caption,
     diagramType: "connection",
-    elements: [buildHeaderElement(width, step.diagram.title), ...elements],
+    elements: [buildHeaderElement(width, step.diagram.title), ...wireBackElements, ...elements, ...wireFrontElements],
     meta: {
       activeWireCount: current.length,
       dimmedWireCount: earlier.length,
-      unverifiedParts,
+      unverifiedParts: Array.from(unverifiedParts),
     },
   };
 }
 
+function buildInstructionFlowScene(step: GuideStep, kind: "connection" | "layout" | "flow", caption: string): DiagramScene {
+  const width = 920;
+  const items =
+    step.instruction.length > 0
+      ? step.instruction.slice(0, 4)
+      : [step.title || "Follow step actions"];
+  const boxW = Math.floor((width - 40 - (items.length - 1) * 24) / items.length);
+  const boxH = 68;
+  const y = 52;
+  const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title || step.title)];
+
+  items.forEach((txt, idx) => {
+    const x = 20 + idx * (boxW + 24);
+    elements.push({
+      kind: "rect",
+      x,
+      y,
+      w: boxW,
+      h: boxH,
+      rx: kind === "flow" ? 10 : 6,
+      fill: "#EEF2FF",
+      stroke: "#4F46E5",
+      strokeWidth: 1.3,
+    });
+    elements.push({
+      kind: "circle",
+      cx: x + 16,
+      cy: y + 16,
+      r: 9,
+      fill: "#4F46E5",
+    });
+    elements.push({
+      kind: "text",
+      x: x + 16,
+      y: y + 19.5,
+      text: String(idx + 1),
+      size: 8.5,
+      color: "#FFFFFF",
+      weight: "bold",
+      anchor: "middle",
+    });
+    const lines = wrapLabel(txt, Math.max(16, Math.floor((boxW - 22) / 5.4)));
+    lines.forEach((line, lIdx) => {
+      elements.push({
+        kind: "text",
+        x: x + 12,
+        y: y + 36 + lIdx * 11.5,
+        text: line,
+        size: 8.2,
+        color: "#1E293B",
+      });
+    });
+    if (idx < items.length - 1) {
+      elements.push({
+        kind: "line",
+        x1: x + boxW + 2,
+        y1: y + boxH / 2,
+        x2: x + boxW + 22,
+        y2: y + boxH / 2,
+        stroke: "#4F46E5",
+        strokeWidth: 1.6,
+      });
+    }
+  });
+
+  const height = y + boxH + 34;
+  elements.push({
+    kind: "text",
+    x: 20,
+    y: height - 8,
+    text: caption,
+    size: 8,
+    color: "#64748B",
+  });
+
+  return {
+    width,
+    height,
+    title: step.diagram.title || step.title,
+    caption,
+    diagramType: kind,
+    elements,
+    meta: { activeWireCount: 0, dimmedWireCount: 0, unverifiedParts: [] },
+  };
+}
+
 function buildLayoutOrFlowScene(step: GuideStep, kind: "layout" | "flow"): DiagramScene {
-  const width = 860;
+  const width = 920;
   const nodes = step.diagram.nodes ?? [];
   const edges = step.diagram.edges ?? [];
-  const caption = `After step ${step.n}: this is how your wiring looks now. Schematic-style diagram, not a photo.`;
+  const caption =
+    kind === "flow"
+      ? `Step ${step.n}: firmware and verification workflow. Follow each stage in order.`
+      : `Step ${step.n}: physical layout diagram. Check clearances and cable routing before fixing parts.`;
+
   if (nodes.length === 0) {
-    return buildFallbackBoxScene(step, kind, "Block diagram", caption);
+    return buildInstructionFlowScene(step, kind, caption);
   }
 
   const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title)];
   const cols = Math.min(3, Math.max(1, nodes.length));
-  const boxW = 200;
-  const boxH = 58;
+  const boxW = 220;
+  const boxH = 60;
   const gapX = 48;
   const gapY = 44;
   const startX = (width - (cols * boxW + (cols - 1) * gapX)) / 2;
-
   const nodeCenters = new Map<string, { cx: number; cy: number }>();
 
   nodes.forEach((node, idx) => {
@@ -397,28 +606,31 @@ function buildLayoutOrFlowScene(step: GuideStep, kind: "layout" | "flow"): Diagr
       y,
       w: boxW,
       h: boxH,
-      rx: kind === "flow" ? 14 : 6,
+      rx: kind === "flow" ? 12 : 6,
       fill: "#F8FAFC",
       stroke: "#4F46E5",
-      strokeWidth: 1.5,
+      strokeWidth: 1.4,
     });
-    elements.push({
-      kind: "text",
-      x: x + boxW / 2,
-      y: y + 25,
-      text: node.label.slice(0, 26),
-      size: 10.5,
-      color: "#0F172A",
-      weight: "bold",
-      anchor: "middle",
+    const labelLines = wrapLabel(node.label, 28);
+    labelLines.forEach((line, lIdx) => {
+      elements.push({
+        kind: "text",
+        x: x + boxW / 2,
+        y: y + 22 + lIdx * 12,
+        text: line,
+        size: 9.8,
+        color: "#0F172A",
+        weight: "bold",
+        anchor: "middle",
+      });
     });
     if (node.sublabel) {
       elements.push({
         kind: "text",
         x: x + boxW / 2,
-        y: y + 42,
-        text: node.sublabel.slice(0, 30),
-        size: 8.5,
+        y: y + 46,
+        text: node.sublabel,
+        size: 8.2,
         color: "#475569",
         anchor: "middle",
       });
@@ -447,10 +659,10 @@ function buildLayoutOrFlowScene(step: GuideStep, kind: "layout" | "flow"): Diagr
   const height = 54 + rows * (boxH + gapY) + 32;
   elements.push({
     kind: "text",
-    x: 16,
+    x: 20,
     y: height - 8,
     text: caption,
-    size: 8.5,
+    size: 8,
     color: "#64748B",
   });
 
@@ -466,74 +678,85 @@ function buildLayoutOrFlowScene(step: GuideStep, kind: "layout" | "flow"): Diagr
 }
 
 function buildAssemblyScene(step: GuideStep): DiagramScene {
-  const width = 860;
-  const callouts = step.diagram.callouts ?? [];
+  const width = 920;
+  const callouts =
+    step.diagram.callouts && step.diagram.callouts.length > 0
+      ? step.diagram.callouts
+      : step.instruction.slice(0, 4).map((label, idx) => ({ n: idx + 1, label }));
   const caption = `Step ${step.n}: mechanical layout & placement check. Verify fit before tightening fasteners.`;
-  if (callouts.length === 0) {
-    return buildFallbackBoxScene(step, "assembly", step.title || "Assembly placement", caption);
-  }
 
-  const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title)];
+  const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title || step.title)];
   const rowH = 38;
   callouts.forEach((c, idx) => {
-    const y = 52 + idx * rowH;
+    const y = 50 + idx * rowH;
     elements.push({
       kind: "rect",
-      x: 40,
+      x: 28,
       y,
-      w: 190,
-      h: 28,
-      rx: 4,
-      fill: "#E2E8F0",
-      stroke: "#475569",
+      w: 180,
+      h: 26,
+      rx: 5,
+      fill: "#EEF2FF",
+      stroke: "#4F46E5",
       strokeWidth: 1.2,
     });
-    elements.push({
-      kind: "line",
-      x1: 230,
-      y1: y + 14,
-      x2: 300,
-      y2: y + 14,
-      stroke: "#6366F1",
-      strokeWidth: 1.2,
-      dash: [4, 3],
-    });
-    elements.push({ kind: "circle", cx: 314, cy: y + 14, r: 11, fill: "#4F46E5" });
     elements.push({
       kind: "text",
-      x: 314,
-      y: y + 18,
-      text: String(c.n),
-      size: 10,
-      color: "#FFFFFF",
+      x: 118,
+      y: y + 16.5,
+      text: `Sub-step ${c.n}`,
+      size: 8.8,
+      color: "#3730A3",
       weight: "bold",
       anchor: "middle",
     });
     elements.push({
+      kind: "line",
+      x1: 208,
+      y1: y + 13,
+      x2: 262,
+      y2: y + 13,
+      stroke: "#6366F1",
+      strokeWidth: 1.2,
+      dash: [4, 3],
+    });
+    elements.push({ kind: "circle", cx: 276, cy: y + 13, r: 10, fill: "#4F46E5" });
+    elements.push({
       kind: "text",
-      x: 336,
-      y: y + 14,
-      text: c.label.slice(0, 54),
-      size: 10.5,
+      x: 276,
+      y: y + 16.5,
+      text: String(c.n),
+      size: 9,
+      color: "#FFFFFF",
+      weight: "bold",
+      anchor: "middle",
+    });
+    const labelLines = wrapLabel(c.label, 84);
+    elements.push({
+      kind: "text",
+      x: 296,
+      y: y + 16,
+      text: labelLines[0] ?? c.label,
+      size: 9.2,
       color: "#0F172A",
       weight: "bold",
     });
   });
 
-  const height = 52 + callouts.length * rowH + 34;
+  const height = 50 + callouts.length * rowH + 34;
   elements.push({
     kind: "text",
-    x: 16,
+    x: 20,
     y: height - 8,
     text: caption,
-    size: 8.5,
+    size: 8,
     color: "#64748B",
   });
 
   return {
     width,
     height,
-    title: step.diagram.title,
+    title: step.diagram.title || step.title,
     caption,
     diagramType: "assembly",
     elements,
@@ -542,26 +765,26 @@ function buildAssemblyScene(step: GuideStep): DiagramScene {
 }
 
 function buildSignalScene(step: GuideStep): DiagramScene {
-  const width = 860;
+  const width = 920;
   const signals = step.diagram.signals ?? [];
-  const caption = `After step ${step.n}: this is how your wiring looks now. Schematic-style diagram, not a photo.`;
+  const caption = `Step ${step.n}: signal waveform and timing reference.`;
   if (signals.length === 0) {
-    return buildFallbackBoxScene(step, "signal", "Signal timing diagram", caption);
+    return buildInstructionFlowScene(step, "flow", caption);
   }
 
   const elements: SceneElement[] = [buildHeaderElement(width, step.diagram.title)];
-  const traceLeft = 180;
-  const traceW = 620;
+  const traceLeft = 190;
+  const traceW = 680;
   const rowH = 44;
 
   signals.forEach((sig, idx) => {
-    const baseY = 60 + idx * rowH;
+    const baseY = 58 + idx * rowH;
     elements.push({
       kind: "text",
-      x: 16,
+      x: 20,
       y: baseY + 14,
-      text: sig.name.slice(0, 22),
-      size: 10,
+      text: sig.name,
+      size: 9.5,
       color: "#0F172A",
       weight: "bold",
     });
@@ -578,13 +801,13 @@ function buildSignalScene(step: GuideStep): DiagramScene {
     elements.push({ kind: "polyline", points: pts, stroke: "#2563EB", strokeWidth: 2 });
   });
 
-  const height = 60 + signals.length * rowH + 34;
+  const height = 58 + signals.length * rowH + 34;
   elements.push({
     kind: "text",
-    x: 16,
+    x: 20,
     y: height - 8,
     text: caption,
-    size: 8.5,
+    size: 8,
     color: "#64748B",
   });
 
@@ -599,62 +822,13 @@ function buildSignalScene(step: GuideStep): DiagramScene {
   };
 }
 
-function buildFallbackBoxScene(
-  step: GuideStep,
-  diagramType: string,
-  note: string,
-  caption: string
-): DiagramScene {
-  const width = 860;
-  const height = 130;
-  return {
-    width,
-    height,
-    title: step.diagram.title,
-    caption,
-    diagramType,
-    elements: [
-      buildHeaderElement(width, step.diagram.title),
-      {
-        kind: "rect",
-        x: 16,
-        y: 48,
-        w: width - 32,
-        h: 42,
-        rx: 6,
-        fill: "#F8FAFC",
-        stroke: "#CBD5E1",
-        strokeWidth: 1,
-      },
-      {
-        kind: "text",
-        x: width / 2,
-        y: 73,
-        text: note,
-        size: 10,
-        color: "#334155",
-        anchor: "middle",
-      },
-      {
-        kind: "text",
-        x: 16,
-        y: height - 8,
-        text: caption,
-        size: 8.5,
-        color: "#64748B",
-      },
-    ],
-    meta: { activeWireCount: 0, dimmedWireCount: 0, unverifiedParts: [] },
-  };
-}
-
 function buildHeaderElement(width: number, title: string): SceneElement {
   return {
     kind: "text",
-    x: 16,
+    x: 20,
     y: 26,
-    text: title.slice(0, 76),
-    size: 12,
+    text: title.length > 88 ? `${title.slice(0, 85)}...` : title,
+    size: 11.5,
     color: "#0F172A",
     weight: "bold",
   };
