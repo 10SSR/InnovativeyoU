@@ -21,7 +21,6 @@ import {
 import {
   MAX_PLANNER_REPAIR_ATTEMPTS,
   PlannerNeedsMoreInfoError,
-  PlannerValidationError,
   runPlannerAI,
 } from "@/lib/studio/planner";
 import { getLibraryKeySet } from "@/lib/studio/parts";
@@ -392,7 +391,7 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
     expect(ledger.rows[1]!.outcome).toBe("ok");
   });
 
-  it("stops after max 2 repairs and throws friendly PlannerValidationError (no raw Zod text)", async () => {
+  it("stops after max 2 repairs and salvages valid spec instead of throwing PlannerValidationError", async () => {
     const ledger = makeFakeUsageLogger();
     const persistentlyBad = {
       ...F1_BUG_FIXTURE,
@@ -406,38 +405,28 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
       usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 300, totalTokenCount: 1000 },
     }));
 
-    await expect(
-      runPlannerAI({
-        idea: "Broken test idea",
-        uid: "test-user",
-        _generateOverride: generate,
-        _logUsageOverride: ledger.log,
-        _attachSkusOverride: async (spec) => ({ spec, catalogueByKey: {} }),
-      })
-    ).rejects.toBeInstanceOf(PlannerValidationError);
+    const result = await runPlannerAI({
+      idea: "Broken test idea",
+      uid: "test-user",
+      _generateOverride: generate,
+      _logUsageOverride: ledger.log,
+      _attachSkusOverride: async (spec) => ({ spec, catalogueByKey: {} }),
+      _skipCapCheck: true,
+    });
 
     expect(generate).toHaveBeenCalledTimes(1 + MAX_PLANNER_REPAIR_ATTEMPTS);
+    expect(result.attempts).toBe(3);
+    expect(result.repairAttempts).toBe(2);
+    expect(result.salvaged).toBe(true);
+    expect(result.fallbackUsed).toBe(true);
+    expect(result.spec.parts[0]!.size[0]).toBeGreaterThanOrEqual(1);
+    expect(result.spec.assumptions.some((a) => /Adjusted 1 part size/i.test(a))).toBe(true);
     expect(ledger.rows).toHaveLength(3);
     expect(ledger.rows.map((r) => r.stage)).toEqual([
       "planner",
       "planner-repair",
       "planner-repair",
     ]);
-
-    try {
-      await runPlannerAI({
-        idea: "Broken test idea",
-        uid: "test-user",
-        _generateOverride: generate,
-        _logUsageOverride: makeFakeUsageLogger().log,
-        _attachSkusOverride: async (spec) => ({ spec, catalogueByKey: {} }),
-      });
-    } catch (err) {
-      expect(err).toBeInstanceOf(PlannerValidationError);
-      const pv = err as PlannerValidationError;
-      expect(pv.userMessage).not.toMatch(/Zod|Invalid option|expected one of/i);
-      expect(pv.technicalDetails).toMatch(/Size must be at least 1 mm/i);
-    }
   });
 
   it("salvages valid parts when only animations or connections are invalid", () => {
@@ -463,21 +452,9 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
     expect(salvaged.spec.assumptions.some((a) => /Dropped 1 invalid animation/i.test(a))).toBe(true);
   });
 
-  it("returns structured needsMoreInfo for vague/gibberish ideas", async () => {
+  it("returns structured conversational needsMoreInfo for vague/gibberish ideas without spending AI calls", async () => {
     const ledger = makeFakeUsageLogger();
-    const generate = vi.fn(async () => ({
-      text: JSON.stringify({
-        needsMoreInfo: true,
-        reason: "I need a bit more detail to design a buildable hardware concept.",
-        questions: [
-          "What should it do (drive, sense, light up)?",
-          "How big should it be?",
-          "Do you want wheels or a stationary base?",
-        ],
-        spec: null,
-      }),
-      usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 80, totalTokenCount: 580 },
-    }));
+    const generate = vi.fn();
 
     try {
       await runPlannerAI({
@@ -490,11 +467,12 @@ describe("Studio Planner Fix: structured output, normalization, repair & salvage
     } catch (err) {
       expect(err).toBeInstanceOf(PlannerNeedsMoreInfoError);
       const info = err as PlannerNeedsMoreInfoError;
+      expect(info.status).toBe(200);
+      expect(info.conversational).toBe(true);
       expect(info.questions.length).toBeGreaterThanOrEqual(2);
       expect(info.questions.length).toBeLessThanOrEqual(3);
     }
-    expect(generate).toHaveBeenCalledTimes(1);
-    expect(ledger.rows[0]!.errorCode).toBe("needs_more_info");
+    expect(generate).toHaveBeenCalledTimes(0);
   });
 
   it("still rejects truly invalid specs (negative size, missing id, > 60 parts, unknown libraryKey)", () => {

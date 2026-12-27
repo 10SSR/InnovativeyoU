@@ -104,6 +104,10 @@ export async function POST(request: Request) {
         attempts: planned.attempts,
         repairAttempts: planned.repairAttempts,
         salvaged: planned.salvaged,
+        ladderStep: planned.ladderStep,
+        fallbackUsed: planned.fallbackUsed,
+        referenceId: planned.referenceId,
+        archetypeId: planned.archetypeId,
       },
       { status: 201 }
     );
@@ -112,11 +116,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           needsMoreInfo: true,
+          conversational: true,
           reason: err.reason,
           questions: err.questions,
           code: err.code,
         },
-        { status: err.status }
+        { status: 200 }
       );
     }
     if (err instanceof PlannerValidationError) {

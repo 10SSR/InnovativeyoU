@@ -14,6 +14,7 @@ import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-uti
 const reviseSchema = z.object({
   message: z.string().trim().min(2).max(1200).optional(),
   simplify: z.boolean().optional(),
+  upgradeFromSpec: z.boolean().optional(),
   baseVersion: z.number().int().min(1).optional(),
 });
 
@@ -30,9 +31,9 @@ export async function POST(
     const { id } = await params;
     const body = await request.json().catch(() => null);
     const parsed = reviseSchema.safeParse(body);
-    if (!parsed.success || (!parsed.data.message && !parsed.data.simplify)) {
+    if (!parsed.success || (!parsed.data.message && !parsed.data.simplify && !parsed.data.upgradeFromSpec)) {
       return NextResponse.json(
-        { error: "Provide a revision message or set simplify: true." },
+        { error: "Provide a revision message or upgrade option." },
         { status: 400 }
       );
     }
@@ -55,17 +56,21 @@ export async function POST(
     }
 
     const planned = await runPlannerAI({
+      idea: parsed.data.upgradeFromSpec ? baseVersionDoc.spec.summary : undefined,
       currentSpec: baseVersionDoc.spec,
       revisionRequest: parsed.data.message,
       simplify: parsed.data.simplify,
+      upgradeFromSpec: parsed.data.upgradeFromSpec,
       uid: user.id,
       projectId: id,
     });
 
     const diff = diffDesignSpecs(baseVersionDoc.spec, planned.spec);
-    const changeNote = parsed.data.simplify
-      ? "Simplified design"
-      : (parsed.data.message ?? "Revised concept").slice(0, 120);
+    const changeNote = parsed.data.upgradeFromSpec
+      ? "Upgraded detail from starter concept"
+      : parsed.data.simplify
+        ? "Simplified design"
+        : (parsed.data.message ?? "Revised concept").slice(0, 120);
 
     const newVersion = await appendStudioVersion({
       projectId: id,
@@ -89,17 +94,22 @@ export async function POST(
       attempts: planned.attempts,
       repairAttempts: planned.repairAttempts,
       salvaged: planned.salvaged,
+      ladderStep: planned.ladderStep,
+      fallbackUsed: planned.fallbackUsed,
+      referenceId: planned.referenceId,
+      archetypeId: planned.archetypeId,
     });
   } catch (err) {
     if (err instanceof PlannerNeedsMoreInfoError) {
       return NextResponse.json(
         {
           needsMoreInfo: true,
+          conversational: true,
           reason: err.reason,
           questions: err.questions,
           code: err.code,
         },
-        { status: err.status }
+        { status: 200 }
       );
     }
     if (err instanceof PlannerValidationError) {

@@ -261,14 +261,123 @@ function sanitizeJsonSchemaForGemini(node: unknown): unknown {
   return out;
 }
 
-export function getDesignSpecJsonSchema(): Record<string, unknown> {
-  const raw = z.toJSONSchema(designSpecSchema, { unrepresentable: "any" });
-  return sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+const schemaCache = new Map<string, Record<string, unknown>>();
+
+function applyLibraryKeyEnum(
+  node: unknown,
+  libraryKeys?: string[]
+): Record<string, unknown> {
+  const cloned = JSON.parse(JSON.stringify(node)) as Record<string, unknown>;
+  if (!libraryKeys || libraryKeys.length === 0) return cloned;
+
+  const uniqueKeys = Array.from(new Set(libraryKeys));
+
+  const patchParts = (obj: Record<string, unknown> | undefined) => {
+    const props = obj?.properties as Record<string, Record<string, unknown>> | undefined;
+    const partsItems = props?.parts?.items as Record<string, unknown> | undefined;
+    const partProps = partsItems?.properties as Record<string, Record<string, unknown>> | undefined;
+    if (partProps?.libraryKey) {
+      partProps.libraryKey = { type: "string", enum: uniqueKeys };
+    }
+  };
+
+  // Direct DesignSpec schema
+  patchParts(cloned);
+  // Envelope schema with spec: anyOf([object, null])
+  const envProps = cloned.properties as Record<string, Record<string, unknown>> | undefined;
+  const specAnyOf = envProps?.spec?.anyOf as Array<Record<string, unknown>> | undefined;
+  if (Array.isArray(specAnyOf)) {
+    for (const branch of specAnyOf) {
+      if (branch?.type === "object") patchParts(branch);
+    }
+  }
+  return cloned;
 }
 
-export function getPlannerResponseJsonSchema(): Record<string, unknown> {
+export function getDesignSpecJsonSchema(libraryKeys?: string[]): Record<string, unknown> {
+  const cacheKey = `spec:${libraryKeys ? libraryKeys.length : "any"}`;
+  const cached = schemaCache.get(cacheKey);
+  if (cached) return cached;
+  const raw = z.toJSONSchema(designSpecSchema, { unrepresentable: "any" });
+  const base = sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+  const out = applyLibraryKeyEnum(base, libraryKeys);
+  schemaCache.set(cacheKey, out);
+  return out;
+}
+
+export function getPlannerResponseJsonSchema(libraryKeys?: string[]): Record<string, unknown> {
+  const cacheKey = `env:${libraryKeys ? libraryKeys.length : "any"}`;
+  const cached = schemaCache.get(cacheKey);
+  if (cached) return cached;
   const raw = z.toJSONSchema(plannerEnvelopeSchema, { unrepresentable: "any" });
-  return sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+  const base = sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+  const out = applyLibraryKeyEnum(base, libraryKeys);
+  schemaCache.set(cacheKey, out);
+  return out;
+}
+
+/**
+ * Stricter, smaller JSON schema for the automatic simplify step (Step 3):
+ * omits animations and optional metadata to maximize structured-output success.
+ */
+export function getSimplifiedPlannerResponseJsonSchema(
+  libraryKeys?: string[]
+): Record<string, unknown> {
+  const cacheKey = `simple:${libraryKeys ? libraryKeys.length : "any"}`;
+  const cached = schemaCache.get(cacheKey);
+  if (cached) return cached;
+  const keysProp: Record<string, unknown> =
+    libraryKeys && libraryKeys.length > 0
+      ? { type: "string", enum: Array.from(new Set(libraryKeys)) }
+      : { type: "string" };
+
+  const schema: Record<string, unknown> = {
+    type: "object",
+    required: ["spec"],
+    properties: {
+      spec: {
+        type: "object",
+        required: ["specVersion", "title", "summary", "units", "parts", "connections"],
+        properties: {
+          specVersion: { type: "integer", enum: [1] },
+          title: { type: "string" },
+          summary: { type: "string" },
+          units: { type: "string", enum: ["mm"] },
+          assumptions: { type: "array", items: { type: "string" } },
+          parts: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["id", "libraryKey", "label", "role", "size", "position"],
+              properties: {
+                id: { type: "string" },
+                libraryKey: keysProp,
+                label: { type: "string" },
+                role: { type: "string", enum: [...PART_ROLES] },
+                size: { type: "array", items: { type: "number" } },
+                position: { type: "array", items: { type: "number" } },
+              },
+            },
+          },
+          connections: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["from", "to", "type"],
+              properties: {
+                from: { type: "string" },
+                to: { type: "string" },
+                type: { type: "string", enum: [...CONNECTION_TYPES] },
+                note: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  schemaCache.set(cacheKey, schema);
+  return schema;
 }
 
 export interface ValidationIssue {

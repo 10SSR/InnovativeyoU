@@ -8,6 +8,7 @@ export type ArchetypeId =
   | "line_follower"
   | "robot_arm_2dof_3dof"
   | "pan_tilt_camera"
+  | "self_balancing"
   | "hexapod_basic"
   | "generic";
 
@@ -133,6 +134,18 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDefinition> = {
     ],
     disallowedLibraryKeys: {},
   },
+  self_balancing: {
+    id: "self_balancing",
+    name: "Self-Balancing Robot",
+    description: "Two-wheel inverted pendulum robot with MPU6050 IMU, PID controller, motor driver, twin motors, and stacked battery deck.",
+    requiredRoles: ["structure", "actuator", "driver", "controller", "sensor", "power"],
+    params: [
+      { key: "frameHeightMm", label: "Frame height", unit: "mm", min: 100, max: 240, step: 5, defaultValue: 150 },
+      { key: "frameWidthMm", label: "Frame width", unit: "mm", min: 60, max: 140, step: 5, defaultValue: 96 },
+      { key: "wheelDiaMm", label: "Wheel diameter", unit: "mm", min: 48, max: 100, step: 2, defaultValue: 64 },
+    ],
+    disallowedLibraryKeys: {},
+  },
   hexapod_basic: {
     id: "hexapod_basic",
     name: "Basic Hexapod",
@@ -170,13 +183,14 @@ export function getDefaultParams(id: ArchetypeId): Record<string, number> {
 
 export function detectArchetypeFromIdea(idea: string): ArchetypeId {
   const lower = idea.toLowerCase();
-  if (/\b(quad|quadcopter|drone|multirotor|fpv|uav|hexacopter)\b/.test(lower)) return "quadcopter";
-  if (/\b(f1|formula|rc\s*car|race\s*car|racing|batmobile|audi|lamborghini|bugatti|car)\b/.test(lower)) return "rc_car";
-  if (/\b(line\s*follow|line-follow|linebot)\b/.test(lower)) return "line_follower";
-  if (/\b(rover|4wd|obstacle|tank|ugv)\b/.test(lower)) return "rover_4wd";
-  if (/\b(arm|gripper|manipulator|dof|pick\s*and\s*place)\b/.test(lower)) return "robot_arm_2dof_3dof";
+  if (/\b(quad|quadcopter|quadcoptor|drone|dron|multirotor|fpv|uav|hexacopter|octocopter)\b/.test(lower)) return "quadcopter";
+  if (/\b(self[\s-]*balanc|self[\s-]*balnc|balanc(?:ing|er)\s*(?:robot|bot)|segway|inverted\s*pendulum|two[\s-]*wheel\s*balanc)\b/.test(lower)) return "self_balancing";
+  if (/\b(line\s*follow(?:er)?|line-follow(?:er)?|line\s*folow(?:er)?|linebot|pid\s*line)\b/.test(lower)) return "line_follower";
+  if (/\b(f1|f-1|formula|rc\s*car|rc\s*race|race\s*car|racing|batmobile|audi|r8|dodge|challenger|mustang|camaro|ferrari|porsche|lamborghini|bugatti|tesla|cybertruck|mclaren|supra|gtr|drift\s*car|buggy|car)\b/.test(lower)) return "rc_car";
+  if (/\b(rover|4wd|obstacle|obstacke|avoiding\s*rob|tank|ugv)\b/.test(lower)) return "rover_4wd";
+  if (/\b(arm|gripper|manipulator|\bdof\b|pick\s*and\s*place)\b/.test(lower)) return "robot_arm_2dof_3dof";
   if (/\b(pan[\s-]*tilt|gimbal|turret|camera\s*mount)\b/.test(lower)) return "pan_tilt_camera";
-  if (/\b(hexapod|spider|6[\s-]*leg|walker)\b/.test(lower)) return "hexapod_basic";
+  if (/\b(hexapod|hexapd|spider|6[\s-]*leg|walker)\b/.test(lower)) return "hexapod_basic";
   return "generic";
 }
 
@@ -619,6 +633,57 @@ export function generateArchetypeSpec(
     };
   }
 
+  if (archetypeId === "self_balancing") {
+    const h = params.frameHeightMm!;
+    const w = params.frameWidthMm!;
+    const wDia = params.wheelDiaMm!;
+    const wheelY = wDia / 2;
+    const baseDeckY = Math.max(wheelY + 6, 36);
+
+    parts.push(
+      { id: "deck_bottom", libraryKey: "chassis_plate", sku: null, label: "Lower Frame Deck", role: "structure", generic: true, size: [64, 4, w], position: [0, baseDeckY, 0], rotation: [0, 0, 0], notes: "Holds drive motors and wheels" },
+      { id: "deck_mid", libraryKey: "chassis_plate", sku: null, label: "Middle Electronics Deck", role: "structure", generic: true, size: [64, 4, w], position: [0, baseDeckY + h * 0.45, 0], rotation: [0, 0, 0], notes: "Holds motor driver and IMU" },
+      { id: "deck_top", libraryKey: "chassis_plate", sku: null, label: "Upper Battery Deck", role: "structure", generic: true, size: [64, 4, w], position: [0, baseDeckY + h * 0.85, 0], rotation: [0, 0, 0], notes: "Raised mass for easier PID balancing" },
+      { id: "motor_l", libraryKey: "n20_motor", sku: null, label: "Left Drive Motor", role: "actuator", size: [34, 14, 14], position: [0, wheelY, -(w * 0.3)], rotation: [0, 90, 0], notes: "" },
+      { id: "motor_r", libraryKey: "n20_motor", sku: null, label: "Right Drive Motor", role: "actuator", size: [34, 14, 14], position: [0, wheelY, w * 0.3], rotation: [0, 90, 0], notes: "" },
+      { id: "wheel_l", libraryKey: "wheel", sku: null, label: "Left Balance Wheel", role: "actuator", size: [24, wDia, wDia], position: [0, wheelY, -(w / 2 + 14)], rotation: [0, 90, 0], notes: "" },
+      { id: "wheel_r", libraryKey: "wheel", sku: null, label: "Right Balance Wheel", role: "actuator", size: [24, wDia, wDia], position: [0, wheelY, w / 2 + 14], rotation: [0, 90, 0], notes: "" },
+      { id: "driver", libraryKey: "l298n", sku: null, label: "L298N Motor Driver", role: "driver", size: [43, 27, 43], position: [0, baseDeckY + h * 0.45 + 16, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "imu", libraryKey: "mpu6050", sku: null, label: "MPU6050 Tilt IMU", role: "sensor", size: [21, 5, 16], position: [0, baseDeckY + 5, 0], rotation: [0, 0, 0], notes: "Mounted near wheel axis for clean tilt angle" },
+      { id: "mcu", libraryKey: "esp32_devkit", sku: null, label: "ESP32 PID Controller", role: "controller", size: [52, 12, 28], position: [0, baseDeckY + h * 0.85 + 9, -18], rotation: [0, 0, 0], notes: "" },
+      { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [0, baseDeckY + h * 0.85 + 13, 18], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "deck_mid", to: "deck_bottom", type: "screw", note: "M3 standoffs" },
+      { from: "deck_top", to: "deck_mid", type: "screw", note: "M3 standoffs" },
+      { from: "wheel_l", to: "motor_l", type: "press-fit", note: "Wheel hub" },
+      { from: "wheel_r", to: "motor_r", type: "press-fit", note: "Wheel hub" },
+      { from: "motor_l", to: "driver", type: "wire", note: "Motor leads" },
+      { from: "motor_r", to: "driver", type: "wire", note: "Motor leads" },
+      { from: "imu", to: "mcu", type: "wire", note: "I2C SDA/SCL" },
+      { from: "driver", to: "mcu", type: "wire", note: "PWM + dir" },
+      { from: "battery", to: "driver", type: "wire", note: "Main power" }
+    );
+    animations.push({ id: "balance_sway", label: "Balance sway", targets: ["deck_bottom", "deck_mid", "deck_top", "mcu", "battery"], kind: "oscillate", axis: "z", speed: 1.2 });
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: {
+        specVersion: 1,
+        title: opts.title ?? "Self-Balancing Robot",
+        summary: opts.subtitle ?? def.description,
+        units: "mm",
+        assumptions: ["Concept model. Sizes are approximate.", "Battery placed high to increase inertia for PID balancing."],
+        openQuestions: ["Would you like wheel encoders for position hold?"],
+        parts,
+        connections,
+        animations,
+      },
+    };
+  }
+
   if (archetypeId === "hexapod_basic") {
     const bL = params.bodyLengthMm!;
     const bW = params.bodyWidthMm!;
@@ -670,6 +735,189 @@ export function generateArchetypeSpec(
       connections,
       animations,
     },
+  };
+}
+
+const GENERIC_NOUN_MAPPINGS: Array<{
+  pattern: RegExp;
+  label: string;
+  libraryKey: string;
+  role: PartRole;
+  generic: boolean;
+  size: [number, number, number];
+}> = [
+  { pattern: /\b(oled|lcd|display|screen|tft|e-?ink)\b/i, label: "Display Module (OLED/LCD)", libraryKey: "plate", role: "other", generic: true, size: [34, 6, 26] },
+  { pattern: /\b(soil|moisture|plant|watering|garden|hydroponic)\b/i, label: "Soil Moisture Sensor", libraryKey: "ir_obstacle", role: "sensor", generic: true, size: [60, 4, 20] },
+  { pattern: /\b(pump|water\s*pump|watering|irrigation|submersible)\b/i, label: "Mini Water Pump", libraryKey: "cylinder", role: "actuator", generic: true, size: [36, 44, 36] },
+  { pattern: /\b(tube|hose|pipe|irrigation|drip)\b/i, label: "Water Tube", libraryKey: "tube", role: "wiring", generic: true, size: [10, 80, 10] },
+  { pattern: /\b(relay)\b/i, label: "Relay Module", libraryKey: "box", role: "driver", generic: true, size: [38, 18, 26] },
+  { pattern: /\b(temp|temperature|humidity|dht\d*|bme\d*|bmp\d*|weather)\b/i, label: "Temp/Humidity Sensor", libraryKey: "box", role: "sensor", generic: true, size: [20, 12, 16] },
+  { pattern: /\b(solar|panel)\b/i, label: "Solar Panel", libraryKey: "plate", role: "power", generic: true, size: [110, 4, 80] },
+  { pattern: /\b(camera|cam|esp32-?cam)\b/i, label: "Camera Module", libraryKey: "fpv_camera", role: "sensor", generic: false, size: [22, 22, 24] },
+  { pattern: /\b(ultrasonic|hc-?sr04|sonar|distance)\b/i, label: "HC-SR04 Ultrasonic Sensor", libraryKey: "hc_sr04", role: "sensor", generic: false, size: [45, 20, 15] },
+  { pattern: /\b(imu|gyro|accel|mpu6050)\b/i, label: "MPU6050 IMU Sensor", libraryKey: "mpu6050", role: "sensor", generic: false, size: [21, 5, 16] },
+  { pattern: /\b(gps)\b/i, label: "GPS Module", libraryKey: "gps_module", role: "sensor", generic: false, size: [22, 8, 22] },
+  { pattern: /\b(led|light|lamp|neopixel|strip)\b/i, label: "LED Light Module", libraryKey: "led_strip", role: "wiring", generic: true, size: [44, 6, 12] },
+  { pattern: /\b(buzzer|alarm|speaker|beeper)\b/i, label: "Buzzer / Speaker", libraryKey: "buzzer", role: "actuator", generic: false, size: [16, 12, 16] },
+  { pattern: /\b(servo)\b/i, label: "SG90 Micro Servo", libraryKey: "sg90_servo", role: "actuator", generic: false, size: [32, 28, 12] },
+  { pattern: /\b(tank|reservoir|pot|planter|bucket)\b/i, label: "Tank / Container", libraryKey: "cylinder", role: "structure", generic: true, size: [70, 68, 70] },
+  { pattern: /\b(fan|blower|cooler)\b/i, label: "Cooling Fan", libraryKey: "cylinder", role: "actuator", generic: true, size: [40, 12, 40] },
+  { pattern: /\b(switch|button|toggle)\b/i, label: "Power Switch", libraryKey: "switch", role: "power", generic: true, size: [20, 16, 12] },
+];
+
+function parseIdeaDimensionsMm(idea: string): { width: number; depth: number; height: number } {
+  // Match patterns like "200x120mm", "20x15cm", "180 mm"
+  const pairMatch = idea.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?/i);
+  if (pairMatch) {
+    const unit = (pairMatch[3] ?? "mm").toLowerCase();
+    const mult = unit === "m" ? 1000 : unit === "cm" ? 10 : 1;
+    const w = Math.min(800, Math.max(80, Number(pairMatch[1]) * mult));
+    const d = Math.min(800, Math.max(60, Number(pairMatch[2]) * mult));
+    return { width: Math.round(w), depth: Math.round(d), height: 42 };
+  }
+  const singleMatch = idea.match(/(\d+(?:\.\d+)?)\s*(mm|cm)\b/i);
+  if (singleMatch) {
+    const unit = singleMatch[2]!.toLowerCase();
+    const mult = unit === "cm" ? 10 : 1;
+    const w = Math.min(800, Math.max(90, Number(singleMatch[1]) * mult));
+    return { width: Math.round(w), depth: Math.round(w * 0.7), height: 42 };
+  }
+  return { width: 180, depth: 120, height: 40 };
+}
+
+/**
+ * Step 5 deterministic fallback: ALWAYS produces a valid DesignSpec for any idea.
+ * Includes a base plate, main body block sized from any numbers in the idea,
+ * a controller board, a battery, and labelled placeholder modules for nouns mentioned.
+ */
+export function buildGenericConceptSpec(
+  rawIdea: string,
+  opts: { reason?: string } = {}
+): DesignSpec {
+  const idea = rawIdea.trim() || "Custom Hardware Concept";
+  const dims = parseIdeaDimensionsMm(idea);
+  const lower = idea.toLowerCase();
+
+  // Pick controller mentioned in the idea (default ESP32)
+  const controller = /\bpico\b/.test(lower)
+    ? { key: "raspberry_pi_pico", label: "Raspberry Pi Pico", size: [51, 6, 21] as [number, number, number] }
+    : /\bnano\b/.test(lower)
+      ? { key: "arduino_nano", label: "Arduino Nano", size: [45, 10, 18] as [number, number, number] }
+      : /\buno\b|\barduino\b|\bardunio\b/.test(lower)
+        ? { key: "arduino_uno", label: "Arduino Uno", size: [69, 14, 53] as [number, number, number] }
+        : { key: "esp32_devkit", label: "ESP32 Dev Board", size: [52, 12, 28] as [number, number, number] };
+
+  const baseW = dims.width;
+  const baseD = dims.depth;
+
+  const parts: SpecPart[] = [
+    {
+      id: "base",
+      libraryKey: "plate",
+      sku: null,
+      label: "Base Plate",
+      role: "structure",
+      generic: true,
+      size: [baseW, 5, baseD],
+      position: [0, 2.5, 0],
+      rotation: [0, 0, 0],
+      notes: "Program-generated mounting base (approximate)",
+    },
+    {
+      id: "body",
+      libraryKey: "box",
+      sku: null,
+      label: "Main Enclosure / Body",
+      role: "structure",
+      generic: true,
+      size: [Math.round(baseW * 0.45), dims.height, Math.round(baseD * 0.52)],
+      position: [-Math.round(baseW * 0.16), 5 + dims.height / 2, 0],
+      rotation: [0, 0, 0],
+      notes: "Generic main module sized from idea",
+    },
+    {
+      id: "controller",
+      libraryKey: controller.key,
+      sku: null,
+      label: controller.label,
+      role: "controller",
+      size: controller.size,
+      position: [Math.round(baseW * 0.22), 5 + controller.size[1] / 2, -Math.round(baseD * 0.18)],
+      rotation: [0, 0, 0],
+      notes: "",
+    },
+    {
+      id: "battery",
+      libraryKey: "holder_18650",
+      sku: null,
+      label: "18650 Battery Pack",
+      role: "power",
+      size: [76, 21, 22],
+      position: [Math.round(baseW * 0.22), 5 + 10.5, Math.round(baseD * 0.22)],
+      rotation: [0, 0, 0],
+      notes: "",
+    },
+  ];
+
+  const connections: SpecConnection[] = [
+    { from: "body", to: "base", type: "screw", note: "Main mounting" },
+    { from: "controller", to: "base", type: "screw", note: "Standoffs" },
+    { from: "battery", to: "base", type: "clip", note: "Battery holder" },
+    { from: "battery", to: "controller", type: "wire", note: "Power lead" },
+  ];
+
+  // Add labelled placeholder modules for any recognizable nouns mentioned in the idea
+  let moduleIdx = 0;
+  for (const mapping of GENERIC_NOUN_MAPPINGS) {
+    if (!mapping.pattern.test(idea)) continue;
+    if (moduleIdx >= 6) break;
+    const modId = `mod_${moduleIdx + 1}`;
+    const col = moduleIdx % 3;
+    const row = Math.floor(moduleIdx / 3);
+    const px = Math.round((col - 1) * (baseW * 0.28));
+    const pz = Math.round((row === 0 ? -1 : 1) * (baseD * 0.34));
+    const py = 5 + dims.height + mapping.size[1] / 2;
+
+    parts.push({
+      id: modId,
+      libraryKey: mapping.libraryKey,
+      sku: null,
+      label: mapping.label,
+      role: mapping.role,
+      ...(mapping.generic ? { generic: true } : {}),
+      size: mapping.size,
+      position: [px, row === 0 ? 5 + mapping.size[1] / 2 : py, pz],
+      rotation: [0, 0, 0],
+      notes: "Placeholder matched from your idea",
+    });
+    connections.push({ from: modId, to: "controller", type: "wire", note: "Signal / power" });
+    moduleIdx++;
+  }
+
+  const title = idea
+    .replace(/\s+/g, " ")
+    .slice(0, 64)
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const assumptions = [
+    opts.reason ??
+      "Built using a starter concept layout with placeholder shapes because the detailed AI design could not be completed right now.",
+    "Concept model. Sizes are approximate — verify part datasheets before fabrication.",
+  ];
+
+  return {
+    specVersion: 1,
+    title: title.length >= 2 ? title : "Custom Hardware Concept",
+    summary: idea.slice(0, 280),
+    units: "mm",
+    assumptions,
+    openQuestions: [
+      "What overall dimensions (in mm) do you want?",
+      "Should I add an enclosure lid or mounting holes?",
+    ],
+    parts,
+    connections,
+    animations: [],
   };
 }
 

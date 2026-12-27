@@ -252,12 +252,12 @@ export function StudioProjectClient({
     }
   };
 
-  const sendRevision = async (message: string, simplify = false) => {
+  const sendRevision = async (message: string, upgradeFromSpec = false) => {
     if (!activeVersionDoc || revising) return;
     setRevising(true);
     setError(null);
     setErrorDetails(null);
-    const labelText = simplify ? "Simplify the design to fewer parts" : message.trim();
+    const labelText = upgradeFromSpec ? "Make it more detailed" : message.trim();
     setChatLog((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: labelText }]);
     setChatInput("");
 
@@ -266,8 +266,8 @@ export function StudioProjectClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: simplify ? undefined : labelText,
-          simplify,
+          message: upgradeFromSpec ? undefined : labelText,
+          upgradeFromSpec,
           baseVersion: activeVersionDoc.version,
         }),
       });
@@ -727,11 +727,16 @@ export function StudioProjectClient({
                 </button>
                 <button
                   type="button"
-                  data-testid="studio-build-simplify"
-                  onClick={() => sendRevision("", true)}
+                  data-testid="studio-build-fallback-3d"
+                  onClick={() => {
+                    setBuildFailure(null);
+                    setBuildStep(null);
+                    setRebuildNonce((n) => n + 1);
+                    switchViewMode("3d");
+                  }}
                   className="rounded-full border border-border px-3 py-1 text-foreground hover:bg-muted/10"
                 >
-                  Simplify the design
+                  Open direct 3D view
                 </button>
               </div>
             </div>
@@ -981,6 +986,34 @@ export function StudioProjectClient({
               </div>
             )}
           </div>
+
+          {activeVersionDoc.spec.assumptions.length > 0 && (
+            <div
+              data-testid="studio-project-assumptions"
+              className="border-t border-border px-3 py-2 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                  What I assumed
+                </span>
+                <button
+                  type="button"
+                  data-testid="studio-project-make-detailed"
+                  disabled={revising}
+                  onClick={() => sendRevision("", true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[10px] font-medium hover:border-primary/60 disabled:opacity-50"
+                >
+                  <Sparkles className="h-2.5 w-2.5" />
+                  Make it more detailed
+                </button>
+              </div>
+              <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted max-h-20 overflow-y-auto">
+                {activeVersionDoc.spec.assumptions.slice(0, 4).map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {activeVersionDoc.spec.openQuestions.length > 0 && (
             <div className="border-t border-border px-3 py-2 space-y-1.5">

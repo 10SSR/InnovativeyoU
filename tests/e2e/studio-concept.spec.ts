@@ -12,7 +12,9 @@ test.describe("3D Concept Studio", () => {
     await page.getByTestId("studio-sample-0").click();
     await expect(page.getByTestId("studio-draft-preview")).toBeVisible();
     await expect(page.getByTestId("studio-parts-table")).toBeVisible();
-    await expect(page.getByTestId("studio-draft-preview").getByText("Concept model. Sizes are approximate.")).toBeVisible();
+    await expect(
+      page.getByTestId("studio-draft-preview").getByText("Concept model. Sizes are approximate.")
+    ).toBeVisible();
 
     // Raw JSON is hidden by default and toggles open
     await expect(page.getByTestId("studio-spec-json")).toBeHidden();
@@ -20,7 +22,7 @@ test.describe("3D Concept Studio", () => {
     await expect(page.getByTestId("studio-spec-json")).toBeVisible();
   });
 
-  test("generates F1 STYLED RC CAR concept and reaches drawing screen (mocked normalized output)", async ({
+  test("generates F1 STYLED RC CAR concept, shows What I assumed + Make it more detailed, and never shows Simplify", async ({
     page,
   }) => {
     await page.route("**/api/studio/plan", async (route) => {
@@ -31,14 +33,20 @@ test.describe("3D Concept Studio", () => {
           saved: false,
           attempts: 1,
           repairAttempts: 0,
-          salvaged: false,
+          salvaged: true,
+          fallbackUsed: true,
+          ladderStep: "archetype_fallback",
+          referenceId: "REF-TEST-F1",
           spec: {
             specVersion: 1,
-            title: "F1-Styled RC Car",
-            summary: "Narrow chassis F1 RC car with wings, axle, and electronics.",
+            title: "F1 Styled RC Car",
+            summary: "F1 STYLED RC CAR — Narrow chassis F1 RC car with wings, axle, and electronics.",
             units: "mm",
-            assumptions: ["Approximate concept dimensions"],
-            openQuestions: [],
+            assumptions: [
+              "Used a standard RC Car layout because the detailed design could not be validated.",
+              "Concept model. Sizes are approximate.",
+            ],
+            openQuestions: ["Want to add an SG90 steering servo?"],
             parts: [
               {
                 id: "p1",
@@ -99,50 +107,55 @@ test.describe("3D Concept Studio", () => {
     await expect(page.getByTestId("studio-drawing-panel")).toBeVisible();
     await expect(page.getByTestId("studio-connections-list")).toBeVisible();
     await expect(page.getByTestId("studio-connections-list")).toContainText("Bolt / nut");
+
+    // Never show "Simplify the idea"
+    await expect(page.getByText(/simplify the idea/i)).toHaveCount(0);
+    await expect(page.getByTestId("studio-idea-simplify")).toHaveCount(0);
+
+    // Show calm "What I assumed" list + "Make it more detailed" button
+    await expect(page.getByTestId("studio-what-i-assumed")).toBeVisible();
+    await expect(page.getByTestId("studio-make-detailed")).toBeVisible();
+
+    await page.screenshot({ path: "docs/workspace/studio-proof/01-f1-fallback-concept.png", fullPage: true });
   });
 
-  test("shows friendly error with Try again and Simplify buttons (never raw Zod text)", async ({
+  test("shows calm infrastructure error with reference id and Retry on network failure (no Simplify)", async ({
     page,
   }) => {
     await page.route("**/api/studio/plan", async (route) => {
-      await route.fulfill({
-        status: 422,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error:
-            "I couldn't turn that idea into a clean concept drawing yet. Try again or simplify the idea with fewer parts.",
-          details: "At parts.0.size.0: Size must be at least 1 mm",
-          attempts: 3,
-          code: "PLANNER_INVALID_SPEC",
-        }),
-      });
+      await route.abort("failed");
     });
 
     await page.goto("/workspace/studio");
-    await page.getByTestId("studio-idea-input").fill("Impossible concept test");
+    await page.getByTestId("studio-idea-input").fill("Obstacle avoiding robot");
     await page.getByTestId("studio-idea-submit").click();
 
     const alert = page.getByTestId("studio-idea-error");
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText("couldn't turn that idea into a clean concept drawing");
-    await expect(alert).not.toContainText("Invalid option");
-    await expect(alert).not.toContainText("expected one of");
+    await expect(alert).toContainText("Could not reach the Studio service");
+    await expect(alert).not.toContainText(/simplify/i);
     await expect(page.getByTestId("studio-idea-retry")).toBeVisible();
-    await expect(page.getByTestId("studio-idea-simplify")).toBeVisible();
-    await expect(page.getByTestId("studio-error-details")).toBeVisible();
+    await expect(page.getByTestId("studio-error-ref")).toBeVisible();
+    await expect(page.getByTestId("studio-idea-simplify")).toHaveCount(0);
+
+    await page.screenshot({ path: "docs/workspace/studio-proof/02-infra-error-ref.png" });
   });
 
-  test("shows tappable suggestions when Planner returns needsMoreInfo", async ({ page }) => {
+  test("shows friendly conversational reply with 3 tappable example ideas for nonsense input", async ({
+    page,
+  }) => {
     await page.route("**/api/studio/plan", async (route) => {
       await route.fulfill({
-        status: 422,
+        status: 200,
         contentType: "application/json",
         body: JSON.stringify({
           needsMoreInfo: true,
-          reason: "Tell me a bit more so I can draw the right concept.",
+          conversational: true,
+          reason: "That didn't look like a project idea yet. Pick one of these examples:",
           questions: [
-            "Is it a wheeled robot or stationary gadget?",
-            "Roughly how large should it be?",
+            "Obstacle-avoiding robot car with Arduino Uno",
+            "Quadcopter drone with ESP32 and FPV camera",
+            "Weather station with ESP32 and OLED display",
           ],
           code: "NEEDS_MORE_INFO",
         }),
@@ -155,8 +168,10 @@ test.describe("3D Concept Studio", () => {
 
     await expect(page.getByTestId("studio-needs-more-info")).toBeVisible();
     const suggestions = page.getByTestId("studio-clarify-suggestion");
-    await expect(suggestions).toHaveCount(2);
+    await expect(suggestions).toHaveCount(3);
+    await page.screenshot({ path: "docs/workspace/studio-proof/03-conversational-reply.png" });
+
     await suggestions.first().click();
-    await expect(page.getByTestId("studio-idea-input")).toHaveValue(/wheeled robot/);
+    await expect(page.getByTestId("studio-idea-input")).toHaveValue(/Obstacle-avoiding robot car/);
   });
 });

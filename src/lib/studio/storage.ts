@@ -53,7 +53,7 @@ export interface StudioBuildDoc {
   updatedAt: string;
 }
 
-export type StudioUsageStage = "planner" | "planner-repair" | "builder" | "reviewer";
+export type StudioUsageStage = "planner" | "planner-repair" | "planner-simplify" | "builder" | "reviewer";
 
 export interface StudioUsageRow {
   uid: string | null;

@@ -35,6 +35,9 @@ export const CONNECTION_TYPE_ALIASES: Record<string, ConnectionType> = {
   mount: "screw",
   mounted: "screw",
   mounting: "screw",
+  mounts: "screw",
+  attach: "screw",
+  attached: "screw",
   fasten: "screw",
   fastened: "screw",
   fastener: "screw",
@@ -739,6 +742,328 @@ export function tryPartialSalvage(
     ok: true,
     spec: revalidated.spec,
     droppedSummary,
+    normalizationLog,
+  };
+}
+
+const ROLE_PRIORITY: Record<PartRole, number> = {
+  structure: 10,
+  controller: 9,
+  driver: 8,
+  power: 7,
+  actuator: 6,
+  sensor: 5,
+  prototype: 4,
+  wiring: 3,
+  fastener: 2,
+  other: 1,
+};
+
+function clampFinite(val: unknown, min: number, max: number, fallback: number): { value: number; clamped: boolean } {
+  const num = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(num)) {
+    return { value: fallback, clamped: true };
+  }
+  if (num < min) return { value: min, clamped: true };
+  if (num > max) return { value: max, clamped: true };
+  return { value: Number(num.toFixed(2)), clamped: false };
+}
+
+function pickGenericPrimitiveForKey(rawKey: string): "box" | "cylinder" | "plate" | "sphere" | "tube" {
+  const k = rawKey.toLowerCase();
+  if (/(plate|panel|board|deck|sheet|floor|base|wing|splitter|shield)/.test(k)) return "plate";
+  if (/(tube|pipe|hose|rod|shaft|pole|mast|antenna|strut|axle)/.test(k)) return "tube";
+  if (/(wheel|motor|cylinder|can|pump|drum|tank|bottle|cup|roller|bearing|gear|buzzer|knob)/.test(k)) return "cylinder";
+  if (/(ball|sphere|dome|caster|bulb|globe)/.test(k)) return "sphere";
+  return "box";
+}
+
+function humanizeKey(rawKey: string): string {
+  return rawKey
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .slice(0, 60);
+}
+
+/**
+ * Per-item salvage: repairs or drops invalid individual items so one bad item
+ * never sinks an entire DesignSpec.
+ * - Unknown libraryKeys become generic primitives with original name kept in label/notes.
+ * - Out-of-range sizes/positions/rotations are clamped with an assumption note.
+ * - Duplicate IDs are suffixed.
+ * - Over-limit part counts keep the highest-priority parts by role with an assumption note.
+ * - Invalid connections and animations are dropped with an assumption note.
+ */
+export function salvageSpecItems(
+  candidate: unknown,
+  knownLibraryKeys: Set<string>,
+  opts: { maxParts?: number; fallbackTitle?: string; fallbackSummary?: string } = {}
+): {
+  ok: true;
+  spec: DesignSpec;
+  salvageNotes: string[];
+  normalizationLog: NormalizationLogEntry[];
+} | { ok: false; reason: string } {
+  const maxParts = opts.maxParts ?? 60;
+  const { spec: normalized, normalizationLog } = normalizeSpec(candidate);
+  if (!isPlainObject(normalized) || !Array.isArray(normalized.parts) || normalized.parts.length === 0) {
+    return { ok: false, reason: "No parts array present in planner output." };
+  }
+
+  const salvageNotes: string[] = [];
+  const usedIds = new Set<string>();
+  const unknownKeyLabels: string[] = [];
+  let clampedSizes = 0;
+  let clampedPositions = 0;
+  let droppedParts = 0;
+
+  const builtParts: Array<ReturnType<typeof specPartSchema.parse>> = [];
+
+  for (let i = 0; i < normalized.parts.length; i++) {
+    const raw = normalized.parts[i];
+    if (!isPlainObject(raw)) {
+      droppedParts++;
+      continue;
+    }
+
+    // Safe ID
+    let id = typeof raw.id === "string" ? raw.id.trim().replace(/[^a-zA-Z0-9_-]+/g, "_") : `p${i + 1}`;
+    if (!id) id = `p${i + 1}`;
+    id = id.slice(0, 36);
+    if (usedIds.has(id)) {
+      let sfx = 2;
+      while (usedIds.has(`${id}_${sfx}`.slice(0, 40))) sfx++;
+      id = `${id}_${sfx}`.slice(0, 40);
+    }
+    usedIds.add(id);
+
+    // Library key (never reject unknown keys — turn into generic shape with original label)
+    const rawKey = typeof raw.libraryKey === "string" && raw.libraryKey.trim()
+      ? raw.libraryKey.trim()
+      : "box";
+    let finalKey = rawKey;
+    let isGeneric = raw.generic === true;
+    const label =
+      typeof raw.label === "string" && raw.label.trim().length > 0
+        ? raw.label.trim().slice(0, 80)
+        : humanizeKey(rawKey) || `Part ${i + 1}`;
+    let notes = typeof raw.notes === "string" ? raw.notes.trim().slice(0, 300) : "";
+
+    if (!knownLibraryKeys.has(rawKey)) {
+      const prim = pickGenericPrimitiveForKey(rawKey);
+      finalKey = prim;
+      isGeneric = true;
+      if (!label.toLowerCase().includes(rawKey.toLowerCase().replace(/[_-]+/g, " "))) {
+        notes = appendNote(notes, `Placeholder for "${humanizeKey(rawKey)}"`, 300);
+      }
+      unknownKeyLabels.push(rawKey);
+      normalizationLog.push({
+        field: `parts.${i}.libraryKey`,
+        from: rawKey,
+        to: prim,
+        reason: `unknown libraryKey converted to generic "${prim}"`,
+      });
+    }
+
+    // Role
+    const role = normalizePartRole(raw.role).role;
+
+    // Size [1, 2000]
+    const rawSize = Array.isArray(raw.size) ? raw.size : [40, 20, 30];
+    const s0 = clampFinite(rawSize[0], 1, 2000, 40);
+    const s1 = clampFinite(rawSize[1], 1, 2000, 20);
+    const s2 = clampFinite(rawSize[2], 1, 2000, 30);
+    if (s0.clamped || s1.clamped || s2.clamped) {
+      clampedSizes++;
+      normalizationLog.push({
+        field: `parts.${i}.size`,
+        from: raw.size,
+        to: [s0.value, s1.value, s2.value],
+        reason: "clamped out-of-range size to [1, 2000] mm",
+      });
+    }
+
+    // Position [-5000, 5000]
+    const rawPos = Array.isArray(raw.position) ? raw.position : [i * 30 - 60, s1.value / 2, 0];
+    const p0 = clampFinite(rawPos[0], -5000, 5000, 0);
+    const p1 = clampFinite(rawPos[1], -5000, 5000, s1.value / 2);
+    const p2 = clampFinite(rawPos[2], -5000, 5000, 0);
+    if (p0.clamped || p1.clamped || p2.clamped) {
+      clampedPositions++;
+    }
+
+    // Rotation [-3600, 3600]
+    const rawRot = Array.isArray(raw.rotation) ? raw.rotation : [0, 0, 0];
+    const r0 = clampFinite(rawRot[0], -3600, 3600, 0).value;
+    const r1 = clampFinite(rawRot[1], -3600, 3600, 0).value;
+    const r2 = clampFinite(rawRot[2], -3600, 3600, 0).value;
+
+    const partObj = {
+      id,
+      libraryKey: finalKey,
+      sku: null,
+      label,
+      role,
+      ...(isGeneric ? { generic: true } : {}),
+      size: [s0.value, s1.value, s2.value] as [number, number, number],
+      position: [p0.value, p1.value, p2.value] as [number, number, number],
+      rotation: [r0, r1, r2] as [number, number, number],
+      notes,
+    };
+    const parsedPart = specPartSchema.safeParse(partObj);
+    if (parsedPart.success) {
+      builtParts.push(parsedPart.data);
+    } else {
+      droppedParts++;
+    }
+  }
+
+  if (builtParts.length === 0) {
+    return { ok: false, reason: "No salvageable parts found in planner output." };
+  }
+
+  // Part-count control: prioritize structurally important parts by role
+  let finalParts = builtParts;
+  if (builtParts.length > maxParts) {
+    const scored = builtParts.map((part, idx) => ({
+      part,
+      idx,
+      score: ROLE_PRIORITY[part.role] ?? 1,
+    }));
+    scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+    const kept = scored.slice(0, maxParts).sort((a, b) => a.idx - b.idx);
+    const droppedCount = builtParts.length - kept.length;
+    finalParts = kept.map((k) => k.part);
+    salvageNotes.push(
+      `Kept the ${maxParts} most important parts and dropped ${droppedCount} extra detail part${droppedCount === 1 ? "" : "s"} to stay within the concept limit.`
+    );
+  }
+
+  if (unknownKeyLabels.length > 0) {
+    const sample = Array.from(new Set(unknownKeyLabels)).slice(0, 4).join(", ");
+    salvageNotes.push(
+      `Represented custom part${unknownKeyLabels.length === 1 ? "" : "s"} (${sample}) using generic placeholder shapes.`
+    );
+  }
+  if (clampedSizes > 0) {
+    salvageNotes.push(
+      `Adjusted ${clampedSizes} part size${clampedSizes === 1 ? "" : "s"} to stay within valid concept dimensions (1–2000 mm).`
+    );
+  }
+  if (clampedPositions > 0) {
+    salvageNotes.push(
+      `Adjusted ${clampedPositions} part position${clampedPositions === 1 ? "" : "s"} to stay within the workspace bounds.`
+    );
+  }
+  if (droppedParts > 0) {
+    salvageNotes.push(`Skipped ${droppedParts} incomplete part entr${droppedParts === 1 ? "y" : "ies"}.`);
+  }
+
+  const validIds = new Set(finalParts.map((p) => p.id));
+
+  // Filter connections
+  const keptConnections: Array<ReturnType<typeof specConnectionSchema.parse>> = [];
+  let droppedConns = 0;
+  if (Array.isArray(normalized.connections)) {
+    for (const rawConn of normalized.connections) {
+      const parsedConn = specConnectionSchema.safeParse(rawConn);
+      if (
+        parsedConn.success &&
+        validIds.has(parsedConn.data.from) &&
+        validIds.has(parsedConn.data.to)
+      ) {
+        keptConnections.push(parsedConn.data);
+      } else {
+        droppedConns++;
+      }
+    }
+  }
+  if (droppedConns > 0) {
+    salvageNotes.push(
+      `Skipped ${droppedConns} invalid connection${droppedConns === 1 ? "" : "s"}.`
+    );
+  }
+
+  // Filter animations
+  const keptAnimations: Array<ReturnType<typeof specAnimationSchema.parse>> = [];
+  const seenAnimIds = new Set<string>();
+  let droppedAnims = 0;
+  if (Array.isArray(normalized.animations)) {
+    for (const rawAnim of normalized.animations) {
+      const parsedAnim = specAnimationSchema.safeParse(rawAnim);
+      if (
+        parsedAnim.success &&
+        !seenAnimIds.has(parsedAnim.data.id) &&
+        parsedAnim.data.targets.every((t) => validIds.has(t))
+      ) {
+        seenAnimIds.add(parsedAnim.data.id);
+        keptAnimations.push(parsedAnim.data);
+      } else {
+        droppedAnims++;
+      }
+    }
+  }
+  if (droppedAnims > 0) {
+    salvageNotes.push(
+      `Skipped ${droppedAnims} invalid animation${droppedAnims === 1 ? "" : "s"}.`
+    );
+  }
+
+  const title =
+    typeof normalized.title === "string" && normalized.title.trim().length >= 2
+      ? normalized.title.trim().slice(0, 120)
+      : (opts.fallbackTitle ?? "Concept Design").slice(0, 120);
+  const summary =
+    typeof normalized.summary === "string" && normalized.summary.trim().length >= 2
+      ? normalized.summary.trim().slice(0, 600)
+      : (opts.fallbackSummary ?? `Concept model for ${title}. Sizes are approximate.`).slice(0, 600);
+
+  const existingAssumptions = Array.isArray(normalized.assumptions)
+    ? normalized.assumptions.filter(
+        (a): a is string => typeof a === "string" && a.trim().length > 0 && a.trim().length <= 240
+      )
+    : [];
+  const existingQuestions = Array.isArray(normalized.openQuestions)
+    ? normalized.openQuestions.filter(
+        (q): q is string => typeof q === "string" && q.trim().length > 0 && q.trim().length <= 240
+      )
+    : [];
+
+  const mergedSpecCandidate = {
+    specVersion: 1 as const,
+    title,
+    summary,
+    units: "mm" as const,
+    assumptions: Array.from(new Set([...existingAssumptions, ...salvageNotes])).slice(0, 20),
+    openQuestions: existingQuestions.slice(0, 10),
+    parts: finalParts,
+    connections: keptConnections.slice(0, 120),
+    animations: keptAnimations.slice(0, 20),
+  };
+
+  const revalidated = validateDesignSpec(mergedSpecCandidate, knownLibraryKeys);
+  if (!revalidated.ok) {
+    return {
+      ok: false,
+      reason: revalidated.errors.map((e) => `${e.path}: ${e.message}`).join("; "),
+    };
+  }
+
+  for (const note of salvageNotes) {
+    normalizationLog.push({
+      field: "salvage",
+      from: "invalid item",
+      to: "repaired/dropped",
+      reason: note,
+    });
+  }
+
+  return {
+    ok: true,
+    spec: revalidated.spec,
+    salvageNotes,
     normalizationLog,
   };
 }

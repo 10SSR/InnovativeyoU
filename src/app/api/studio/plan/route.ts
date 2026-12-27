@@ -11,8 +11,10 @@ import {
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
 
 const planRequestSchema = z.object({
-  idea: z.string().trim().min(2, "Describe your project in at least 2 characters").max(1200),
+  idea: z.string().trim().min(1, "Describe your project idea first").max(1200),
   simplify: z.boolean().optional(),
+  upgradeFromSpec: z.boolean().optional(),
+  currentSpec: z.unknown().optional(),
   imageBase64: z.string().max(3_000_000).optional(),
   imageMimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
 });
@@ -39,6 +41,10 @@ export async function POST(request: Request) {
     const result = await runPlannerAI({
       idea: parsed.data.idea,
       simplify: parsed.data.simplify,
+      upgradeFromSpec: parsed.data.upgradeFromSpec,
+      currentSpec: parsed.data.upgradeFromSpec
+        ? (parsed.data.currentSpec as import("@/lib/studio/spec-schema").DesignSpec | undefined)
+        : undefined,
       imageBase64: parsed.data.imageBase64,
       imageMimeType: parsed.data.imageMimeType,
       uid: user?.id ?? null,
@@ -54,6 +60,10 @@ export async function POST(request: Request) {
       repairAttempts: result.repairAttempts,
       salvaged: result.salvaged,
       normalizationLog: result.normalizationLog,
+      ladderStep: result.ladderStep,
+      fallbackUsed: result.fallbackUsed,
+      referenceId: result.referenceId,
+      archetypeId: result.archetypeId,
       saved: false,
     });
   } catch (err) {
@@ -61,11 +71,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           needsMoreInfo: true,
+          conversational: true,
           reason: err.reason,
           questions: err.questions,
           code: err.code,
         },
-        { status: err.status }
+        { status: 200 }
       );
     }
     if (err instanceof PlannerValidationError) {
