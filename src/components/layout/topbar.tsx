@@ -73,7 +73,6 @@ export function TopBar({
     const footerResources = SIDEBAR_FOOTER_ITEMS.filter((i) => i.href !== "/about");
 
     return [
-      { id: "shop", label: "Shop", items: [...explore, ...sections] },
       { id: "build", label: "AI & Workspace", items: buildWithIu },
       { id: "make", label: "Projects", items: makeIt },
       {
@@ -87,6 +86,7 @@ export function TopBar({
           ...footerResources,
         ],
       },
+      { id: "shop", label: "Shop", items: [...explore, ...sections] },
     ].filter((m) => m.items.length > 0);
   }, [visibleGroups]);
 
@@ -361,10 +361,16 @@ export function TopBar({
                       <div key={menu.id} className="iyu-topnav__item">
                         <button
                           type="button"
+                          data-menu={menu.id}
                           className={`iyu-topnav__btn${isGroupActive ? " is-active" : ""}`}
                           aria-expanded={isOpen}
                           onClick={() => setOpenNavMenu(isOpen ? null : menu.id)}
                         >
+                          {menu.id === "build" && (
+                            <svg className="iyu-topnav__spark" width="14" height="14" aria-hidden="true">
+                              <use href="#i-spark" />
+                            </svg>
+                          )}
                           {menu.label}
                           <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                         </button>
@@ -375,6 +381,7 @@ export function TopBar({
                                 key={item.testId}
                                 href={item.href}
                                 role="menuitem"
+                                data-testid={item.testId}
                                 className={`iyu-topnav__menu-link${pathname === item.href ? " is-active" : ""}`}
                                 onClick={() => setOpenNavMenu(null)}
                               >

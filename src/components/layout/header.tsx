@@ -353,67 +353,6 @@ export function SiteHeader() {
                   </Link>
                 </li>
 
-                <li className="iyu-dropdown">
-                  <button
-                    ref={productsTriggerRef}
-                    className="iyu-nav__trigger"
-                    type="button"
-                    aria-expanded={openDropdown === "products"}
-                    aria-controls="menu-products"
-                    data-testid="nav-products-trigger"
-                    onClick={() =>
-                      setOpenDropdown((prev) => (prev === "products" ? null : "products"))
-                    }
-                  >
-                    Products
-                    <svg aria-hidden="true">
-                      <use href="#i-chev" />
-                    </svg>
-                  </button>
-                  <ul
-                    className="iyu-dropdown__menu iyu-glass"
-                    id="menu-products"
-                    hidden={openDropdown !== "products"}
-                    data-testid="nav-products-menu"
-                    data-source="categories"
-                  >
-                    {categories.length > 0 ? (
-                      <>
-                        {categories.map((cat) => (
-                          <li key={cat.id}>
-                            <Link
-                              className="iyu-dropdown__item"
-                              href={`/shop?category=${encodeURIComponent(cat.slug)}`}
-                              onClick={() => setOpenDropdown(null)}
-                            >
-                              {cat.name}
-                            </Link>
-                          </li>
-                        ))}
-                        <li>
-                          <Link
-                            className="iyu-dropdown__item"
-                            href="/shop"
-                            onClick={() => setOpenDropdown(null)}
-                          >
-                            All products
-                          </Link>
-                        </li>
-                      </>
-                    ) : (
-                      <li>
-                        <Link
-                          className="iyu-dropdown__item"
-                          href="/shop"
-                          onClick={() => setOpenDropdown(null)}
-                        >
-                          All products
-                        </Link>
-                      </li>
-                    )}
-                  </ul>
-                </li>
-
                 <li>
                   <Link
                     className="iyu-nav__link"
@@ -480,6 +419,67 @@ export function SiteHeader() {
                         </Link>
                       </li>
                     ))}
+                  </ul>
+                </li>
+
+                <li className="iyu-dropdown">
+                  <button
+                    ref={productsTriggerRef}
+                    className="iyu-nav__trigger"
+                    type="button"
+                    aria-expanded={openDropdown === "products"}
+                    aria-controls="menu-products"
+                    data-testid="nav-products-trigger"
+                    onClick={() =>
+                      setOpenDropdown((prev) => (prev === "products" ? null : "products"))
+                    }
+                  >
+                    Products
+                    <svg aria-hidden="true">
+                      <use href="#i-chev" />
+                    </svg>
+                  </button>
+                  <ul
+                    className="iyu-dropdown__menu iyu-glass"
+                    id="menu-products"
+                    hidden={openDropdown !== "products"}
+                    data-testid="nav-products-menu"
+                    data-source="categories"
+                  >
+                    {categories.length > 0 ? (
+                      <>
+                        {categories.map((cat) => (
+                          <li key={cat.id}>
+                            <Link
+                              className="iyu-dropdown__item"
+                              href={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                              onClick={() => setOpenDropdown(null)}
+                            >
+                              {cat.name}
+                            </Link>
+                          </li>
+                        ))}
+                        <li>
+                          <Link
+                            className="iyu-dropdown__item"
+                            href="/shop"
+                            onClick={() => setOpenDropdown(null)}
+                          >
+                            All products
+                          </Link>
+                        </li>
+                      </>
+                    ) : (
+                      <li>
+                        <Link
+                          className="iyu-dropdown__item"
+                          href="/shop"
+                          onClick={() => setOpenDropdown(null)}
+                        >
+                          All products
+                        </Link>
+                      </li>
+                    )}
                   </ul>
                 </li>
 

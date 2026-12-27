@@ -49,18 +49,18 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
     label: "Build with IU",
     items: [
       {
-        testId: "nav-ai",
-        label: "IU AI Assistant",
-        href: "/ai",
-        icon: "#i-spark",
-        aiAccent: true,
-      },
-      {
         testId: "nav-workspace",
         label: "Project Workspace",
         href: "/workspace",
         icon: "#i-work",
         flag: "workspace",
+      },
+      {
+        testId: "nav-ai",
+        label: "IU AI Assistant",
+        href: "/ai",
+        icon: "#i-spark",
+        aiAccent: true,
       },
       {
         testId: "nav-checker",
