@@ -1,5 +1,6 @@
 import "server-only";
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { Type, type Schema } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import {
@@ -342,20 +343,20 @@ const defaultPieceCaller: PieceModelCaller = async ({
   modelId,
   maxOutputTokens,
 }) => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-  const ai = new GoogleGenAI({ apiKey });
-  const resp = await ai.models.generateContent({
-    model: modelId,
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      responseSchema,
-      temperature: 0.2,
-      maxOutputTokens,
-    },
-  });
+  if (!hasGeminiApiKey()) throw new Error("GEMINI_API_KEY is not configured");
+  const resp = await withGeminiKey((ai) =>
+    ai.models.generateContent({
+      model: modelId,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema,
+        temperature: 0.2,
+        maxOutputTokens,
+      },
+    })
+  );
   return {
     text: resp.text ?? "",
     finishReason: resp.candidates?.[0]?.finishReason,

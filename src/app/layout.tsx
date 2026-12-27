@@ -17,7 +17,7 @@ import { FloatingAssistant } from "@/components/ai/floating-assistant";
 import { CookieNotice } from "@/components/layout/cookie-notice";
 import { Toaster } from "@/components/ui/toast";
 import { ShopModeProvider } from "@/components/shop/shop-mode-provider";
-import { getEffectiveShopMode } from "@/lib/shop-mode.server";
+import { getShopMode } from "@/lib/shop-mode";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -83,12 +83,12 @@ export const metadata: Metadata = {
 
 const COLOR_SCHEME_INIT_SCRIPT = `(function(){try{var c=document.cookie.match(/(?:^|;\\s*)iyu-color-scheme=([^;]+)/);var p=c?decodeURIComponent(c[1]):null;if(p!=='light'&&p!=='dark'&&p!=='system'){var s=localStorage.getItem('iyu-color-scheme')||localStorage.getItem('iyou-theme');if(s==='light'||s==='dark'||s==='system'){p=s;}}var r=(p==='light'||p==='dark')?p:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var d=document.documentElement;d.setAttribute('data-color-scheme',r);d.classList.remove('light','dark');d.classList.add(r);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',r==='dark'?'#000000':'#e9edf5');}catch(e){}})();`;
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const shopMode = await getEffectiveShopMode();
+  const shopMode = getShopMode();
   return (
     <html
       lang="en"

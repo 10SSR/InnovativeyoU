@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import {
   useColorScheme,
@@ -46,7 +46,14 @@ export function ThemeSwitch({
   className?: string;
 }) {
   const { colorScheme, setColorScheme } = useColorScheme();
+  const [mounted, setMounted] = useState(false);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const activeScheme: ColorSchemePreference = mounted ? colorScheme : "system";
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx: number | null = null;
@@ -78,7 +85,7 @@ export function ThemeSwitch({
       )}
     >
       {OPTIONS.map(({ value, label, title, testId, Icon }, idx) => {
-        const checked = colorScheme === value;
+        const checked = activeScheme === value;
         return (
           <button
             key={value}

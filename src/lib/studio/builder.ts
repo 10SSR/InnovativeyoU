@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { getStudioConfig } from "./config";
 import { listLibraryKeys } from "./parts";
 import { validateBuilderCode } from "./ast-validator";
@@ -68,14 +68,12 @@ export async function runBuilderAI(input: {
   uid: string;
   projectId: string;
 }): Promise<BuilderResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  if (!hasGeminiApiKey()) {
     throw new StudioUnavailableError("GEMINI_API_KEY is not configured on the server.");
   }
 
   const cfg = getStudioConfig();
   const model = cfg.builderModel;
-  const ai = new GoogleGenAI({ apiKey });
   const startedAt = Date.now();
 
   const prompt = [
@@ -90,14 +88,16 @@ export async function runBuilderAI(input: {
 
   try {
     const response = await withGeminiRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          temperature: 0.1,
-          maxOutputTokens: cfg.maxBuilderTokens,
-        },
-      })
+      withGeminiKey((ai) =>
+        ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            temperature: 0.1,
+            maxOutputTokens: cfg.maxBuilderTokens,
+          },
+        })
+      )
     );
 
     const latencyMs = Date.now() - startedAt;

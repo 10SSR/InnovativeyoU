@@ -45,12 +45,15 @@ export function ConceptStudioLanding({
     setError(null);
     setErrorDetails(null);
     setNeedsMoreInfo(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
     try {
       if (isAuthenticated) {
         const res = await fetch("/api/studio/projects", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ idea: idea.trim(), simplify }),
+          signal: controller.signal,
         });
         const data = await res.json();
         if (data.needsMoreInfo && Array.isArray(data.questions)) {
@@ -74,6 +77,7 @@ export function ConceptStudioLanding({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idea: idea.trim(), simplify }),
+        signal: controller.signal,
       });
       const data = await res.json();
       if (data.needsMoreInfo && Array.isArray(data.questions)) {
@@ -91,9 +95,15 @@ export function ConceptStudioLanding({
       setDraftSpec(data.spec);
       setCatalogueByKey(data.catalogueByKey ?? {});
     } catch (err) {
-      setError("Could not reach the Studio planner. Please try again.");
-      setErrorDetails(err instanceof Error ? err.message : null);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError("Planning took too long and timed out. Please try again or simplify the idea.");
+        setErrorDetails("Client request aborted after 45s timeout.");
+      } else {
+        setError("Could not reach the Studio planner. Please try again.");
+        setErrorDetails(err instanceof Error ? err.message : null);
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
     }
   };

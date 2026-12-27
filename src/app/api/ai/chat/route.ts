@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, type Content } from "@google/genai";
+import { type Content } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getClientIp } from "@/lib/security/rate-limit";
@@ -115,9 +116,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
   const baseModelName = process.env.GEMINI_MODEL;
-  if (!apiKey || !baseModelName) {
+  if (!hasGeminiApiKey() || !baseModelName) {
     await refundAiUsage({ userId: user?.id ?? null, guestId, ip });
     return NextResponse.json(
       { error: "AI Assistant is currently unavailable." },
@@ -160,7 +160,6 @@ export async function POST(request: Request) {
     }
   }
 
-  const ai = new GoogleGenAI({ apiKey });
   const collectedProducts = new Map<string, Product>();
 
   let contextPrefix = "";
@@ -234,16 +233,18 @@ export async function POST(request: Request) {
           let toolRounds = 0;
           while (toolRounds < 3) {
             toolRounds++;
-            const toolResp = await ai.models.generateContent({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction: `${systemInstruction}\n\nFirst call any needed catalogue/compatibility tools to gather real SKU, price, stock, and electrical data.`,
-                tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
-                temperature: 0.2,
-                maxOutputTokens: 1024,
-              },
-            });
+            const toolResp = await withGeminiKey((ai) =>
+              ai.models.generateContent({
+                model: modelName,
+                contents,
+                config: {
+                  systemInstruction: `${systemInstruction}\n\nFirst call any needed catalogue/compatibility tools to gather real SKU, price, stock, and electrical data.`,
+                  tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
+                  temperature: 0.2,
+                  maxOutputTokens: 1024,
+                },
+              })
+            );
             const calls = toolResp.functionCalls;
             if (calls && calls.length > 0) {
               const candidateContent = toolResp.candidates?.[0]?.content;
@@ -274,14 +275,16 @@ export async function POST(request: Request) {
             label: "Drafting",
           } satisfies { type: "stage" } & StageEvent);
 
-          const draftRes = await generateStructuredDraftWithGemini({
-            ai,
-            model: rbCfg.drafterModel,
-            systemInstruction,
-            contents,
-            maxOutputTokens,
-            cfg: rbCfg,
-          });
+          const draftRes = await withGeminiKey((ai) =>
+            generateStructuredDraftWithGemini({
+              ai,
+              model: rbCfg.drafterModel,
+              systemInstruction,
+              contents,
+              maxOutputTokens,
+              cfg: rbCfg,
+            })
+          );
 
           if (draftRes) {
             totalReviewTokens += draftRes.tokensIn + draftRes.tokensOut;
@@ -315,15 +318,17 @@ export async function POST(request: Request) {
               cfgOverride: rbCfg,
               onStage: (ev) => send({ type: "stage", ...ev }),
               repairDraft: async ({ previousDraft, issues }) => {
-                const repaired = await generateStructuredDraftWithGemini({
-                  ai,
-                  model: rbCfg.drafterModel,
-                  systemInstruction,
-                  contents,
-                  maxOutputTokens,
-                  cfg: rbCfg,
-                  repairContext: { previousDraft, issues },
-                });
+                const repaired = await withGeminiKey((ai) =>
+                  generateStructuredDraftWithGemini({
+                    ai,
+                    model: rbCfg.drafterModel,
+                    systemInstruction,
+                    contents,
+                    maxOutputTokens,
+                    cfg: rbCfg,
+                    repairContext: { previousDraft, issues },
+                  })
+                );
                 if (!repaired) return null;
                 return {
                   draft: repaired.draft,
@@ -344,15 +349,17 @@ export async function POST(request: Request) {
             void recordPipelineTrace(rbResult.trace);
           } else {
             // Structured draft failed — gracefully fall back to a concise normal response rather than hard-failing
-            const fallbackResp = await ai.models.generateContent({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction: `${systemInstruction}\n\nNote: Include explicit safety cautions (common GND, motor driver protection, 3.3V vs 5V logic levels, LiPo/props-off cautions when relevant).`,
-                temperature: 0.3,
-                maxOutputTokens: Math.max(maxOutputTokens, 4096),
-              },
-            });
+            const fallbackResp = await withGeminiKey((ai) =>
+              ai.models.generateContent({
+                model: modelName,
+                contents,
+                config: {
+                  systemInstruction: `${systemInstruction}\n\nNote: Include explicit safety cautions (common GND, motor driver protection, 3.3V vs 5V logic levels, LiPo/props-off cautions when relevant).`,
+                  temperature: 0.3,
+                  maxOutputTokens: Math.max(maxOutputTokens, 4096),
+                },
+              })
+            );
             fullText = fallbackResp.text ?? "";
             if (fullText.trim()) {
               send({ type: "text", content: fullText });
@@ -382,16 +389,18 @@ export async function POST(request: Request) {
           let rounds = 0;
           while (rounds < 4) {
             rounds++;
-            const response = await ai.models.generateContent({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction,
-                tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
-                temperature: 0.3,
-                maxOutputTokens,
-              },
-            });
+            const response = await withGeminiKey((ai) =>
+              ai.models.generateContent({
+                model: modelName,
+                contents,
+                config: {
+                  systemInstruction,
+                  tools: [{ functionDeclarations: AI_TOOL_DECLARATIONS }],
+                  temperature: 0.3,
+                  maxOutputTokens,
+                },
+              })
+            );
 
             const calls = response.functionCalls;
             if (calls && calls.length > 0) {
@@ -421,15 +430,17 @@ export async function POST(request: Request) {
           }
 
           if (!fullText) {
-            const streamResp = await ai.models.generateContentStream({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction,
-                temperature: 0.3,
-                maxOutputTokens,
-              },
-            });
+            const streamResp = await withGeminiKey((ai) =>
+              ai.models.generateContentStream({
+                model: modelName,
+                contents,
+                config: {
+                  systemInstruction,
+                  temperature: 0.3,
+                  maxOutputTokens,
+                },
+              })
+            );
             for await (const chunk of streamResp) {
               const t = chunk.text;
               if (t) {

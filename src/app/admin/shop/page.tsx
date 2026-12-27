@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { requireAdminUser } from "@/lib/security/auth";
 import { getEffectiveShopMode } from "@/lib/shop-mode.server";
@@ -5,9 +7,8 @@ import { getShopMode } from "@/lib/shop-mode";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { AdminShopToggle } from "@/components/admin/admin-shop-toggle";
 
-export const dynamic = "force-dynamic";
-
-export default async function AdminShopPage() {
+async function AdminShopContent() {
+  await connection();
   const adminUser = await requireAdminUser();
   if (!adminUser) {
     redirect("/sign-in?next=/admin/shop");
@@ -37,5 +38,19 @@ export default async function AdminShopPage() {
       initialUpdatedAt={updatedAt}
       initialUpdatedBy={updatedBy}
     />
+  );
+}
+
+export default function AdminShopPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl px-4 py-10 text-sm text-muted-foreground">
+          Loading shop settings...
+        </div>
+      }
+    >
+      <AdminShopContent />
+    </Suspense>
   );
 }

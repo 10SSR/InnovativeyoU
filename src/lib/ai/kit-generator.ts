@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { evaluateCompatibility } from "@/lib/compat/engine";
@@ -103,15 +103,14 @@ export async function generateDraftKitWithAI(
     v_max: p.product_electrical?.operating_voltage_max ?? null,
   }));
 
-  const apiKey = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
   let parsedAi: z.infer<typeof aiKitResponseSchema> | null = null;
 
-  if (apiKey) {
+  if (hasGeminiApiKey()) {
     try {
-      const ai = new GoogleGenAI({ apiKey });
-      const res = await ai.models.generateContent({
+      const res = await withGeminiKey((ai) =>
+        ai.models.generateContent({
         model,
         contents: `You are a hardware kit architect for InnovativeyoU.
 Assemble a "${tier}" tier kit for: "${input.projectIdea}".
@@ -143,7 +142,8 @@ Return ONLY valid JSON matching:
           responseMimeType: "application/json",
           temperature: 0.2,
         },
-      });
+      })
+      );
       if (res.text) {
         const candidate = aiKitResponseSchema.safeParse(JSON.parse(res.text));
         if (candidate.success) parsedAi = candidate.data;

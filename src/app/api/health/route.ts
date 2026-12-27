@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getGeminiPoolStatus, hasGeminiApiKey } from "@/lib/ai/gemini-balancer";
 
 export async function GET() {
   const requiredEnvKeys = [
@@ -12,11 +13,13 @@ export async function GET() {
     "FIREBASE_PROJECT_ID",
     "FIREBASE_CLIENT_EMAIL",
     "FIREBASE_PRIVATE_KEY",
-    "GEMINI_API_KEY",
     "GEMINI_MODEL",
   ];
 
   const missingRequired = requiredEnvKeys.filter((k) => !process.env[k]);
+  if (!hasGeminiApiKey()) {
+    missingRequired.push("GEMINI_API_KEY");
+  }
 
   return NextResponse.json(
     {
@@ -25,6 +28,7 @@ export async function GET() {
       backend: "Firebase",
       envConfigured: missingRequired.length === 0,
       missingRequired,
+      geminiPool: getGeminiPoolStatus(),
       optionalServices: {
         razorpay: Boolean(
           process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET

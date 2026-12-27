@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 
 const codeAiSchema = z.object({
@@ -22,8 +22,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  if (!hasGeminiApiKey()) {
     return NextResponse.json(
       { error: "GEMINI_API_KEY is not configured on the server." },
       { status: 503 }
@@ -40,15 +39,16 @@ export async function POST(request: Request) {
   };
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: promptMap[action],
-      config:
-        action === "generate_from_wiring" || action === "fix_error" || action === "convert"
-          ? { responseMimeType: "application/json" }
-          : undefined,
-    });
+    const response = await withGeminiKey((ai) =>
+      ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: promptMap[action],
+        config:
+          action === "generate_from_wiring" || action === "fix_error" || action === "convert"
+            ? { responseMimeType: "application/json" }
+            : undefined,
+      })
+    );
 
     const raw = response.text ?? "";
     if (action === "generate_from_wiring" || action === "fix_error" || action === "convert") {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getStudioConfig } from "@/lib/studio/config";
@@ -18,8 +18,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Provide project title and summary." }, { status: 400 });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  if (!hasGeminiApiKey()) {
     return NextResponse.json(
       { error: "AI Viva Prep is not configured on this server." },
       { status: 503 }
@@ -32,21 +31,22 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
     const response = await withGeminiRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents: `You are helping a student prepare for a hardware project viva.
+      withGeminiKey((ai) =>
+        ai.models.generateContent({
+          model,
+          contents: `You are helping a student prepare for a hardware project viva.
 Based ONLY on the project details below (do not invent test measurements or specs), generate 5 likely viva questions with short, honest model answers.
 Mark every answer as a draft to verify with their faculty guide.
 
 PROJECT TITLE: ${parsed.data.title}
 PROJECT DATA:\n${parsed.data.summary}`,
-        config: {
-          temperature: 0.3,
-          maxOutputTokens: 1200,
-        },
-      })
+          config: {
+            temperature: 0.3,
+            maxOutputTokens: 1200,
+          },
+        })
+      )
     );
 
     const usage = extractTokenUsage(response);

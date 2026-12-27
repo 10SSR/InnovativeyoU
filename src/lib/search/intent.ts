@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -25,18 +25,10 @@ const memoryInterpretCache = new Map<
   { value: SearchInterpretation; expiresAt: number }
 >();
 
-let lazyGenAiClient: GoogleGenAI | null = null;
-let lazyGenAiKey: string | null = null;
-
-function getGeminiClient(): { client: GoogleGenAI; model: string } | null {
-  const apiKey = process.env.GEMINI_API_KEY;
+function getGeminiModel(): string | null {
   const model = process.env.GEMINI_MODEL;
-  if (!apiKey || !model) return null;
-  if (!lazyGenAiClient || lazyGenAiKey !== apiKey) {
-    lazyGenAiClient = new GoogleGenAI({ apiKey });
-    lazyGenAiKey = apiKey;
-  }
-  return { client: lazyGenAiClient, model };
+  if (!hasGeminiApiKey() || !model) return null;
+  return model;
 }
 
 function cacheDocId(normalizedQuery: string): string {
@@ -201,8 +193,8 @@ export async function interpretSearchWithGemini(
   const budgetOk = await checkAndConsumeDailyGlobalBudget();
   if (!budgetOk) return null;
 
-  const gemini = getGeminiClient();
-  if (!gemini) return null;
+  const model = getGeminiModel();
+  if (!model) return null;
 
   const prompt = `You are a search query interpreter for InnovativeyoU, an Indian online store selling electronics, robotics, drones, IoT parts, and DIY project kits.
 The user's search query may contain typos, phonetic misspellings, partial words, or a natural-language description of what they want to build or detect (e.g. "something to detect obstacles", "how do i make a robot").
@@ -230,14 +222,16 @@ Return ONLY valid JSON matching this exact schema (no markdown, no explanation):
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
       const response = await withTimeout(
-        gemini.client.models.generateContent({
-          model: gemini.model,
-          contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        }),
+        withGeminiKey((ai) =>
+          ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              responseMimeType: "application/json",
+              temperature: 0.1,
+            },
+          })
+        ),
         SEARCH_CONFIG.aiInterpretTimeoutMs
       );
 

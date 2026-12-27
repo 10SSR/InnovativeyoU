@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { getStudioConfig } from "./config";
 import { getLibraryKeySet, getLibraryPromptSummary } from "./parts";
 import {
@@ -240,8 +240,7 @@ export async function runPlannerAI(input: {
   /** Optional SKU resolver override for offline tests. */
   _attachSkusOverride?: typeof attachVerifiedSkusToSpec;
 }): Promise<PlannerResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey && !input._generateOverride) {
+  if (!hasGeminiApiKey() && !input._generateOverride) {
     throw new StudioUnavailableError("GEMINI_API_KEY is not configured on the server.");
   }
 
@@ -254,10 +253,7 @@ export async function runPlannerAI(input: {
 
   const generate: PlannerGenerateFn =
     input._generateOverride ??
-    ((params) => {
-      const ai = new GoogleGenAI({ apiKey: apiKey! });
-      return withGeminiRetry(() => ai.models.generateContent(params));
-    });
+    ((params) => withGeminiRetry(() => withGeminiKey((ai) => ai.models.generateContent(params))));
 
   let originalUserPrompt = "";
   if (input.currentSpec && input.simplify) {
@@ -322,17 +318,34 @@ export async function runPlannerAI(input: {
 
     const attemptStart = Date.now();
     attempts += 1;
+    const timeoutMs = 25_000;
 
     try {
-      const response = await generate({
-        model,
-        contents,
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema,
-          temperature: isRepair ? 0.1 : 0.25,
-          maxOutputTokens: 4096,
-        },
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const response = await Promise.race([
+        generate({
+          model,
+          contents,
+          config: {
+            responseMimeType: "application/json",
+            responseJsonSchema,
+            temperature: isRepair ? 0.1 : 0.25,
+            maxOutputTokens: 4096,
+          },
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(
+                new StudioUnavailableError(
+                  "The concept planner timed out. Please try again or simplify the idea."
+                )
+              ),
+            timeoutMs
+          );
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
       });
 
       const attemptLatency = Date.now() - attemptStart;

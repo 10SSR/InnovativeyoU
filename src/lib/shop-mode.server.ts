@@ -23,7 +23,7 @@ export function invalidateShopModeCache(): void {
  * 3. Default `"coming_soon"`
  */
 export async function getEffectiveShopMode(): Promise<ShopMode> {
-  const now = Date.now();
+  const now = performance.now();
   if (cachedMode && now < cachedMode.expiresAt) {
     return cachedMode.value;
   }

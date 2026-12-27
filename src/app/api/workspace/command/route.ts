@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import {
   classifyCommandLocal,
@@ -23,15 +23,15 @@ export async function POST(request: Request) {
   }
 
   const local = classifyCommandLocal(parsed.data.text, parsed.data.activeProjectId);
-  if (local.confident || !process.env.GEMINI_API_KEY) {
+  if (local.confident || !hasGeminiApiKey()) {
     return NextResponse.json({ intent: local.resolved });
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: `Classify this workspace command into one JSON intent from the allow-list ONLY:
+    const response = await withGeminiKey((ai) =>
+      ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: `Classify this workspace command into one JSON intent from the allow-list ONLY:
 - {"intent":"open_module","module":"design_checks|wiring|studio3d|code|simulator|components|debug|tests|lifecycle","preview":"Open ..."}
 - {"intent":"new_project","title":"optional","preview":"New project"}
 - {"intent":"add_note","text":"...","preview":"Add note"}
@@ -40,8 +40,9 @@ export async function POST(request: Request) {
 - {"intent":"ask_ai","text":"...","preview":"Ask IU Core"}
 Never return any destructive or system intent. If unsure, return ask_ai.
 Command: ${parsed.data.text}`,
-      config: { responseMimeType: "application/json" },
-    });
+        config: { responseMimeType: "application/json" },
+      })
+    );
     const raw = JSON.parse(response.text ?? "{}") as unknown;
     const validated = validateCommandIntent(raw, parsed.data.text);
     return NextResponse.json({ intent: validated });

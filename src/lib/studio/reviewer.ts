@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { getStudioConfig } from "./config";
 import {
@@ -59,7 +59,7 @@ export async function runReviewerAI(input: {
   const enabled = input.enabledOverride ?? cfg.reviewerEnabled;
   const model = cfg.reviewerModel;
 
-  if (!enabled || !process.env.GEMINI_API_KEY) {
+  if (!enabled || !hasGeminiApiKey()) {
     return {
       result: { ok: true, issues: [] },
       triggeredRepair: false,
@@ -71,7 +71,6 @@ export async function runReviewerAI(input: {
   }
 
   const startedAt = Date.now();
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
   const contents: Array<string | { inlineData: { data: string; mimeType: string } }> = [
     `You are the 3D Concept Studio Reviewer.
@@ -104,15 +103,17 @@ Only mark "high" severity for clear structural defects (parts severely floating,
 
   try {
     const response = await withGeminiRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-          maxOutputTokens: 1024,
-        },
-      })
+      withGeminiKey((ai) =>
+        ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            responseMimeType: "application/json",
+            temperature: 0.1,
+            maxOutputTokens: 1024,
+          },
+        })
+      )
     );
 
     const latencyMs = Date.now() - startedAt;

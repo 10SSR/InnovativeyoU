@@ -1,4 +1,5 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { Type, type Schema } from "@google/genai";
+import { hasGeminiApiKey, withGeminiKey } from "@/lib/ai/gemini-balancer";
 import { ReviewerReportSchema } from "./draft-schema";
 import { parseReviewJson } from "./normaliser";
 import {
@@ -67,20 +68,20 @@ const defaultGeminiReviewerCaller: ReviewerModelCaller = async ({
   systemInstruction,
   prompt,
 }) => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-  const ai = new GoogleGenAI({ apiKey });
-  const resp = await ai.models.generateContent({
-    model,
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-    config: {
-      systemInstruction,
-      responseMimeType: "application/json",
-      responseSchema: REVIEWER_RESPONSE_SCHEMA,
-      temperature: 0.1,
-      maxOutputTokens: 1024,
-    },
-  });
+  if (!hasGeminiApiKey()) throw new Error("GEMINI_API_KEY is not configured");
+  const resp = await withGeminiKey((ai) =>
+    ai.models.generateContent({
+      model,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: REVIEWER_RESPONSE_SCHEMA,
+        temperature: 0.1,
+        maxOutputTokens: 1024,
+      },
+    })
+  );
   return {
     text: resp.text ?? "",
     tokensIn: resp.usageMetadata?.promptTokenCount,

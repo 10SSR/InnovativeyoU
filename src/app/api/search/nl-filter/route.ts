@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { withGeminiKey, hasGeminiApiKey } from "@/lib/ai/gemini-balancer";
 import { z } from "zod";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { sanitizeSearchQuery } from "@/lib/search/config";
@@ -60,17 +60,16 @@ export async function POST(request: Request) {
   }
 
   const fallback = deterministicFallback(prompt);
-  const apiKey = process.env.GEMINI_API_KEY;
   const model = process.env.GEMINI_MODEL;
-  if (!apiKey || !model) {
+  if (!hasGeminiApiKey() || !model) {
     return NextResponse.json({ filters: fallback, source: "fallback" });
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
-      model,
-      contents: `Convert this electronics store filter request into structured JSON:
+    const res = await withGeminiKey((ai) =>
+      ai.models.generateContent({
+        model,
+        contents: `Convert this electronics store filter request into structured JSON:
 "${prompt}"
 Valid categorySlug: microcontrollers, sensors, motors, motor-drivers, batteries-power, wires-connectors, drone-parts, communication, robotics-mechanical, pcb-prototyping, tools-soldering, or null.
 Valid compatibleWith: arduino-uno, esp32, pico-w, arduino-nano, esp8266, or null.
@@ -85,8 +84,9 @@ Return ONLY JSON:
   "beginnerFriendlyOnly": boolean,
   "keywords": string[]
 }`,
-      config: { responseMimeType: "application/json", temperature: 0.1 },
-    });
+        config: { responseMimeType: "application/json", temperature: 0.1 },
+      })
+    );
     if (res.text) {
       const parsed = nlFilterSchema.safeParse(JSON.parse(res.text));
       if (parsed.success) {
