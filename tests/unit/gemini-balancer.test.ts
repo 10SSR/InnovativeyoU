@@ -17,16 +17,17 @@ describe("Gemini API Key Load Balancer", () => {
     resetGeminiBalancerState();
   });
 
-  it("collects and deduplicates keys from GEMINI_API_KEYS, GEMINI_API_KEY, and numbered keys", () => {
+  it("collects and deduplicates keys from GEMINI_API_KEYS, GEMINI_API_KEY, and numbered keys (with or without underscore)", () => {
     const keys = getGeminiApiKeys({
       GEMINI_API_KEYS: "key-a, key-b\nkey-a",
       GEMINI_API_KEY: "key-c",
       GEMINI_API_KEY_10: "key-10",
-      GEMINI_API_KEY_2: "key-2",
+      GEMINI_API_KEY2: "key-2",
+      GEMINI_API_KEY3: "key-3",
       GEMINI_API_KEY_1: "key-b",
     });
-    expect(keys).toEqual(["key-a", "key-b", "key-c", "key-2", "key-10"]);
-    expect(hasGeminiApiKey({ GEMINI_API_KEY_1: "key-1" })).toBe(true);
+    expect(keys).toEqual(["key-a", "key-b", "key-c", "key-2", "key-3", "key-10"]);
+    expect(hasGeminiApiKey({ GEMINI_API_KEY2: "key-2" })).toBe(true);
     expect(hasGeminiApiKey({})).toBe(false);
   });
 

@@ -43,7 +43,7 @@ function splitKeyList(raw: string | undefined): string[] {
  * Collects unique Gemini API keys from common Vercel/local env conventions:
  *  - GEMINI_API_KEYS (comma/newline/semicolon separated)
  *  - GEMINI_API_KEY  (single key or separated list)
- *  - GEMINI_API_KEY_1, GEMINI_API_KEY_2, ... (sorted numerically)
+ *  - GEMINI_API_KEY_1, GEMINI_API_KEY_2, ... or GEMINI_API_KEY2, GEMINI_API_KEY3, ... (sorted numerically)
  */
 export function getGeminiApiKeys(
   env: Record<string, string | undefined> = process.env
@@ -63,7 +63,7 @@ export function getGeminiApiKeys(
 
   const numbered = Object.keys(env)
     .map((name) => {
-      const m = /^GEMINI_API_KEY_(\d+)$/.exec(name);
+      const m = /^GEMINI_API_KEY_?(\d+)$/.exec(name);
       return m ? { name, index: Number(m[1]) } : null;
     })
     .filter((entry): entry is { name: string; index: number } => entry !== null)
