@@ -456,9 +456,43 @@ export function ConceptStudioLanding({
       {draftSpec && (
         <div className="space-y-4 rounded-3xl border border-border bg-surface p-6" data-testid="studio-draft-preview">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
+            <div className="space-y-1">
               <h2 className="text-xl font-bold">{draftSpec.title}</h2>
+              {draftSpec.provenance &&
+                (draftSpec.provenance.rung === "archetype" ||
+                  draftSpec.provenance.rung === "generic") && (
+                  <p
+                    data-testid="studio-honest-rung-note"
+                    className="text-xs text-muted"
+                  >
+                    Starter shapes — the custom design wasn&apos;t available this time.
+                  </p>
+                )}
               <p className="text-sm text-muted">{draftSpec.summary}</p>
+              {process.env.NODE_ENV !== "production" && draftSpec.provenance && (
+                <div
+                  data-testid="studio-provenance-badge"
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 font-mono text-[10px] text-muted"
+                >
+                  <span>rung:{draftSpec.provenance.rung}</span>
+                  <span>·</span>
+                  <span>{draftSpec.provenance.model}</span>
+                  <span>·</span>
+                  <span>attempts:{draftSpec.provenance.attempts}</span>
+                  {draftSpec.variant && (
+                    <>
+                      <span>·</span>
+                      <span>{draftSpec.variant}</span>
+                    </>
+                  )}
+                  {draftSpec.provenance.reasons.length > 0 && (
+                    <>
+                      <span>·</span>
+                      <span>{draftSpec.provenance.reasons.join(",")}</span>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
             <span className="rounded-full border border-border px-3 py-1 text-[11px] text-muted">
               {CONCEPT_MODEL_LABEL}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { freeformShapeSchema, specProvenanceSchema } from "./spec-v2";
 
 export const GENERIC_PRIMITIVE_KEYS = ["box", "cylinder", "sphere", "plate", "tube"] as const;
 export type GenericPrimitiveKey = (typeof GENERIC_PRIMITIVE_KEYS)[number];
@@ -123,6 +124,14 @@ export const designSpecSchema = z
     parts: z.array(specPartSchema).min(1, "Spec must include at least 1 part").max(60, "Spec can include at most 60 parts"),
     connections: z.array(specConnectionSchema).max(120).default([]),
     animations: z.array(specAnimationSchema).max(20).default([]),
+    /** Optional v2 freeform body shapes layer (rendered in both CAD drawing and 3D viewer). */
+    shapes: z.array(freeformShapeSchema).max(120).optional(),
+    /** Optional family/variant/style metadata from Brief + Designer steps. */
+    family: z.string().max(48).optional(),
+    variant: z.string().max(64).optional(),
+    styleKeywords: z.array(z.string().max(40)).max(20).optional(),
+    /** Optional provenance record showing which rung produced this spec. */
+    provenance: specProvenanceSchema.optional(),
   })
   .superRefine((spec, ctx) => {
     const ids = new Set<string>();

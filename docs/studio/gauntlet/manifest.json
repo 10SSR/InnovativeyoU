@@ -1,0 +1,80 @@
+[
+  {
+    "slug": "01-bionic-hand",
+    "idea": "bionic hand with 5 fingers",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nbionic_hand\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/01-bionic-hand-drawing.png"
+  },
+  {
+    "slug": "02-aeroplane",
+    "idea": "aeroplane",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\naircraft_prop\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/02-aeroplane-drawing.png"
+  },
+  {
+    "slug": "03-robot-humanoid",
+    "idea": "humanoid robot",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nhumanoid_biped\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/03-robot-humanoid-drawing.png"
+  },
+  {
+    "slug": "04-quadruped-dog",
+    "idea": "quadruped dog robot",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nquadruped_dog\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/04-quadruped-dog-drawing.png"
+  },
+  {
+    "slug": "05-tank-rover",
+    "idea": "tank rover",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\ntank_treaded\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/05-tank-rover-drawing.png"
+  },
+  {
+    "slug": "06-hexacopter-drone",
+    "idea": "hexacopter drone",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nhexacopter\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/06-hexacopter-drone-drawing.png"
+  },
+  {
+    "slug": "07-fixed-wing-drone",
+    "idea": "fixed-wing drone",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nfixed_wing_drone\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/07-fixed-wing-drone-drawing.png"
+  },
+  {
+    "slug": "08-camera-gimbal-drone",
+    "idea": "drone with a camera gimbal",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\ncamera_gimbal\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/08-camera-gimbal-drone-drawing.png"
+  },
+  {
+    "slug": "09-batmobile-rc-car",
+    "idea": "Batmobile styled RC car",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\ndark_hero_gt\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/09-batmobile-rc-car-drawing.png"
+  },
+  {
+    "slug": "10-audi-r8-rc-car",
+    "idea": "Audi R8 styled RC car",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nmid_engine_coupe\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/10-audi-r8-rc-car-drawing.png"
+  },
+  {
+    "slug": "11-pickup-truck-rc",
+    "idea": "pickup truck RC",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\npickup_truck\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/11-pickup-truck-rc-drawing.png"
+  },
+  {
+    "slug": "12-rc-car",
+    "idea": "RC car",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nrc_classic\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/12-rc-car-drawing.png"
+  },
+  {
+    "slug": "13-boat",
+    "idea": "boat",
+    "badge": "rung:archetype\n·\ndeterministic\n·\nattempts:0\n·\nairboat\n·\nmissing_api_key",
+    "shot": "docs/studio/gauntlet/13-boat-drawing.png"
+  }
+]

@@ -630,6 +630,34 @@ export function StudioProjectClient({
               </div>
             )}
             <p className="text-xs text-muted line-clamp-1">{activeVersionDoc.spec.summary}</p>
+            {activeVersionDoc.spec.provenance &&
+              (activeVersionDoc.spec.provenance.rung === "archetype" ||
+                activeVersionDoc.spec.provenance.rung === "generic") && (
+                <p
+                  data-testid="studio-honest-rung-note"
+                  className="text-[11px] text-muted"
+                >
+                  Starter shapes — the custom design wasn&apos;t available this time.
+                </p>
+              )}
+            {process.env.NODE_ENV !== "production" && activeVersionDoc.spec.provenance && (
+              <div
+                data-testid="studio-provenance-badge"
+                className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted"
+              >
+                <span>rung:{activeVersionDoc.spec.provenance.rung}</span>
+                <span>·</span>
+                <span>{activeVersionDoc.spec.provenance.model}</span>
+                <span>·</span>
+                <span>attempts:{activeVersionDoc.spec.provenance.attempts}</span>
+                {activeVersionDoc.spec.variant && (
+                  <>
+                    <span>·</span>
+                    <span>{activeVersionDoc.spec.variant}</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

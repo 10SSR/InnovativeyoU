@@ -141,6 +141,8 @@ export async function POST(request: Request) {
           fallbackUsed: planned.fallbackUsed,
           referenceId: planned.referenceId,
           archetypeId: planned.archetypeId,
+          cacheKey: planned.cacheKey,
+          provenance: planned.provenance,
         },
         { status: 200 }
       );
@@ -160,6 +162,8 @@ export async function POST(request: Request) {
         fallbackUsed: planned.fallbackUsed,
         referenceId: planned.referenceId,
         archetypeId: planned.archetypeId,
+        cacheKey: planned.cacheKey,
+        provenance: planned.provenance,
       },
       { status: 201 }
     );

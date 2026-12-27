@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildPartObject3D } from "./parts/factories-3d";
+import { buildFreeformShapeInstances } from "./shape-builder";
 import type { DesignSpec, SpecAnimation, SpecPart } from "./spec-schema";
 
 export type DisplayMode =
@@ -263,6 +264,54 @@ export function buildSceneFromSpec(
     basePositions.set(part.id, obj.position.clone());
     baseRotations.set(part.id, obj.rotation.clone());
     labels.push({ partId: part.id, text: part.label });
+  }
+
+  // Phase 3: Assemble optional freeform body shapes[] layer (same single spec feeds both CAD drawing & 3D view)
+  if (Array.isArray(spec.shapes) && spec.shapes.length > 0) {
+    for (const shape of spec.shapes) {
+      let instances;
+      try {
+        instances = buildFreeformShapeInstances(shape);
+      } catch {
+        continue;
+      }
+      for (const inst of instances) {
+        const obj = inst.group;
+        obj.name = inst.instanceId;
+        obj.userData = {
+          partId: inst.instanceId,
+          shapeId: shape.id,
+          group: shape.group,
+          label: shape.label,
+          materialRole: shape.materialRole,
+          isFreeformShape: true,
+        };
+        obj.position.set(inst.position[0], inst.position[1], inst.position[2]);
+        obj.rotation.set(
+          THREE.MathUtils.degToRad(inst.rotation[0]),
+          THREE.MathUtils.degToRad(inst.rotation[1]),
+          THREE.MathUtils.degToRad(inst.rotation[2])
+        );
+        if (opts.hiddenPartIds?.has(shape.id) || opts.hiddenPartIds?.has(inst.instanceId)) {
+          obj.visible = false;
+        }
+        obj.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.userData = { ...child.userData, partId: inst.instanceId, isFreeformShape: true };
+            meshCount += 1;
+            drawCalls += 1;
+            triangleCount += countGeometryTriangles(child.geometry);
+          }
+        });
+        if (includeEdges) {
+          addCreaseEdgesToGroup(obj, inst.instanceId, edgeAngleDeg, edgeGroups);
+        }
+        rootGroup.add(obj);
+        partObjects.set(inst.instanceId, obj);
+        basePositions.set(inst.instanceId, obj.position.clone());
+        baseRotations.set(inst.instanceId, obj.rotation.clone());
+      }
+    }
   }
 
   rootGroup.updateMatrixWorld(true);

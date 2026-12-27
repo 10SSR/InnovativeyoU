@@ -78,6 +78,8 @@ export async function POST(request: Request) {
       fallbackUsed: result.fallbackUsed,
       referenceId: result.referenceId,
       archetypeId: result.archetypeId,
+      cacheKey: result.cacheKey,
+      provenance: result.provenance,
       saved: false,
     });
   } catch (err) {

@@ -3,6 +3,10 @@ export const CONCEPT_DRAWING_LABEL = "Concept drawing. Sizes are approximate.";
 
 export interface StudioRuntimeConfig {
   plannerModel: string;
+  briefModel: string;
+  designerModel: string;
+  criticModel: string;
+  imageCriticEnabled: boolean;
   builderModel: string;
   reviewerModel: string;
   reviewerEnabled: boolean;
@@ -35,8 +39,13 @@ function parseNumberEnv(raw: string | undefined, fallback: number, min: number, 
 
 export function getStudioConfig(): StudioRuntimeConfig {
   const fallbackModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const plannerModel = process.env.PLANNER_MODEL?.trim() || fallbackModel;
   return {
-    plannerModel: process.env.PLANNER_MODEL?.trim() || fallbackModel,
+    plannerModel,
+    briefModel: process.env.STUDIO_BRIEF_MODEL?.trim() || plannerModel,
+    designerModel: process.env.STUDIO_DESIGNER_MODEL?.trim() || plannerModel,
+    criticModel: process.env.STUDIO_CRITIC_MODEL?.trim() || plannerModel,
+    imageCriticEnabled: parseBoolEnv(process.env.STUDIO_IMAGE_CRITIC_ENABLED, false),
     builderModel: process.env.BUILDER_MODEL?.trim() || fallbackModel,
     reviewerModel: process.env.REVIEWER_MODEL?.trim() || fallbackModel,
     reviewerEnabled: parseBoolEnv(process.env.STUDIO_REVIEWER_ENABLED, true),

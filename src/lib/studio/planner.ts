@@ -52,6 +52,10 @@ import {
   classifyIdeaClarity,
   isBrandStyleIdea,
 } from "./idea-classifier";
+import { buildBriefFromIdea } from "./brief";
+import { buildSpecFromVariant, listVariantDescriptorsForPrompt } from "./variants";
+import { runDeterministicCritic } from "./critic";
+import { buildStudioCacheKey, type SpecProvenance } from "./spec-v2";
 import type { CatalogueMatch } from "./parts/types";
 
 export const MAX_PLANNER_REPAIR_ATTEMPTS = 2;
@@ -115,6 +119,8 @@ export interface PlannerResult {
   referenceId: string;
   traceId: string;
   archetypeId: ArchetypeId;
+  cacheKey: string;
+  provenance: SpecProvenance;
 }
 
 export type PlannerGenerateFn = (params: {
@@ -189,6 +195,8 @@ RULES:
 ${modeRule}
 - ARCHETYPE REFERENCE:
 ${archSummary}
+- FAMILY STYLE VARIANTS (pick the closest variant by meaning and include style shapes[] — NO brand logos or trademarks):
+${listVariantDescriptorsForPrompt()}
   - For quadcopters/drones: NEVER use "n20_motor" or "wheel". Use "frame_x_quad", 4x "motor_brushless", 4x "propeller" (alternating CW/CCW spin animations), "esc_4in1", "flight_controller_board", "battery_lipo", "receiver".
 - Inside "spec":
   - Always set "specVersion": 1 and "units": "mm".
@@ -309,8 +317,9 @@ export async function runPlannerAI(input: {
     }
   }
 
-  // Phase 2: Run archetype classification & library asset loading in parallel
-  const [archetypeId, libraryAssets] = await Promise.all([
+  // Phase 2: Build Brief (synonyms + preserved style keywords + count hints), classify archetype & load library in parallel
+  const [brief, archetypeId, libraryAssets] = await Promise.all([
+    Promise.resolve(buildBriefFromIdea(rawIdea)),
     Promise.resolve(
       detectArchetypeFromIdea(
         `${input.idea ?? ""} ${input.revisionRequest ?? ""} ${input.currentSpec?.title ?? ""}`
@@ -318,6 +327,13 @@ export async function runPlannerAI(input: {
     ),
     Promise.resolve(getCachedLibraryAssets()),
   ]);
+  const cacheKey = buildStudioCacheKey({
+    idea: rawIdea,
+    specVersion: 2,
+    variantHint: brief.family,
+    simplified: input.simplify,
+  });
+  const provenanceReasons: string[] = [];
 
   const { keys: libraryKeys, keySet: knownKeys, summary: librarySummary } = libraryAssets;
   const cfg = getStudioConfig();
@@ -339,10 +355,24 @@ export async function runPlannerAI(input: {
     baseSpec: DesignSpec,
     assumptionNote: string
   ): Promise<PlannerResult> => {
-    const specWithNote = addUniqueAssumption(
-      applyBrandSubtitle(baseSpec, rawIdea),
-      assumptionNote
-    );
+    const criticOut = runDeterministicCritic(baseSpec, brief, { maxLoops: 2 });
+    const rung: SpecProvenance["rung"] = step === "archetype_fallback" ? "archetype" : "generic";
+    const provenance: SpecProvenance = {
+      rung,
+      reasons: provenanceReasons.length > 0 ? provenanceReasons : [lastFailureReason || "no_ai_key"],
+      model: attempts === 0 ? "deterministic" : model,
+      latencyMs: Date.now() - startedAtAll,
+      attempts,
+      requestId: referenceId,
+      cacheHit: false,
+    };
+    const specWithNote: DesignSpec = {
+      ...addUniqueAssumption(
+        applyBrandSubtitle(criticOut.patchedSpec, rawIdea),
+        assumptionNote
+      ),
+      provenance,
+    };
     const { spec, catalogueByKey } = await attachSkus(specWithNote);
 
     traceAttempts.push({
@@ -352,8 +382,14 @@ export async function runPlannerAI(input: {
       model: "deterministic",
       inputSummary: rawIdea.slice(0, 400),
       rawOutput: null,
-      normalizedOutput: JSON.stringify({ title: spec.title, partCount: spec.parts.length }),
-      errors: lastFailureReason ? [lastFailureReason] : [],
+      normalizedOutput: JSON.stringify({
+        title: spec.title,
+        family: spec.family ?? brief.family,
+        variant: spec.variant ?? archetypeId,
+        partCount: spec.parts.length,
+        shapeCount: spec.shapes?.length ?? 0,
+      }),
+      errors: provenance.reasons,
       outcome: "fallback_used",
       latencyMs: Date.now() - startedAtAll,
       promptTokens: 0,
@@ -368,7 +404,7 @@ export async function runPlannerAI(input: {
       uid: input.uid,
       projectId: input.projectId ?? null,
       idea: rawIdea,
-      archetype: archetypeId,
+      archetype: spec.variant ?? archetypeId,
       finalStep: step,
       fallbackUsed: true,
       attempts: traceAttempts,
@@ -390,10 +426,21 @@ export async function runPlannerAI(input: {
       referenceId,
       traceId,
       archetypeId,
+      cacheKey,
+      provenance,
     };
   };
 
   const runDeterministicFallback = async (reason?: string): Promise<PlannerResult> => {
+    // Phase 4: Try rich family variant templates first (16 families + 29 style variants!)
+    const variantResult = buildSpecFromVariant(brief);
+    if (variantResult) {
+      const note =
+        reason ??
+        `Starter shapes (${variantResult.spec.family} / ${variantResult.variantId}) — custom AI design unavailable this time.`;
+      return finalizeFallback("archetype_fallback", variantResult.spec, note);
+    }
+
     const archName = ARCHETYPES[archetypeId].name;
     if (archetypeId !== "generic") {
       const archOut = generateArchetypeSpec(
@@ -408,28 +455,37 @@ export async function runPlannerAI(input: {
       );
       const note =
         reason ??
-        `Used a standard ${archName} layout because the detailed design could not be validated.`;
+        `Starter shapes (${archName}) — custom AI design unavailable this time.`;
       return finalizeFallback("archetype_fallback", archOut.spec, note);
     }
 
-    const genericSpec = buildGenericConceptSpec(rawIdea, {
+    provenanceReasons.push("no_family_match");
+    const rawGeneric = buildGenericConceptSpec(rawIdea, {
       reason:
         reason ??
-        "Built a starter concept layout with placeholder shapes so you can review and refine it.",
+        "Block layout used because no specific object family matched this description.",
     });
+    // Distinct label "Block layout" so generic never masquerades as a custom or archetype design
+    const genericSpec: DesignSpec = {
+      ...rawGeneric,
+      family: "freeform",
+      variant: "block_layout",
+      summary: `Block layout — ${rawGeneric.summary}`,
+    };
     return finalizeFallback(
       "generic_fallback",
       genericSpec,
       reason ??
-        "Built a starter concept layout with placeholder shapes so you can review and refine it."
+        "Block layout used because no specific object family matched this description."
     );
   };
 
   // If no Gemini API key is configured (and no test override), immediately run deterministic fallback (Step 4/5)!
   if (!hasGeminiApiKey() && !input._generateOverride) {
-    lastFailureReason = "AI planner key not configured; used deterministic fallback.";
+    provenanceReasons.push("missing_api_key");
+    lastFailureReason = "missing_api_key";
     return runDeterministicFallback(
-      `Used a standard ${archetypeId !== "generic" ? ARCHETYPES[archetypeId].name : "starter concept"} layout while AI planning is unavailable.`
+      `Starter shapes (${brief.family !== "freeform" ? brief.family.replace(/_/g, " ") : "block layout"}) — AI planner key not configured locally.`
     );
   }
 
@@ -644,7 +700,26 @@ export async function runPlannerAI(input: {
         );
       }
       finalSpec = applyBrandSubtitle(finalSpec, rawIdea);
-      const { spec, catalogueByKey } = await attachSkus(finalSpec);
+      const criticValidated = runDeterministicCritic(finalSpec, brief, { maxLoops: 2 });
+      const aiRung: SpecProvenance["rung"] =
+        extracted.repaired || opts.step === "repair" || opts.step === "auto_simplify"
+          ? "ai_repaired"
+          : "ai";
+      const aiProvenance: SpecProvenance = {
+        rung: aiRung,
+        reasons: extracted.repaired ? ["truncated_repaired", ...provenanceReasons] : provenanceReasons,
+        model,
+        latencyMs: Date.now() - startedAtAll,
+        attempts,
+        requestId: referenceId,
+        cacheHit: false,
+      };
+      const { spec, catalogueByKey } = await attachSkus({
+        ...criticValidated.patchedSpec,
+        family: criticValidated.patchedSpec.family ?? brief.family,
+        styleKeywords: criticValidated.patchedSpec.styleKeywords ?? brief.style_keywords,
+        provenance: aiProvenance,
+      });
 
       const usedStep: PlannerLadderStep = extracted.repaired
         ? "salvage"
@@ -710,6 +785,8 @@ export async function runPlannerAI(input: {
         referenceId,
         traceId,
         archetypeId,
+        cacheKey,
+        provenance: aiProvenance,
       };
     }
 
@@ -739,7 +816,21 @@ export async function runPlannerAI(input: {
           );
         }
         finalSpec = applyBrandSubtitle(finalSpec, rawIdea);
-        const { spec, catalogueByKey } = await attachSkus(finalSpec);
+        const salvProvenance: SpecProvenance = {
+          rung: "ai_repaired",
+          reasons: extracted.repaired ? ["truncated_repaired", "item_salvaged"] : ["item_salvaged"],
+          model,
+          latencyMs: Date.now() - startedAtAll,
+          attempts,
+          requestId: referenceId,
+          cacheHit: false,
+        };
+        const { spec, catalogueByKey } = await attachSkus({
+          ...finalSpec,
+          family: finalSpec.family ?? brief.family,
+          styleKeywords: finalSpec.styleKeywords ?? brief.style_keywords,
+          provenance: salvProvenance,
+        });
 
         traceAttempts.push({
           attempt: attempts,
@@ -800,6 +891,8 @@ export async function runPlannerAI(input: {
           referenceId,
           traceId,
           archetypeId,
+          cacheKey,
+          provenance: salvProvenance,
         };
       }
     }
@@ -919,7 +1012,21 @@ export async function runPlannerAI(input: {
     if (salvaged.ok) {
       let finalSpec = repairAndCompleteSpecForArchetype(salvaged.spec, archetypeId).spec;
       finalSpec = applyBrandSubtitle(finalSpec, rawIdea);
-      const { spec, catalogueByKey } = await attachSkus(finalSpec);
+      const lateSalvProvenance: SpecProvenance = {
+        rung: "ai_repaired",
+        reasons: ["item_salvaged_post_repair", ...provenanceReasons],
+        model,
+        latencyMs: Date.now() - startedAtAll,
+        attempts,
+        requestId: referenceId,
+        cacheHit: false,
+      };
+      const { spec, catalogueByKey } = await attachSkus({
+        ...finalSpec,
+        family: finalSpec.family ?? brief.family,
+        styleKeywords: finalSpec.styleKeywords ?? brief.style_keywords,
+        provenance: lateSalvProvenance,
+      });
 
       await persistPlannerTrace({
         traceId,
@@ -949,6 +1056,8 @@ export async function runPlannerAI(input: {
         referenceId,
         traceId,
         archetypeId,
+        cacheKey,
+        provenance: lateSalvProvenance,
       };
     }
   }
