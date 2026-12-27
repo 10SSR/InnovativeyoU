@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getClientIp } from "@/lib/security/rate-limit";
+import { resolveStudioRequestAuth } from "@/lib/studio/auth-helper";
 import { checkPlannerLimit, hashIp } from "@/lib/studio/limits";
 import {
   PlannerNeedsMoreInfoError,
   PlannerValidationError,
   runPlannerAI,
 } from "@/lib/studio/planner";
+import { recordStudioErrorTrace } from "@/lib/studio/planner-traces";
 import { createStudioProject, listStudioProjects } from "@/lib/studio/storage";
 import { validateDesignSpec } from "@/lib/studio/spec-schema";
 import { getLibraryKeySet } from "@/lib/studio/parts";
@@ -23,19 +24,31 @@ const createProjectSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const { user } = await getCurrentUserAndProfile(request);
-  if (!user) {
-    return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  const auth = await resolveStudioRequestAuth(request);
+  if (!auth.user) {
+    return NextResponse.json(
+      { error: "Sign in required", code: auth.authError ? "AUTH_EXPIRED" : "AUTH_REQUIRED" },
+      { status: 401 }
+    );
   }
-  const projects = await listStudioProjects(user.id);
+  const projects = await listStudioProjects(auth.user.id);
   return NextResponse.json({ projects });
 }
 
 export async function POST(request: Request) {
-  const { user } = await getCurrentUserAndProfile(request);
-  if (!user) {
-    return NextResponse.json({ error: "Sign in required to save studio projects" }, { status: 401 });
+  const auth = await resolveStudioRequestAuth(request);
+  if (!auth.user) {
+    return NextResponse.json(
+      {
+        error: auth.authError
+          ? "Your session expired. Please sign in again to continue."
+          : "Sign in required to save studio projects",
+        code: auth.authError ? "AUTH_EXPIRED" : "AUTH_REQUIRED",
+      },
+      { status: 401 }
+    );
   }
+  const user = auth.user;
 
   try {
     const body = await request.json().catch(() => null);
@@ -72,7 +85,17 @@ export async function POST(request: Request) {
     const ipHash = hashIp(getClientIp(request));
     const limit = await checkPlannerLimit({ uid: user.id, ipHash });
     if (!limit.allowed) {
-      return NextResponse.json({ error: limit.reason }, { status: limit.status ?? 429 });
+      const refId = await recordStudioErrorTrace({
+        uid: user.id,
+        idea: parsed.data.idea,
+        stage: "planner",
+        error: new Error(limit.reason ?? "Rate limit reached"),
+        statusCode: limit.status ?? 429,
+      });
+      return NextResponse.json(
+        { error: limit.reason, referenceId: refId, code: "RATE_LIMITED" },
+        { status: limit.status ?? 429 }
+      );
     }
 
     const planned = await runPlannerAI({
@@ -142,9 +165,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
     }
     console.error("[studio-projects] POST failed:", err);
+    const refId = await recordStudioErrorTrace({
+      uid: user.id,
+      idea: "",
+      stage: "planner",
+      error: err,
+      statusCode: 500,
+    });
     return NextResponse.json(
       {
-        error: "Could not create studio project right now. Please try again.",
+        error: "Something went wrong on our side.",
+        referenceId: refId,
         details: err instanceof Error ? err.message : undefined,
       },
       { status: 500 }

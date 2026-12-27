@@ -78,25 +78,103 @@ export function getRecentPlannerTraces(limit = 20): PlannerTraceRecord[] {
   return inMemoryTraces.slice(0, Math.max(1, Math.min(limit, MAX_IN_MEMORY_TRACES)));
 }
 
+export async function findPlannerTraceByRef(
+  referenceId: string
+): Promise<PlannerTraceRecord | null> {
+  const local = inMemoryTraces.find((t) => t.referenceId === referenceId);
+  if (local) return local;
+  if (!isFirebaseAdminConfigured()) return null;
+  try {
+    const db = getAdminDb();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      db.collection("studioPlannerTraces").where("referenceId", "==", referenceId).limit(1).get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap || snap.empty) return null;
+    return snap.docs[0]!.data() as PlannerTraceRecord;
+  } catch {
+    return null;
+  }
+}
+
+export async function recordStudioErrorTrace(input: {
+  referenceId?: string;
+  uid: string | null;
+  projectId?: string | null;
+  idea: string;
+  stage: PlannerTraceAttempt["stage"];
+  error: unknown;
+  statusCode?: number;
+}): Promise<string> {
+  const referenceId = input.referenceId ?? createTraceId("REF");
+  const traceId = createTraceId("TR");
+  const message = input.error instanceof Error ? input.error.message : String(input.error ?? "Unknown error");
+  const stack = input.error instanceof Error && input.error.stack ? input.error.stack.slice(0, 1200) : null;
+  const trace: PlannerTraceRecord = {
+    traceId,
+    referenceId,
+    uid: input.uid,
+    projectId: input.projectId ?? null,
+    idea: input.idea.slice(0, 1200),
+    archetype: "unknown",
+    finalStep: "generic_fallback",
+    fallbackUsed: false,
+    attempts: [
+      {
+        attempt: 1,
+        step: "primary",
+        stage: input.stage,
+        model: "server",
+        inputSummary: `status=${input.statusCode ?? 500}`,
+        rawOutput: stack,
+        normalizedOutput: null,
+        errors: [message.slice(0, 300)],
+        outcome: "error",
+        latencyMs: 0,
+        promptTokens: null,
+        outputTokens: null,
+        totalTokens: null,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    createdAt: new Date().toISOString(),
+  };
+  await persistPlannerTrace(trace);
+  return referenceId;
+}
+
 export async function persistPlannerTrace(trace: PlannerTraceRecord): Promise<void> {
   recordPlannerTraceInMemory(trace);
   if (!isFirebaseAdminConfigured()) return;
   try {
     const db = getAdminDb();
-    await db
-      .collection("studioPlannerTraces")
-      .doc(trace.traceId)
-      .set({
-        ...trace,
-        idea: truncateStr(trace.idea, 1200) ?? "",
-        attempts: trace.attempts.map((a) => ({
-          ...a,
-          inputSummary: truncateStr(a.inputSummary, 1000) ?? "",
-          rawOutput: truncateStr(a.rawOutput, 4000),
-          normalizedOutput: truncateStr(a.normalizedOutput, 4000),
-          errors: a.errors.slice(0, 20).map((e) => e.slice(0, 300)),
-        })),
-      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      db
+        .collection("studioPlannerTraces")
+        .doc(trace.traceId)
+        .set({
+          ...trace,
+          idea: truncateStr(trace.idea, 1200) ?? "",
+          attempts: trace.attempts.map((a) => ({
+            ...a,
+            inputSummary: truncateStr(a.inputSummary, 1000) ?? "",
+            rawOutput: truncateStr(a.rawOutput, 4000),
+            normalizedOutput: truncateStr(a.normalizedOutput, 4000),
+            errors: a.errors.slice(0, 20).map((e) => e.slice(0, 300)),
+          })),
+        }),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => resolve(), 2000);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   } catch {
     // Non-fatal: trace persistence must never block or fail the user flow.
   }

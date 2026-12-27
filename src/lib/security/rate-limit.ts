@@ -12,7 +12,8 @@ export async function checkRateLimit(
     const docId = key.replace(/[^a-zA-Z0-9:_-]/g, "_").slice(0, 120);
     const ref = db.collection("rate_limits").doc(docId);
 
-    return await db.runTransaction(async (tx) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const txPromise = db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const nowMs = Date.now();
       if (!snap.exists) {
@@ -32,6 +33,15 @@ export async function checkRateLimit(
 
       tx.update(ref, { count: data.count + 1 });
       return true;
+    });
+
+    return await Promise.race([
+      txPromise,
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), 2000);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
     });
   } catch {
     return true;

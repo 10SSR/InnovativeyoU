@@ -83,7 +83,15 @@ export async function logStudioUsage(
       createdAt: now.toISOString(),
     };
     const db = getAdminDb();
-    await db.collection("studioUsage").add(row);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      db.collection("studioUsage").add(row),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(() => resolve(), 1500);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   } catch {
     // Non-fatal: logging must not break user workflow
   }

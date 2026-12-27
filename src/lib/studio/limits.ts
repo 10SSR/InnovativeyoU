@@ -52,8 +52,16 @@ export function hashIp(ip: string): string {
 export async function getStudioLimitsConfig(): Promise<StudioLimitsConfig> {
   if (!isFirebaseAdminConfigured()) return DEFAULT_STUDIO_LIMITS;
   try {
-    const snap = await getAdminDb().collection("studioConfig").doc("limits").get();
-    if (!snap.exists) return DEFAULT_STUDIO_LIMITS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      getAdminDb().collection("studioConfig").doc("limits").get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2000);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap || !snap.exists) return DEFAULT_STUDIO_LIMITS;
     const data = snap.data() as Partial<StudioLimitsConfig>;
     return {
       ...DEFAULT_STUDIO_LIMITS,
@@ -78,10 +86,18 @@ export async function checkGlobalDailyCap(limits: StudioLimitsConfig): Promise<{
   }
   try {
     const today = new Date().toISOString().slice(0, 10);
-    const snap = await getAdminDb()
-      .collection("studioUsage")
-      .where("day", "==", today)
-      .get();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      getAdminDb().collection("studioUsage").where("day", "==", today).get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2000);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap) {
+      return { allowed: true, usedTokens: 0, capTokens: limits.globalDailyTokenCap };
+    }
     const usedTokens = snap.docs.reduce((sum, d) => {
       const t = d.data().totalTokens;
       return sum + (typeof t === "number" && Number.isFinite(t) ? t : 0);

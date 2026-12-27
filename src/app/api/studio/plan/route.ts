@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getClientIp } from "@/lib/security/rate-limit";
+import { resolveStudioRequestAuth } from "@/lib/studio/auth-helper";
 import { checkPlannerLimit, hashIp } from "@/lib/studio/limits";
 import {
   PlannerNeedsMoreInfoError,
   PlannerValidationError,
   runPlannerAI,
 } from "@/lib/studio/planner";
+import { recordStudioErrorTrace } from "@/lib/studio/planner-traces";
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
 
 const planRequestSchema = z.object({
@@ -30,12 +31,41 @@ export async function POST(request: Request) {
       );
     }
 
-    const { user } = await getCurrentUserAndProfile(request);
+    const auth = await resolveStudioRequestAuth(request);
+    if (auth.hadBearerToken && auth.authError) {
+      const refId = await recordStudioErrorTrace({
+        uid: null,
+        idea: parsed.data.idea,
+        stage: "planner",
+        error: new Error(`Auth error: ${auth.authError}`),
+        statusCode: 401,
+      });
+      return NextResponse.json(
+        {
+          error: "Your session expired. Please sign in again to continue.",
+          code: "AUTH_EXPIRED",
+          referenceId: refId,
+        },
+        { status: 401 }
+      );
+    }
+
+    const user = auth.user;
     const ipHash = hashIp(getClientIp(request));
 
     const limit = await checkPlannerLimit({ uid: user?.id ?? null, ipHash });
     if (!limit.allowed) {
-      return NextResponse.json({ error: limit.reason }, { status: limit.status ?? 429 });
+      const refId = await recordStudioErrorTrace({
+        uid: user?.id ?? null,
+        idea: parsed.data.idea,
+        stage: "planner",
+        error: new Error(limit.reason ?? "Rate limit reached"),
+        statusCode: limit.status ?? 429,
+      });
+      return NextResponse.json(
+        { error: limit.reason, referenceId: refId, code: "RATE_LIMITED" },
+        { status: limit.status ?? 429 }
+      );
     }
 
     const result = await runPlannerAI({
@@ -91,14 +121,42 @@ export async function POST(request: Request) {
       );
     }
     if (err instanceof StudioBusyError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 429 });
+      const refId = await recordStudioErrorTrace({
+        uid: null,
+        idea: "",
+        stage: "planner",
+        error: err,
+        statusCode: 429,
+      });
+      return NextResponse.json(
+        { error: err.message, code: err.code, referenceId: refId },
+        { status: 429 }
+      );
     }
     if (err instanceof StudioUnavailableError) {
-      return NextResponse.json({ error: err.message, code: err.code }, { status: 503 });
+      const refId = await recordStudioErrorTrace({
+        uid: null,
+        idea: "",
+        stage: "planner",
+        error: err,
+        statusCode: 503,
+      });
+      return NextResponse.json(
+        { error: err.message, code: err.code, referenceId: refId },
+        { status: 503 }
+      );
     }
+    const refId = await recordStudioErrorTrace({
+      uid: null,
+      idea: "",
+      stage: "planner",
+      error: err,
+      statusCode: 500,
+    });
     return NextResponse.json(
       {
-        error: "Could not generate a concept spec right now. Please try again.",
+        error: "Something went wrong on our side.",
+        referenceId: refId,
         details: err instanceof Error ? err.message : undefined,
       },
       { status: 500 }

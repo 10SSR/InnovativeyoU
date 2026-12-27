@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "eval:live": "node evals/review-board/run-live.mjs",
+    "trace": "node scripts/lookup-trace.mjs",
     "format": "prettier --write .",
     "seed:firebase": "node scripts/seed-firebase.mjs",
     "seed:kits": "node scripts/seed-kits.mjs",

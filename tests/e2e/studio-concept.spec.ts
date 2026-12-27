@@ -119,9 +119,38 @@ test.describe("3D Concept Studio", () => {
     await page.screenshot({ path: "docs/workspace/studio-proof/01-f1-fallback-concept.png", fullPage: true });
   });
 
-  test("shows calm infrastructure error with reference id and Retry on network failure (no Simplify)", async ({
+  test("shows honest server error on HTTP 500 HTML (never blames connection) and preserves typed idea", async ({
     page,
   }) => {
+    await page.route("**/api/studio/plan", async (route) => {
+      await route.fulfill({
+        status: 500,
+        contentType: "text/html",
+        body: "<html><body><h1>Internal Server Error</h1></body></html>",
+      });
+    });
+
+    await page.goto("/workspace/studio");
+    await page.getByTestId("studio-idea-input").fill("DRONE");
+    await page.getByTestId("studio-idea-submit").click();
+
+    const alert = page.getByTestId("studio-idea-error");
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText("Something went wrong on our side");
+    await expect(alert).not.toContainText(/check your connection/i);
+    await expect(alert).not.toContainText(/simplify/i);
+    await expect(page.getByTestId("studio-error-ref")).toBeVisible();
+    await expect(page.getByTestId("studio-idea-input")).toHaveValue("DRONE");
+
+    await page.screenshot({ path: "docs/workspace/studio-proof/04-honest-server-500.png" });
+  });
+
+  test("shows connection message ONLY when fetch AND health check fail, and keeps idea", async ({
+    page,
+  }) => {
+    await page.route("**/api/studio/health", async (route) => {
+      await route.abort("failed");
+    });
     await page.route("**/api/studio/plan", async (route) => {
       await route.abort("failed");
     });
@@ -131,12 +160,12 @@ test.describe("3D Concept Studio", () => {
     await page.getByTestId("studio-idea-submit").click();
 
     const alert = page.getByTestId("studio-idea-error");
-    await expect(alert).toBeVisible();
-    await expect(alert).toContainText("Could not reach the Studio service");
+    await expect(alert).toBeVisible({ timeout: 10000 });
+    await expect(alert).toContainText("Check your connection");
     await expect(alert).not.toContainText(/simplify/i);
     await expect(page.getByTestId("studio-idea-retry")).toBeVisible();
     await expect(page.getByTestId("studio-error-ref")).toBeVisible();
-    await expect(page.getByTestId("studio-idea-simplify")).toHaveCount(0);
+    await expect(page.getByTestId("studio-idea-input")).toHaveValue("Obstacle avoiding robot");
 
     await page.screenshot({ path: "docs/workspace/studio-proof/02-infra-error-ref.png" });
   });

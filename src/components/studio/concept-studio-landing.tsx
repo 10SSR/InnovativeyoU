@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Box, ChevronDown, ChevronRight, Sparkles, FolderOpen, ArrowRight } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { studioFetch, type StudioClientError } from "@/lib/studio/studio-client";
 import type { DesignSpec } from "@/lib/studio/spec-schema";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
 import type { StudioProjectDoc } from "@/lib/studio/storage";
@@ -12,6 +14,8 @@ import { CONCEPT_MODEL_LABEL } from "@/lib/studio/config";
 import { StudioPartsTable } from "./parts-table";
 import { StudioDrawingSheet } from "./drawing-sheet";
 import { toast } from "@/components/ui/toast";
+
+const DRAFT_IDEA_STORAGE_KEY = "iyou_studio_draft_idea";
 
 const PLANNER_STAGE_MESSAGES = [
   "Understanding your idea…",
@@ -30,11 +34,13 @@ export function ConceptStudioLanding({
   initialProjects,
 }: ConceptStudioLandingProps) {
   const router = useRouter();
+  const { user: clientUser, loading: authLoading } = useAuth();
+  const effectiveAuthenticated = authLoading ? isAuthenticated : Boolean(clientUser || isAuthenticated);
   const [idea, setIdea] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingStageIdx, setLoadingStageIdx] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [errorRefId, setErrorRefId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<StudioClientError | null>(null);
   const [needsMoreInfo, setNeedsMoreInfo] = useState<{
     reason: string;
     questions: string[];
@@ -44,93 +50,135 @@ export function ConceptStudioLanding({
   const [catalogueByKey, setCatalogueByKey] = useState<Record<string, CatalogueMatch | null>>({});
   const [showJson, setShowJson] = useState(false);
 
+  // Persist user's typed idea across errors and reloads
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved = window.localStorage.getItem(DRAFT_IDEA_STORAGE_KEY);
+        if (saved && saved.trim()) setIdea(saved);
+      } catch {
+        // ignore storage access issues
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (idea) window.localStorage.setItem(DRAFT_IDEA_STORAGE_KEY, idea);
+      else window.localStorage.removeItem(DRAFT_IDEA_STORAGE_KEY);
+    } catch {
+      // ignore storage access issues
+    }
+  }, [idea]);
+
+  const getIdToken = clientUser
+    ? (forceRefresh?: boolean) => clientUser.getIdToken(Boolean(forceRefresh))
+    : undefined;
+
   const runPlanRequest = async (opts: { upgradeFromSpec?: boolean; overrideIdea?: string } = {}) => {
     const activeIdea = (opts.overrideIdea ?? idea).trim();
     if (activeIdea.length < 1) {
-      setError("Please describe your project idea first.");
-      setErrorRefId(null);
+      setErrorState({
+        kind: "client_error",
+        message: "Please describe your project idea first.",
+        referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
+      });
       return;
     }
     setLoading(true);
     setLoadingStageIdx(0);
-    setError(null);
-    setErrorRefId(null);
+    setStatusMessage(null);
+    setErrorState(null);
     setNeedsMoreInfo(null);
     const stageTimer = window.setInterval(() => {
       setLoadingStageIdx((idx) => Math.min(PLANNER_STAGE_MESSAGES.length - 1, idx + 1));
     }, 1800);
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
+
     try {
-      if (isAuthenticated && !opts.upgradeFromSpec) {
-        const res = await fetch("/api/studio/projects", {
+      if (effectiveAuthenticated && !opts.upgradeFromSpec) {
+        const result = await studioFetch<{
+          needsMoreInfo?: boolean;
+          reason?: string;
+          questions?: string[];
+          project?: { id: string };
+        }>("/api/studio/projects", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idea: activeIdea }),
-          signal: controller.signal,
+          body: { idea: activeIdea },
+          getIdToken,
+          onStatus: setStatusMessage,
         });
-        const data = await res.json();
-        if (data.needsMoreInfo && Array.isArray(data.questions)) {
+
+        if (result.data?.needsMoreInfo && Array.isArray(result.data.questions)) {
           setNeedsMoreInfo({
-            reason: data.reason || "Tell me what you'd like to build — here are three ideas:",
-            questions: data.questions,
+            reason: result.data.reason || "Tell me what you'd like to build — here are three ideas:",
+            questions: result.data.questions,
           });
           return;
         }
-        if (!res.ok) {
-          setError(data.error || "Could not reach the Studio service right now.");
-          setErrorRefId(
-            typeof data.referenceId === "string"
-              ? data.referenceId
-              : `REF-${Date.now().toString(36).toUpperCase()}`
+        if (!result.ok || !result.data?.project?.id) {
+          setErrorState(
+            result.error ?? {
+              kind: "server_error",
+              message: "Something went wrong on our side.",
+              referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
+            }
           );
           return;
         }
         toast("Concept spec created!", { type: "success" });
-        router.push(`/workspace/studio/${data.project.id}`);
+        router.push(`/workspace/studio/${result.data.project.id}`);
         return;
       }
 
-      const res = await fetch("/api/studio/plan", {
+      const result = await studioFetch<{
+        needsMoreInfo?: boolean;
+        reason?: string;
+        questions?: string[];
+        spec?: DesignSpec;
+        fallbackUsed?: boolean;
+        catalogueByKey?: Record<string, CatalogueMatch | null>;
+      }>("/api/studio/plan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: {
           idea: activeIdea,
           upgradeFromSpec: Boolean(opts.upgradeFromSpec && draftSpec),
           currentSpec: opts.upgradeFromSpec ? draftSpec : undefined,
-        }),
-        signal: controller.signal,
+        },
+        getIdToken,
+        onStatus: setStatusMessage,
       });
-      const data = await res.json();
-      if (data.needsMoreInfo && Array.isArray(data.questions)) {
+
+      if (result.data?.needsMoreInfo && Array.isArray(result.data.questions)) {
         setNeedsMoreInfo({
-          reason: data.reason || "Tell me what you'd like to build — here are three ideas:",
-          questions: data.questions,
+          reason: result.data.reason || "Tell me what you'd like to build — here are three ideas:",
+          questions: result.data.questions,
         });
         return;
       }
-      if (!res.ok) {
-        setError(data.error || "Could not reach the Studio service right now.");
-        setErrorRefId(
-          typeof data.referenceId === "string"
-            ? data.referenceId
-            : `REF-${Date.now().toString(36).toUpperCase()}`
+      if (!result.ok || !result.data?.spec) {
+        setErrorState(
+          result.error ?? {
+            kind: "server_error",
+            message: "Something went wrong on our side.",
+            referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
+          }
         );
         return;
       }
-      setDraftSpec(data.spec);
-      setFallbackUsed(Boolean(data.fallbackUsed));
-      setCatalogueByKey(data.catalogueByKey ?? {});
+      setDraftSpec(result.data.spec);
+      setFallbackUsed(Boolean(result.data.fallbackUsed));
+      setCatalogueByKey(result.data.catalogueByKey ?? {});
       if (opts.upgradeFromSpec) {
         toast("Updated concept with more detail!", { type: "success" });
       }
-    } catch {
-      const ref = `REF-${Date.now().toString(36).toUpperCase()}`;
-      setError("Could not reach the Studio service right now. Check your connection and retry.");
-      setErrorRefId(ref);
     } finally {
       window.clearInterval(stageTimer);
-      window.clearTimeout(timeoutId);
+      setStatusMessage(null);
       setLoading(false);
     }
   };
@@ -141,27 +189,34 @@ export function ConceptStudioLanding({
   };
 
   const handleUseSample = async (sample: DesignSpec) => {
-    setError(null);
-    setErrorRefId(null);
+    setErrorState(null);
     setFallbackUsed(false);
-    if (!isAuthenticated) {
+    if (!effectiveAuthenticated) {
       setDraftSpec(sample);
       setCatalogueByKey({});
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/studio/projects", {
+      const result = await studioFetch<{ project?: { id: string } }>("/api/studio/projects", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spec: sample }),
+        body: { spec: sample },
+        getIdToken,
+        onStatus: setStatusMessage,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not create sample project");
-      router.push(`/workspace/studio/${data.project.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load sample");
+      if (!result.ok || !result.data?.project?.id) {
+        setErrorState(
+          result.error ?? {
+            kind: "server_error",
+            message: "Could not load sample project.",
+            referenceId: `REF-${Date.now().toString(36).toUpperCase()}`,
+          }
+        );
+        return;
+      }
+      router.push(`/workspace/studio/${result.data.project.id}`);
     } finally {
+      setStatusMessage(null);
       setLoading(false);
     }
   };
@@ -243,39 +298,55 @@ export function ConceptStudioLanding({
           </div>
         )}
 
-        {error && (
+        {errorState && (
           <div
             role="alert"
             data-testid="studio-idea-error"
+            data-error-kind={errorState.kind}
             className="space-y-2.5 rounded-xl border border-border bg-background px-4 py-3 text-xs text-muted"
           >
-            <p className="text-foreground">{error}</p>
+            <p className="text-foreground">{errorState.message}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                data-testid="studio-idea-retry"
-                disabled={loading}
-                onClick={() => runPlanRequest()}
-                className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
-              >
-                Retry
-              </button>
-              {errorRefId && (
-                <span className="font-mono text-[11px] text-muted" data-testid="studio-error-ref">
-                  Ref: {errorRefId}
-                </span>
+              {errorState.kind === "auth_expired" ? (
+                <Link
+                  href="/sign-in?next=/workspace/studio"
+                  data-testid="studio-error-signin"
+                  className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90"
+                >
+                  Sign in
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="studio-idea-retry"
+                  disabled={loading}
+                  onClick={() => runPlanRequest()}
+                  className="rounded-full bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-fg hover:opacity-90 disabled:opacity-50"
+                >
+                  Retry
+                </button>
               )}
+              <span className="font-mono text-[11px] text-muted" data-testid="studio-error-ref">
+                Ref: {errorState.referenceId}
+              </span>
             </div>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-muted">
-            {loading
-              ? PLANNER_STAGE_MESSAGES[loadingStageIdx]
-              : isAuthenticated
-                ? "Projects are saved with full version history."
-                : "You can plan and inspect the drawing signed out. Sign in to save and build 3D models."}
+          <div className="text-xs text-muted" data-testid="studio-auth-status">
+            {loading ? (
+              statusMessage ?? PLANNER_STAGE_MESSAGES[loadingStageIdx]
+            ) : authLoading ? (
+              <span
+                data-testid="studio-auth-skeleton"
+                className="inline-block h-3.5 w-56 animate-pulse rounded bg-muted/20 align-middle"
+              />
+            ) : effectiveAuthenticated ? (
+              "Signed in — projects are saved with full version history."
+            ) : (
+              "You can plan and inspect the drawing signed out. Sign in to save and build 3D models."
+            )}
           </div>
           <button
             type="submit"
@@ -284,7 +355,9 @@ export function ConceptStudioLanding({
             className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-fg hover:opacity-90 disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4" />
-            {loading ? PLANNER_STAGE_MESSAGES[loadingStageIdx] : "Generate concept spec"}
+            {loading
+              ? (statusMessage ?? PLANNER_STAGE_MESSAGES[loadingStageIdx])
+              : "Generate concept spec"}
           </button>
         </div>
       </form>

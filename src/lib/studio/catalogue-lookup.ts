@@ -20,7 +20,16 @@ export async function lookupCatalogueForKeys(
 
   try {
     const db = getAdminDb();
-    const snap = await db.collection("products").where("is_active", "==", true).get();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const snap = await Promise.race([
+      db.collection("products").where("is_active", "==", true).get(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 2000);
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    if (!snap) return empty;
     const products = snap.docs.map((d) => ({ ...(d.data() as Product), id: d.id }));
     return resolveCatalogueMatchesFromProducts(products, libraryKeys);
   } catch {
