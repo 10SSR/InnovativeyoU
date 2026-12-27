@@ -12,6 +12,22 @@ import {
 import { CommandDeck, type BenchNotePreview } from "@/components/workspace/command-deck";
 import type { Product, Project } from "@/types/domain";
 
+async function raceWithTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function WorkspaceContent() {
   await connection();
   const { user, profile } = await getCurrentUserAndProfile();
@@ -31,48 +47,70 @@ async function WorkspaceContent() {
     );
   }
 
-  const db = getAdminDb();
-  const snap = await db.collection("projects").where("user_id", "==", user.id).get();
-  const projects = (snap.docs.map((d) => ({ id: d.id, ...d.data() })) as Project[]).sort((a, b) =>
-    (b.updated_at ?? "").localeCompare(a.updated_at ?? "")
-  );
-
-  const activeProject = projects[0] ?? null;
-
+  let projects: Project[] = [];
   let bomItems: BomItemInput[] = [];
   let benchNotes: BenchNotePreview[] = [];
+  let activeProject: Project | null = null;
 
-  if (activeProject) {
-    const [itemsSnap, notesSnap, { products }] = await Promise.all([
-      db.collection("project_items").where("project_id", "==", activeProject.id).get(),
-      db.collection("project_notes").where("project_id", "==", activeProject.id).get(),
-      getFilteredProducts({ pageSize: 100 }),
-    ]);
+  try {
+    const db = getAdminDb();
+    const snap = await raceWithTimeout(
+      db.collection("projects").where("user_id", "==", user.id).get(),
+      2500,
+      null
+    );
 
-    const prodById = new Map<string, Product>(products.map((p) => [p.id, p]));
-    bomItems = itemsSnap.docs.map((d) => {
-      const data = d.data() as { product_id: string; quantity?: number };
-      return {
-        id: d.id,
-        quantity: typeof data.quantity === "number" ? data.quantity : 1,
-        product: prodById.get(data.product_id) ?? null,
-      };
-    });
+    if (snap) {
+      projects = (snap.docs.map((d) => ({ id: d.id, ...d.data() })) as Project[]).sort((a, b) =>
+        (b.updated_at ?? "").localeCompare(a.updated_at ?? "")
+      );
+      activeProject = projects[0] ?? null;
+    }
 
-    benchNotes = notesSnap.docs
-      .map((d) => {
-        const data = d.data() as { title?: string; type?: string; created_at?: string };
-        return {
-          id: d.id,
-          projectId: activeProject.id,
-          projectName: activeProject.name,
-          title: data.title ?? "Untitled note",
-          type: data.type ?? "note",
-          createdAt: data.created_at ?? "",
-        };
-      })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 4);
+    if (activeProject) {
+      const subRes = await raceWithTimeout(
+        Promise.all([
+          db.collection("project_items").where("project_id", "==", activeProject.id).get(),
+          db.collection("project_notes").where("project_id", "==", activeProject.id).get(),
+          getFilteredProducts({ pageSize: 100 }).catch(() => ({ products: [] as Product[] })),
+        ]),
+        2500,
+        null
+      );
+
+      if (subRes) {
+        const [itemsSnap, notesSnap, { products }] = subRes;
+        const prodById = new Map<string, Product>(products.map((p) => [p.id, p]));
+        bomItems = itemsSnap.docs.map((d) => {
+          const data = d.data() as { product_id: string; quantity?: number };
+          return {
+            id: d.id,
+            quantity: typeof data.quantity === "number" ? data.quantity : 1,
+            product: prodById.get(data.product_id) ?? null,
+          };
+        });
+
+        benchNotes = notesSnap.docs
+          .map((d) => {
+            const data = d.data() as { title?: string; type?: string; created_at?: string };
+            return {
+              id: d.id,
+              projectId: activeProject!.id,
+              projectName: activeProject!.name,
+              title: data.title ?? "Untitled note",
+              type: data.type ?? "note",
+              createdAt: data.created_at ?? "",
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 4);
+      }
+    }
+  } catch (err) {
+    console.warn(
+      "[workspace] Firestore read failed, rendering Command Deck fallback:",
+      err instanceof Error ? err.message : err
+    );
   }
 
   const health = computeProjectHealth(activeProject, bomItems);

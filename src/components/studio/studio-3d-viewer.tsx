@@ -322,6 +322,18 @@ export function Studio3DViewer({
     let t = 0;
     let lastTime = performance.now();
     let lastLabelUpdate = 0;
+    // Precompute base quaternions so world-axis rotations (e.g. car wheels with Y=90° and axis="z")
+    // spin cleanly in place around their mounted axle instead of flipping under Euler order XYZ.
+    const baseQuats = new Map<string, THREE.Quaternion>();
+    for (const [partId, br] of built.baseRotations.entries()) {
+      baseQuats.set(partId, new THREE.Quaternion().setFromEuler(br));
+    }
+    const worldAxes: Record<"x" | "y" | "z", THREE.Vector3> = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1),
+    };
+    const deltaQuat = new THREE.Quaternion();
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -352,18 +364,20 @@ export function Studio3DViewer({
         }
       }
 
-      // Animations
+      // Animations (world-axis quaternion multiplication prevents gimbal flipping)
       if (playingRef.current) {
         t += dt * speedRef.current;
         for (const anim of built.animations) {
           for (const targetId of anim.targets) {
             const obj = built.partObjects.get(targetId);
-            const br = built.baseRotations.get(targetId);
-            if (!obj || !br) continue;
+            const bq = baseQuats.get(targetId);
+            if (!obj || !bq) continue;
             if (anim.kind === "rotate") {
-              obj.rotation[anim.axis] = br[anim.axis] + t * anim.speed * 1.4;
+              deltaQuat.setFromAxisAngle(worldAxes[anim.axis], t * anim.speed * 1.4);
+              obj.quaternion.copy(deltaQuat).multiply(bq);
             } else if (anim.kind === "oscillate") {
-              obj.rotation[anim.axis] = br[anim.axis] + Math.sin(t * anim.speed * 2) * 0.42;
+              deltaQuat.setFromAxisAngle(worldAxes[anim.axis], Math.sin(t * anim.speed * 2) * 0.42);
+              obj.quaternion.copy(deltaQuat).multiply(bq);
             } else if (anim.kind === "bob") {
               obj.position.y += Math.sin(t * anim.speed * 2) * 5;
             }

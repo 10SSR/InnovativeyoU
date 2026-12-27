@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUserAndProfile } from "@/lib/security/auth";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -9,6 +10,22 @@ import type { ProjectVersionSnapshot } from "@/lib/workspace/versions";
 import type { DesignCheckConnection, PartPinProfile } from "@/lib/workspace/rules";
 import { ProjectWorkspaceClient } from "@/components/workspace/project-workspace-client";
 import type { Product, Project } from "@/types/domain";
+
+async function raceWithTimeout<T, F = T>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<F>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+      }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 async function ProjectDetailContent({
   params,
@@ -24,13 +41,68 @@ async function ProjectDetailContent({
   const { id } = await params;
   const sp = searchParams ? await searchParams : {};
   const initialTab = sp.tab;
-  const db = getAdminDb();
+
+  let project: Project;
+  let db: ReturnType<typeof getAdminDb>;
+  try {
+    db = getAdminDb();
+    const projRef = db.collection("projects").doc(id);
+    const projSnap = await raceWithTimeout(projRef.get(), 2500, null);
+    if (!projSnap) {
+      throw new Error("Project read timed out");
+    }
+    if (!projSnap.exists || projSnap.data()?.user_id !== user.id) notFound();
+    project = { ...(projSnap.data() as Project), id: projSnap.id };
+  } catch (err) {
+    // Re-throw Next.js redirect/notFound control errors
+    if (
+      err &&
+      typeof err === "object" &&
+      "digest" in err &&
+      typeof (err as { digest?: unknown }).digest === "string" &&
+      /^(NEXT_REDIRECT|NEXT_HTTP_ERROR_FALLBACK)/.test(
+        (err as { digest: string }).digest
+      )
+    ) {
+      throw err;
+    }
+    console.warn(
+      "[workspace/[id]] Firestore read failed:",
+      err instanceof Error ? err.message : err
+    );
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-16 text-center space-y-4">
+        <h1 className="font-heading text-2xl font-bold">Project temporarily unavailable</h1>
+        <p className="text-sm text-muted">
+          We couldn&apos;t load this saved workspace project right now (database read limit reached).
+          You can still open Concept Studio and workspace tools.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <Link
+            href="/workspace"
+            className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-fg hover:opacity-90"
+          >
+            Back to Workspace
+          </Link>
+          <Link
+            href="/workspace/studio"
+            className="rounded-full border border-border px-5 py-2 text-xs font-semibold hover:bg-muted/10"
+          >
+            Open Concept Studio
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const projRef = db.collection("projects").doc(id);
-  const projSnap = await projRef.get();
-  if (!projSnap.exists || projSnap.data()?.user_id !== user.id) notFound();
+  const safeGet = async <T, F>(p: Promise<T>, fallback: F): Promise<T | F> =>
+    raceWithTimeout(p, 2500, fallback);
 
-  const project = { ...(projSnap.data() as Project), id: projSnap.id };
-
+  const emptySnap = {
+    docs: [] as Array<{ id: string; data: () => Record<string, unknown> }>,
+    empty: true,
+  };
   const [
     itemsSnap,
     notesSnap,
@@ -43,21 +115,22 @@ async function ProjectDetailContent({
     connectionsSnap,
     testsSnap,
     pinsSnap,
-    { products },
+    productsRes,
   ] = await Promise.all([
-    db.collection("project_items").where("project_id", "==", id).get(),
-    db.collection("project_notes").where("project_id", "==", id).get(),
-    db.collection("project_files").where("project_id", "==", id).get(),
-    projRef.collection("stages").get(),
-    projRef.collection("requirements").get(),
-    projRef.collection("risks").get(),
-    projRef.collection("lessons").get(),
-    projRef.collection("versions").get(),
-    projRef.collection("connections").get(),
-    projRef.collection("tests").get(),
-    db.collection("parts_pins").get(),
-    getFilteredProducts({ pageSize: 100 }),
+    safeGet(db.collection("project_items").where("project_id", "==", id).get(), emptySnap),
+    safeGet(db.collection("project_notes").where("project_id", "==", id).get(), emptySnap),
+    safeGet(db.collection("project_files").where("project_id", "==", id).get(), emptySnap),
+    safeGet(projRef.collection("stages").get(), emptySnap),
+    safeGet(projRef.collection("requirements").get(), emptySnap),
+    safeGet(projRef.collection("risks").get(), emptySnap),
+    safeGet(projRef.collection("lessons").get(), emptySnap),
+    safeGet(projRef.collection("versions").get(), emptySnap),
+    safeGet(projRef.collection("connections").get(), emptySnap),
+    safeGet(projRef.collection("tests").get(), emptySnap),
+    safeGet(db.collection("parts_pins").get(), emptySnap),
+    safeGet(getFilteredProducts({ pageSize: 100 }), { products: [] as Product[], total: 0 }),
   ]);
+  const { products } = productsRes;
 
   const prodById = new Map<string, Product>(products.map((p) => [p.id, p]));
   const items = itemsSnap.docs

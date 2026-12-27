@@ -10,6 +10,12 @@ export type ArchetypeId =
   | "pan_tilt_camera"
   | "self_balancing"
   | "hexapod_basic"
+  | "plant_watering"
+  | "weather_station"
+  | "smart_dustbin"
+  | "smart_lamp"
+  | "solar_tracker"
+  | "rc_boat"
   | "generic";
 
 export interface ArchetypeParamDef {
@@ -149,12 +155,75 @@ export const ARCHETYPES: Record<ArchetypeId, ArchetypeDefinition> = {
   hexapod_basic: {
     id: "hexapod_basic",
     name: "Basic Hexapod",
-    description: "6-legged walking robot platform with central chassis, 6 servo legs, controller, and battery.",
+    description: "6-legged walking robot platform with twin central decks, 6 hip servos, articulated leg links, foot tips, controller, and battery.",
     requiredRoles: ["structure", "actuator", "controller", "power"],
     params: [
-      { key: "bodyLengthMm", label: "Body length", unit: "mm", min: 100, max: 240, step: 5, defaultValue: 150 },
-      { key: "bodyWidthMm", label: "Body width", unit: "mm", min: 65, max: 140, step: 5, defaultValue: 90 },
-      { key: "legLenMm", label: "Leg reach", unit: "mm", min: 40, max: 100, step: 5, defaultValue: 62 },
+      { key: "bodyLengthMm", label: "Body length", unit: "mm", min: 100, max: 240, step: 5, defaultValue: 160 },
+      { key: "bodyWidthMm", label: "Body width", unit: "mm", min: 65, max: 140, step: 5, defaultValue: 96 },
+      { key: "legLenMm", label: "Leg reach", unit: "mm", min: 40, max: 100, step: 5, defaultValue: 64 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  plant_watering: {
+    id: "plant_watering",
+    name: "Smart Plant Watering System",
+    description: "Automated irrigation rig with planter pot, water reservoir tank, submersible pump, drip tube, soil moisture probe, relay, ESP32, OLED status screen, and battery.",
+    requiredRoles: ["structure", "sensor", "actuator", "driver", "controller", "power"],
+    params: [
+      { key: "trayWidthMm", label: "Base tray width", unit: "mm", min: 160, max: 320, step: 10, defaultValue: 220 },
+      { key: "trayDepthMm", label: "Base tray depth", unit: "mm", min: 100, max: 220, step: 10, defaultValue: 130 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  weather_station: {
+    id: "weather_station",
+    name: "ESP32 Weather Station",
+    description: "Outdoor-style weather rig with mast, Stevenson radiation shield, spinning 3-cup anemometer, rain gauge, solar panel, ESP32 enclosure, OLED screen, and battery.",
+    requiredRoles: ["structure", "sensor", "controller", "power"],
+    params: [
+      { key: "mastHeightMm", label: "Mast height", unit: "mm", min: 120, max: 320, step: 10, defaultValue: 200 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  smart_dustbin: {
+    id: "smart_dustbin",
+    name: "Smart Ultrasonic Dustbin",
+    description: "Touchless waste bin with tall body, hinged lid, SG90 lid servo, front HC-SR04 ultrasonic sensor, microcontroller, battery, and switch.",
+    requiredRoles: ["structure", "sensor", "actuator", "controller", "power"],
+    params: [
+      { key: "binHeightMm", label: "Bin height", unit: "mm", min: 120, max: 320, step: 10, defaultValue: 200 },
+      { key: "binWidthMm", label: "Bin width", unit: "mm", min: 90, max: 220, step: 10, defaultValue: 140 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  smart_lamp: {
+    id: "smart_lamp",
+    name: "Articulated Smart Desk Lamp",
+    description: "Weighted-base LED desk lamp with articulated arms, servo/hinge joints, tilted shade hood, glowing LED ring, ESP32 controller, switch, and battery.",
+    requiredRoles: ["structure", "actuator", "controller", "power"],
+    params: [
+      { key: "armLenMm", label: "Arm length", unit: "mm", min: 70, max: 180, step: 10, defaultValue: 115 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  solar_tracker: {
+    id: "solar_tracker",
+    name: "Dual-Axis Solar Tracker",
+    description: "Pan-tilt solar panel rig with heavy base, dual SG90 servos, U-bracket yoke, solar array, 4 corner light sensors, ESP32, and battery.",
+    requiredRoles: ["structure", "sensor", "actuator", "controller", "power"],
+    params: [
+      { key: "panelWidthMm", label: "Panel width", unit: "mm", min: 90, max: 240, step: 10, defaultValue: 150 },
+    ],
+    disallowedLibraryKeys: {},
+  },
+  rc_boat: {
+    id: "rc_boat",
+    name: "RC Airboat",
+    description: "Flat-bottom hull airboat with cabin bridge, rear brushless thruster fan, vertical steering rudder, servo, LiPo battery, receiver, and antenna.",
+    requiredRoles: ["structure", "actuator", "driver", "controller", "power"],
+    params: [
+      { key: "hullLenMm", label: "Hull length", unit: "mm", min: 180, max: 400, step: 10, defaultValue: 260 },
+      { key: "hullWidthMm", label: "Hull width", unit: "mm", min: 80, max: 180, step: 5, defaultValue: 120 },
     ],
     disallowedLibraryKeys: {},
   },
@@ -183,14 +252,24 @@ export function getDefaultParams(id: ArchetypeId): Record<string, number> {
 
 export function detectArchetypeFromIdea(idea: string): ArchetypeId {
   const lower = idea.toLowerCase();
+  // Specific vehicles / aircraft / boats first
   if (/\b(quad|quadcopter|quadcoptor|drone|dron|multirotor|fpv|uav|hexacopter|octocopter)\b/.test(lower)) return "quadcopter";
+  if (/\b(boat|airboat|ship|hovercraft|catamaran|submarine|kayak|yacht)\b/.test(lower)) return "rc_boat";
+  // Specific robots before generic "car" so "obstacle-avoiding robot car" matches rover_4wd
   if (/\b(self[\s-]*balanc|self[\s-]*balnc|balanc(?:ing|er)\s*(?:robot|bot)|segway|inverted\s*pendulum|two[\s-]*wheel\s*balanc)\b/.test(lower)) return "self_balancing";
   if (/\b(line\s*follow(?:er)?|line-follow(?:er)?|line\s*folow(?:er)?|linebot|pid\s*line)\b/.test(lower)) return "line_follower";
-  if (/\b(f1|f-1|formula|rc\s*car|rc\s*race|race\s*car|racing|batmobile|audi|r8|dodge|challenger|mustang|camaro|ferrari|porsche|lamborghini|bugatti|tesla|cybertruck|mclaren|supra|gtr|drift\s*car|buggy|car)\b/.test(lower)) return "rc_car";
-  if (/\b(rover|4wd|obstacle|obstacke|avoiding\s*rob|tank|ugv)\b/.test(lower)) return "rover_4wd";
+  if (/\b(rover|4wd|obstacle|obstacke|avoiding|tank|ugv)\b/.test(lower)) return "rover_4wd";
+  if (/\b(hexapod|hexapd|spider|6[\s-]*leg|walker)\b/.test(lower)) return "hexapod_basic";
   if (/\b(arm|gripper|manipulator|\bdof\b|pick\s*and\s*place)\b/.test(lower)) return "robot_arm_2dof_3dof";
   if (/\b(pan[\s-]*tilt|gimbal|turret|camera\s*mount)\b/.test(lower)) return "pan_tilt_camera";
-  if (/\b(hexapod|hexapd|spider|6[\s-]*leg|walker)\b/.test(lower)) return "hexapod_basic";
+  // Everyday IoT / electronics archetypes
+  if (/\b(plant\s*water(?:er|ing)?|watering|waterer|irrigation|soil\s*moisture|hydroponic|smart\s*garden|auto\s*water|drip)\b/.test(lower)) return "plant_watering";
+  if (/\b(weather|anemometer|baromet|temp(?:erature)?.*humid|dht\d*|bme\d*|air\s*quality|climate\s*station)\b/.test(lower)) return "weather_station";
+  if (/\b(dustbin|trash\s*can|garbage|waste\s*bin|smart\s*bin|auto\s*lid)\b/.test(lower)) return "smart_dustbin";
+  if (/\b(solar\s*track|sun\s*track|heliostat)\b/.test(lower)) return "solar_tracker";
+  if (/\b(lamp|desk\s*light|night\s*light|table\s*light|reading\s*light|smart\s*light|led\s*lamp)\b/.test(lower)) return "smart_lamp";
+  // Brand-style / RC cars
+  if (/\b(f1|f-1|formula|rc\s*car|rc\s*race|race\s*car|racing|batmobile|audi|r8|dodge|challenger|mustang|camaro|ferrari|porsche|lamborghini|bugatti|tesla|cybertruck|mclaren|supra|gtr|drift\s*car|buggy|car)\b/.test(lower)) return "rc_car";
   return "generic";
 }
 
@@ -568,24 +647,33 @@ export function generateArchetypeSpec(
     const l1 = params.link1LenMm!;
     const l2 = params.link2LenMm!;
     parts.push(
-      { id: "base", libraryKey: "cylinder", sku: null, label: "Arm Base", role: "structure", generic: true, size: [baseD, 18, baseD], position: [0, 9, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "servo_base", libraryKey: "sg90_servo", sku: null, label: "Base Pan Servo", role: "actuator", size: [32, 28, 12], position: [0, 32, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "link1", libraryKey: "arm_link", sku: null, label: "Lower Arm Link", role: "structure", generic: true, size: [l1, 14, 18], position: [0, 32 + l1 / 2, 0], rotation: [0, 0, 90], notes: "" },
-      { id: "servo_elbow", libraryKey: "sg90_servo", sku: null, label: "Elbow Servo", role: "actuator", size: [32, 28, 12], position: [0, 32 + l1, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "link2", libraryKey: "arm_link", sku: null, label: "Upper Arm Link", role: "structure", generic: true, size: [l2, 12, 16], position: [l2 / 2, 32 + l1, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "gripper", libraryKey: "gripper", sku: null, label: "Jaw Gripper", role: "actuator", generic: true, size: [46, 20, 38], position: [l2 + 18, 32 + l1, 0], rotation: [0, 90, 0], notes: "" },
-      { id: "mcu", libraryKey: "arduino_uno", sku: null, label: "Arduino Uno Controller", role: "controller", size: [69, 14, 53], position: [-baseD * 0.65, 8, 0], rotation: [0, 0, 0], notes: "" }
+      { id: "base", libraryKey: "cylinder", sku: null, label: "Heavy Turntable Base", role: "structure", generic: true, size: [baseD, 18, baseD], position: [0, 9, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "turret", libraryKey: "cylinder", sku: null, label: "Rotating Waist Disc", role: "structure", generic: true, size: [baseD * 0.72, 10, baseD * 0.72], position: [0, 23, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo_base", libraryKey: "sg90_servo", sku: null, label: "Waist Pan Servo", role: "actuator", size: [32, 28, 12], position: [0, 34, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo_shoulder", libraryKey: "sg90_servo", sku: null, label: "Shoulder Lift Servo", role: "actuator", size: [32, 28, 12], position: [0, 44, 14], rotation: [0, 90, 0], notes: "" },
+      { id: "link1", libraryKey: "arm_link", sku: null, label: "Lower Arm Link", role: "structure", generic: true, size: [l1, 14, 18], position: [0, 44 + l1 / 2, 0], rotation: [0, 0, 90], notes: "" },
+      { id: "servo_elbow", libraryKey: "sg90_servo", sku: null, label: "Elbow Servo", role: "actuator", size: [32, 28, 12], position: [0, 44 + l1, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "link2", libraryKey: "arm_link", sku: null, label: "Upper Arm Link", role: "structure", generic: true, size: [l2, 12, 16], position: [l2 / 2, 44 + l1, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo_wrist", libraryKey: "sg90_servo", sku: null, label: "Wrist Gripper Servo", role: "actuator", size: [26, 22, 10], position: [l2 + 6, 44 + l1, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "gripper", libraryKey: "gripper", sku: null, label: "Parallel Jaw Gripper", role: "actuator", generic: true, size: [48, 22, 38], position: [l2 + 24, 44 + l1, 0], rotation: [0, 90, 0], notes: "" },
+      { id: "mcu", libraryKey: "arduino_uno", sku: null, label: "Arduino Uno Controller", role: "controller", size: [69, 14, 53], position: [-baseD * 0.78, 8, -16], rotation: [0, 0, 0], notes: "" },
+      { id: "battery", libraryKey: "battery_box", sku: null, label: "6V Servo Battery Pack", role: "power", generic: true, size: [62, 20, 34], position: [-baseD * 0.78, 10, 32], rotation: [0, 0, 0], notes: "" }
     );
     connections.push(
-      { from: "servo_base", to: "base", type: "screw", note: "Flange mount" },
-      { from: "link1", to: "servo_base", type: "screw", note: "Servo horn" },
+      { from: "turret", to: "base", type: "hinge", note: "Bearing turntable" },
+      { from: "servo_base", to: "turret", type: "screw", note: "Flange mount" },
+      { from: "servo_shoulder", to: "turret", type: "screw", note: "Shoulder bracket" },
+      { from: "link1", to: "servo_shoulder", type: "screw", note: "Servo horn" },
       { from: "servo_elbow", to: "link1", type: "screw", note: "Elbow bracket" },
       { from: "link2", to: "servo_elbow", type: "screw", note: "Servo horn" },
-      { from: "gripper", to: "link2", type: "screw", note: "Wrist mount" },
-      { from: "servo_base", to: "mcu", type: "wire", note: "PWM signal" },
-      { from: "servo_elbow", to: "mcu", type: "wire", note: "PWM signal" }
+      { from: "servo_wrist", to: "link2", type: "screw", note: "Wrist mount" },
+      { from: "gripper", to: "servo_wrist", type: "screw", note: "Jaw coupler" },
+      { from: "servo_base", to: "mcu", type: "wire", note: "PWM D9" },
+      { from: "servo_shoulder", to: "mcu", type: "wire", note: "PWM D10" },
+      { from: "servo_elbow", to: "mcu", type: "wire", note: "PWM D11" },
+      { from: "battery", to: "mcu", type: "wire", note: "Power rail" }
     );
-    animations.push({ id: "wave", label: "Oscillate elbow", targets: ["link2", "gripper"], kind: "oscillate", axis: "z", speed: 1.0 });
+    animations.push({ id: "wave", label: "Oscillate elbow", targets: ["link2", "servo_wrist", "gripper"], kind: "oscillate", axis: "z", speed: 1.0 });
     return {
       archetypeId,
       params,
@@ -593,11 +681,11 @@ export function generateArchetypeSpec(
       suggestionsAdded,
       spec: {
         specVersion: 1,
-        title: opts.title ?? "Desktop Robot Arm",
+        title: opts.title ?? "Desktop Robot Arm (3-DOF)",
         summary: opts.subtitle ?? def.description,
         units: "mm",
         assumptions: ["Concept model. Sizes are approximate."],
-        openQuestions: ["Add a third wrist rotation servo?"],
+        openQuestions: ["Want to add suction cup or magnetic end-effector?"],
         parts,
         connections,
         animations,
@@ -689,25 +777,275 @@ export function generateArchetypeSpec(
     const bW = params.bodyWidthMm!;
     const legL = params.legLenMm!;
     parts.push(
-      { id: "body", libraryKey: "chassis_plate", sku: null, label: "Hexapod Body", role: "structure", generic: true, size: [bL, 6, bW], position: [0, 42, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "mcu", libraryKey: "arduino_uno", sku: null, label: "Controller Board", role: "controller", size: [69, 14, 53], position: [0, 52, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "battery", libraryKey: "battery_lipo", sku: null, label: "LiPo Battery", role: "power", size: [70, 22, 32], position: [0, 28, 0], rotation: [0, 0, 0], notes: "" }
+      { id: "body_lower", libraryKey: "chassis_plate", sku: null, label: "Lower Hexapod Deck", role: "structure", generic: true, size: [bL, 4, bW], position: [0, 38, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "body_upper", libraryKey: "chassis_plate", sku: null, label: "Upper Hexapod Deck", role: "structure", generic: true, size: [bL * 0.92, 4, bW * 0.88], position: [0, 56, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "mcu", libraryKey: "arduino_uno", sku: null, label: "Controller Board", role: "controller", size: [69, 14, 53], position: [0, 65, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "sensor", libraryKey: "hc_sr04", sku: null, label: "Front Distance Sensor", role: "sensor", size: [45, 20, 15], position: [bL * 0.45, 48, 0], rotation: [0, 90, 0], notes: "" },
+      { id: "battery", libraryKey: "battery_lipo", sku: null, label: "LiPo Battery", role: "power", size: [74, 20, 34], position: [0, 26, 0], rotation: [0, 0, 0], notes: "" }
     );
     const xs = [-bL * 0.34, 0, bL * 0.34];
+    const legIds: string[] = [];
     xs.forEach((x, idx) => {
       for (const side of [-1, 1]) {
-        const legId = `leg_${idx}_${side < 0 ? "l" : "r"}`;
-        parts.push({ id: legId, libraryKey: "arm_link", sku: null, label: `Leg ${idx + 1}${side < 0 ? "L" : "R"}`, role: "actuator", generic: true, size: [legL, 12, 12], position: [x, 30, side * (bW / 2 + legL * 0.38)], rotation: [side * 35, 90, 0], notes: "" });
-        connections.push({ from: legId, to: "body", type: "screw", note: "Hip servo" });
+        const tag = `${idx + 1}_${side < 0 ? "l" : "r"}`;
+        const hipId = `hip_${tag}`;
+        const legId = `leg_${tag}`;
+        const footId = `foot_${tag}`;
+        legIds.push(legId);
+        parts.push(
+          { id: hipId, libraryKey: "sg90_servo", sku: null, label: `Hip Servo ${tag.toUpperCase()}`, role: "actuator", size: [26, 22, 12], position: [x, 46, side * (bW / 2 + 6)], rotation: [0, 0, 0], notes: "" },
+          { id: legId, libraryKey: "arm_link", sku: null, label: `Leg ${tag.toUpperCase()}`, role: "structure", generic: true, size: [legL, 10, 12], position: [x, 38, side * (bW / 2 + legL * 0.42)], rotation: [0, 90, 0], notes: "" },
+          { id: footId, libraryKey: "tube", sku: null, label: `Foot Tip ${tag.toUpperCase()}`, role: "structure", generic: true, size: [10, 36, 10], position: [x, 18, side * (bW / 2 + legL * 0.78)], rotation: [0, 0, 0], notes: "" }
+        );
+        connections.push(
+          { from: hipId, to: "body_lower", type: "screw", note: "Hip mount" },
+          { from: legId, to: hipId, type: "screw", note: "Servo horn" },
+          { from: footId, to: legId, type: "hinge", note: "Knee joint" }
+        );
       }
     });
-    connections.push({ from: "mcu", to: "body", type: "screw", note: "" }, { from: "battery", to: "mcu", type: "wire", note: "" });
+    connections.push(
+      { from: "body_upper", to: "body_lower", type: "screw", note: "M3 standoffs" },
+      { from: "mcu", to: "body_upper", type: "screw", note: "" },
+      { from: "sensor", to: "body_lower", type: "clip", note: "Front bezel" },
+      { from: "battery", to: "body_lower", type: "clip", note: "Under-belly strap" },
+      { from: "battery", to: "mcu", type: "wire", note: "Main power" }
+    );
+    animations.push({ id: "walk_wave", label: "Leg tripod sway", targets: legIds, kind: "oscillate", axis: "y", speed: 1.5 });
     return {
       archetypeId,
       params,
       mates,
       suggestionsAdded,
-      spec: { specVersion: 1, title: opts.title ?? "Basic Hexapod", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: [], parts, connections, animations },
+      spec: { specVersion: 1, title: opts.title ?? "6-Leg Hexapod Walker", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add 2nd/3rd servo per leg for full 18-DOF gait?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "plant_watering") {
+    const tw = params.trayWidthMm!;
+    const td = params.trayDepthMm!;
+    parts.push(
+      { id: "tray", libraryKey: "plate", sku: null, label: "Base Drip Tray", role: "structure", generic: true, size: [tw, 6, td], position: [0, 3, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "pot", libraryKey: "cylinder", sku: null, label: "Planter Pot", role: "structure", generic: true, size: [86, 84, 86], position: [-tw * 0.24, 48, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "soil_sensor", libraryKey: "ir_obstacle", sku: null, label: "Soil Moisture Probe", role: "sensor", generic: true, size: [18, 62, 6], position: [-tw * 0.24 + 18, 76, 12], rotation: [0, 0, -12], notes: "Inserted into soil" },
+      { id: "tank", libraryKey: "cylinder", sku: null, label: "Water Reservoir Tank", role: "structure", generic: true, size: [74, 96, 74], position: [tw * 0.26, 54, -10], rotation: [0, 0, 0], notes: "" },
+      { id: "pump", libraryKey: "cylinder", sku: null, label: "Mini Submersible Pump", role: "actuator", generic: true, size: [34, 40, 34], position: [tw * 0.26, 28, -10], rotation: [0, 0, 0], notes: "Seated inside reservoir" },
+      { id: "riser_tube", libraryKey: "tube", sku: null, label: "Water Riser Pipe", role: "wiring", generic: true, size: [8, 92, 8], position: [tw * 0.26 - 18, 74, -10], rotation: [0, 0, 0], notes: "" },
+      { id: "drip_arm", libraryKey: "tube", sku: null, label: "Overhead Drip Tube", role: "wiring", generic: true, size: [8, 108, 8], position: [0, 114, -4], rotation: [0, 0, 90], notes: "Feeds water into pot" },
+      { id: "enclosure", libraryKey: "box", sku: null, label: "Electronics Box", role: "structure", generic: true, size: [66, 36, 46], position: [tw * 0.04, 24, td * 0.3], rotation: [0, 0, 0], notes: "Splash-resistant front box" },
+      { id: "mcu", libraryKey: "esp32_devkit", sku: null, label: "ESP32 Controller", role: "controller", size: [52, 12, 28], position: [tw * 0.04, 30, td * 0.3], rotation: [0, 0, 0], notes: "" },
+      { id: "relay", libraryKey: "box", sku: null, label: "Pump Relay Module", role: "driver", generic: true, size: [36, 16, 24], position: [tw * 0.26, 16, td * 0.28], rotation: [0, 0, 0], notes: "" },
+      { id: "oled", libraryKey: "plate", sku: null, label: "OLED Status Screen", role: "other", generic: true, size: [32, 22, 4], position: [tw * 0.04, 28, td * 0.3 + 25], rotation: [0, 0, 0], notes: "Shows soil moisture %" },
+      { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [tw * 0.04, 16, -td * 0.32], rotation: [0, 0, 0], notes: "" },
+      { id: "power_sw", libraryKey: "switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [20, 16, 12], position: [tw * 0.04 + 26, 38, td * 0.3 + 12], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "pot", to: "tray", type: "slot", note: "Pot seat" },
+      { from: "tank", to: "tray", type: "slot", note: "Tank seat" },
+      { from: "soil_sensor", to: "pot", type: "press-fit", note: "In soil" },
+      { from: "pump", to: "tank", type: "clip", note: "Submerged" },
+      { from: "riser_tube", to: "pump", type: "press-fit", note: "Outlet hose" },
+      { from: "drip_arm", to: "riser_tube", type: "press-fit", note: "Elbow joint" },
+      { from: "enclosure", to: "tray", type: "screw", note: "" },
+      { from: "mcu", to: "enclosure", type: "screw", note: "" },
+      { from: "oled", to: "enclosure", type: "glue", note: "Front bezel" },
+      { from: "soil_sensor", to: "mcu", type: "wire", note: "ADC signal" },
+      { from: "relay", to: "mcu", type: "wire", note: "GPIO trigger" },
+      { from: "pump", to: "relay", type: "wire", note: "Pump power" },
+      { from: "battery", to: "mcu", type: "wire", note: "Main power" },
+      { from: "power_sw", to: "battery", type: "solder", note: "" }
+    );
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "Smart Plant Watering System", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Want a second drip tube for two pots?", "Add a float sensor to warn when the tank is empty?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "weather_station") {
+    const mastH = params.mastHeightMm!;
+    parts.push(
+      { id: "base", libraryKey: "plate", sku: null, label: "Weighted Base Plate", role: "structure", generic: true, size: [140, 8, 140], position: [0, 4, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "mast", libraryKey: "tube", sku: null, label: "Central Vertical Mast", role: "structure", generic: true, size: [16, mastH, 16], position: [0, 8 + mastH / 2, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "enclosure", libraryKey: "box", sku: null, label: "Weatherproof Controller Box", role: "structure", generic: true, size: [86, 48, 60], position: [0, 62, 34], rotation: [0, 0, 0], notes: "" },
+      { id: "mcu", libraryKey: "esp32_devkit", sku: null, label: "ESP32 Dev Board", role: "controller", size: [52, 12, 28], position: [0, 62, 34], rotation: [0, 0, 0], notes: "" },
+      { id: "oled", libraryKey: "plate", sku: null, label: "OLED Weather Display", role: "other", generic: true, size: [36, 26, 4], position: [0, 64, 66], rotation: [0, 0, 0], notes: "Live temp/humidity/wind" },
+      { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Solar Battery Pack", role: "power", size: [76, 21, 22], position: [0, 50, 34], rotation: [0, 0, 0], notes: "" },
+      { id: "solar", libraryKey: "plate", sku: null, label: "Solar Charging Panel", role: "power", generic: true, size: [110, 5, 84], position: [-58, 8 + mastH * 0.62, 0], rotation: [0, 0, 28], notes: "" },
+      { id: "shield_1", libraryKey: "cylinder", sku: null, label: "Radiation Shield Louver 1", role: "structure", generic: true, size: [58, 6, 58], position: [54, 8 + mastH * 0.62, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "shield_2", libraryKey: "cylinder", sku: null, label: "Radiation Shield Louver 2", role: "structure", generic: true, size: [58, 6, 58], position: [54, 8 + mastH * 0.62 + 16, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "temp_sensor", libraryKey: "box", sku: null, label: "BME280 Temp/Humidity/Pressure", role: "sensor", generic: true, size: [20, 12, 16], position: [54, 8 + mastH * 0.62 + 8, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "rain_gauge", libraryKey: "cylinder", sku: null, label: "Rain Gauge Funnel", role: "sensor", generic: true, size: [44, 34, 44], position: [54, 8 + mastH * 0.4, -22], rotation: [0, 0, 0], notes: "" },
+      { id: "cross_arm", libraryKey: "tube", sku: null, label: "Anemometer Crossbar", role: "structure", generic: true, size: [110, 6, 6], position: [0, 8 + mastH + 6, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "cup_1", libraryKey: "sphere", sku: null, label: "Wind Cup 1", role: "sensor", generic: true, size: [22, 22, 22], position: [-54, 8 + mastH + 6, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "cup_2", libraryKey: "sphere", sku: null, label: "Wind Cup 2", role: "sensor", generic: true, size: [22, 22, 22], position: [54, 8 + mastH + 6, 0], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "mast", to: "base", type: "bolt", note: "Flange base" },
+      { from: "enclosure", to: "mast", type: "clip", note: "U-bolt clamp" },
+      { from: "mcu", to: "enclosure", type: "screw", note: "" },
+      { from: "oled", to: "enclosure", type: "glue", note: "Front window" },
+      { from: "battery", to: "mcu", type: "wire", note: "" },
+      { from: "solar", to: "mast", type: "screw", note: "Tilted mount" },
+      { from: "temp_sensor", to: "mcu", type: "wire", note: "I2C" },
+      { from: "rain_gauge", to: "mcu", type: "wire", note: "Pulse pin" },
+      { from: "cross_arm", to: "mast", type: "hinge", note: "Spin bearing" },
+      { from: "cup_1", to: "cross_arm", type: "screw", note: "" },
+      { from: "cup_2", to: "cross_arm", type: "screw", note: "" }
+    );
+    animations.push({ id: "wind_spin", label: "Spin anemometer", targets: ["cross_arm", "cup_1", "cup_2"], kind: "rotate", axis: "y", speed: 2.2 });
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "ESP32 Weather Station", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add a wind direction vane?", "Include UV / light sensor?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "smart_dustbin") {
+    const h = params.binHeightMm!;
+    const w = params.binWidthMm!;
+    parts.push(
+      { id: "base", libraryKey: "plate", sku: null, label: "Heavy Base Ring", role: "structure", generic: true, size: [w + 16, 8, w + 16], position: [0, 4, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "bin_body", libraryKey: "cylinder", sku: null, label: "Dustbin Body", role: "structure", generic: true, size: [w, h, w], position: [0, 8 + h / 2, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "rim", libraryKey: "cylinder", sku: null, label: "Top Collar Rim", role: "structure", generic: true, size: [w + 12, 16, w + 12], position: [0, 8 + h, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "lid", libraryKey: "plate", sku: null, label: "Hinged Auto Lid", role: "structure", generic: true, size: [w + 4, 8, w + 4], position: [0, 20 + h, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo", libraryKey: "sg90_servo", sku: null, label: "Lid Lift Servo", role: "actuator", size: [32, 28, 12], position: [-w / 2 - 4, 12 + h, 0], rotation: [0, 90, 0], notes: "" },
+      { id: "sensor", libraryKey: "hc_sr04", sku: null, label: "HC-SR04 Proximity Sensor", role: "sensor", size: [45, 20, 15], position: [0, h * 0.84, w / 2 + 8], rotation: [0, 0, 0], notes: "Detects hand waving in front" },
+      { id: "mcu", libraryKey: "arduino_nano", sku: null, label: "Arduino Nano", role: "controller", size: [45, 10, 18], position: [-w / 2 - 12, h * 0.72, 0], rotation: [0, 90, 0], notes: "" },
+      { id: "battery", libraryKey: "battery_box", sku: null, label: "Battery Pack", role: "power", generic: true, size: [74, 22, 36], position: [0, h * 0.4, -w / 2 - 18], rotation: [0, 0, 0], notes: "" },
+      { id: "power_sw", libraryKey: "switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [20, 16, 12], position: [w * 0.25, h * 0.84, w / 2 + 8], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "bin_body", to: "base", type: "snap", note: "" },
+      { from: "rim", to: "bin_body", type: "snap", note: "" },
+      { from: "lid", to: "rim", type: "hinge", note: "Rear hinge" },
+      { from: "servo", to: "lid", type: "screw", note: "Lift arm" },
+      { from: "sensor", to: "bin_body", type: "glue", note: "Front bezel" },
+      { from: "sensor", to: "mcu", type: "wire", note: "TRIG/ECHO" },
+      { from: "servo", to: "mcu", type: "wire", note: "PWM" },
+      { from: "battery", to: "mcu", type: "wire", note: "" }
+    );
+    animations.push({ id: "lid_open", label: "Auto-open lid", targets: ["lid"], kind: "oscillate", axis: "x", speed: 0.9 });
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "Smart Ultrasonic Dustbin", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add a fullness sensor inside the lid?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "smart_lamp") {
+    const armL = params.armLenMm!;
+    parts.push(
+      { id: "base", libraryKey: "cylinder", sku: null, label: "Weighted Lamp Base", role: "structure", generic: true, size: [120, 22, 120], position: [0, 11, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "mcu", libraryKey: "esp32_devkit", sku: null, label: "ESP32 Controller", role: "controller", size: [52, 12, 28], position: [0, 12, -16], rotation: [0, 0, 0], notes: "" },
+      { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [0, 12, 20], rotation: [0, 0, 0], notes: "" },
+      { id: "switch", libraryKey: "switch", sku: null, label: "Dimmer / Power Switch", role: "power", generic: true, size: [20, 16, 12], position: [38, 28, 12], rotation: [0, 0, 0], notes: "" },
+      { id: "arm_1", libraryKey: "arm_link", sku: null, label: "Lower Support Arm", role: "structure", generic: true, size: [armL, 14, 16], position: [-18, 22 + armL * 0.44, 0], rotation: [0, 0, 72], notes: "" },
+      { id: "joint", libraryKey: "cylinder", sku: null, label: "Articulated Elbow Joint", role: "actuator", generic: true, size: [26, 22, 26], position: [-34, 22 + armL * 0.88, 0], rotation: [90, 0, 0], notes: "" },
+      { id: "arm_2", libraryKey: "arm_link", sku: null, label: "Upper Boom Arm", role: "structure", generic: true, size: [armL, 12, 14], position: [-34 + armL * 0.45, 22 + armL * 1.12, 0], rotation: [0, 0, 22], notes: "" },
+      { id: "shade", libraryKey: "cylinder", sku: null, label: "Lamp Shade Hood", role: "structure", generic: true, size: [74, 46, 74], position: [-34 + armL * 0.92, 22 + armL * 1.14, 0], rotation: [0, 0, -25], notes: "" },
+      { id: "led_ring", libraryKey: "led_strip", sku: null, label: "Warm/RGB LED Array", role: "wiring", generic: true, size: [54, 6, 54], position: [-34 + armL * 0.94, 22 + armL * 0.96, 0], rotation: [0, 0, -25], notes: "" }
+    );
+    connections.push(
+      { from: "arm_1", to: "base", type: "hinge", note: "" },
+      { from: "joint", to: "arm_1", type: "bolt", note: "" },
+      { from: "arm_2", to: "joint", type: "hinge", note: "" },
+      { from: "shade", to: "arm_2", type: "screw", note: "" },
+      { from: "led_ring", to: "shade", type: "clip", note: "" },
+      { from: "led_ring", to: "mcu", type: "wire", note: "PWM dimmer" },
+      { from: "battery", to: "mcu", type: "wire", note: "" },
+      { from: "switch", to: "mcu", type: "wire", note: "" }
+    );
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "Articulated Smart Desk Lamp", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add a PIR motion sensor for auto on/off?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "solar_tracker") {
+    const pw = params.panelWidthMm!;
+    const pd = Math.round(pw * 0.72);
+    parts.push(
+      { id: "base", libraryKey: "plate", sku: null, label: "Heavy Base Plate", role: "structure", generic: true, size: [130, 8, 130], position: [0, 4, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "pedestal", libraryKey: "cylinder", sku: null, label: "Rotation Pedestal", role: "structure", generic: true, size: [48, 36, 48], position: [0, 26, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo_pan", libraryKey: "sg90_servo", sku: null, label: "Azimuth Pan Servo", role: "actuator", size: [32, 28, 12], position: [0, 48, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "yoke", libraryKey: "bracket_L", sku: null, label: "Tilt Bracket Yoke", role: "structure", generic: true, size: [48, 52, 34], position: [0, 74, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "servo_tilt", libraryKey: "sg90_servo", sku: null, label: "Elevation Tilt Servo", role: "actuator", size: [32, 28, 12], position: [24, 92, 0], rotation: [0, 90, 0], notes: "" },
+      { id: "panel", libraryKey: "plate", sku: null, label: "Solar Panel Array", role: "power", generic: true, size: [pw, 6, pd], position: [0, 108, 0], rotation: [24, 0, 0], notes: "" },
+      { id: "ldr_fl", libraryKey: "sphere", sku: null, label: "Light Sensor LDR (TL)", role: "sensor", generic: true, size: [10, 10, 10], position: [-pw * 0.44, 108 + pd * 0.22, -pd * 0.42], rotation: [0, 0, 0], notes: "" },
+      { id: "ldr_fr", libraryKey: "sphere", sku: null, label: "Light Sensor LDR (TR)", role: "sensor", generic: true, size: [10, 10, 10], position: [pw * 0.44, 108 + pd * 0.22, -pd * 0.42], rotation: [0, 0, 0], notes: "" },
+      { id: "mcu", libraryKey: "esp32_devkit", sku: null, label: "ESP32 Controller", role: "controller", size: [52, 12, 28], position: [-36, 14, 34], rotation: [0, 0, 0], notes: "" },
+      { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Charge Battery", role: "power", size: [76, 21, 22], position: [30, 18, 34], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "pedestal", to: "base", type: "bolt", note: "" },
+      { from: "servo_pan", to: "pedestal", type: "screw", note: "" },
+      { from: "yoke", to: "servo_pan", type: "screw", note: "" },
+      { from: "servo_tilt", to: "yoke", type: "screw", note: "" },
+      { from: "panel", to: "servo_tilt", type: "screw", note: "" },
+      { from: "ldr_fl", to: "panel", type: "glue", note: "" },
+      { from: "ldr_fr", to: "panel", type: "glue", note: "" },
+      { from: "panel", to: "battery", type: "wire", note: "Charge controller" },
+      { from: "battery", to: "mcu", type: "wire", note: "" }
+    );
+    animations.push({ id: "sun_track", label: "Track sun", targets: ["panel", "ldr_fl", "ldr_fr"], kind: "oscillate", axis: "y", speed: 0.7 });
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "Dual-Axis Solar Tracker", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add OLED voltage/current readout?"], parts, connections, animations },
+    };
+  }
+
+  if (archetypeId === "rc_boat") {
+    const hLen = params.hullLenMm!;
+    const hWid = params.hullWidthMm!;
+    parts.push(
+      { id: "hull", libraryKey: "plate", sku: null, label: "Flat Airboat Hull", role: "structure", generic: true, size: [hLen, 18, hWid], position: [0, 9, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "bow", libraryKey: "wing_plate", sku: null, label: "Angled Bow Deck", role: "structure", generic: true, size: [hWid, 8, 42], position: [hLen * 0.48, 18, 0], rotation: [0, 90, -18], notes: "" },
+      { id: "cabin", libraryKey: "box", sku: null, label: "Waterproof Electronics Cabin", role: "structure", generic: true, size: [hLen * 0.38, 32, hWid * 0.62], position: [hLen * 0.14, 34, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "pylon", libraryKey: "bracket_L", sku: null, label: "Thruster Pylon Mount", role: "structure", generic: true, size: [26, 62, 22], position: [-hLen * 0.32, 48, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "motor", libraryKey: "motor_brushless", sku: null, label: "Rear Brushless Fan Motor", role: "actuator", size: [28, 30, 28], position: [-hLen * 0.36, 76, 0], rotation: [0, 0, 90], notes: "" },
+      { id: "prop", libraryKey: "propeller", sku: null, label: "Thrust Propeller", role: "actuator", size: [110, 10, 110], position: [-hLen * 0.42, 76, 0], rotation: [0, 0, 90], notes: "" },
+      { id: "rudder", libraryKey: "wing_plate", sku: null, label: "Steering Air Rudder", role: "structure", generic: true, size: [58, 4, 28], position: [-hLen * 0.52, 68, 0], rotation: [90, 0, 90], notes: "" },
+      { id: "rudder_servo", libraryKey: "sg90_servo", sku: null, label: "Rudder Servo", role: "actuator", size: [32, 28, 12], position: [-hLen * 0.46, 30, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "esc", libraryKey: "esc_single", sku: null, label: "Brushless ESC", role: "driver", size: [28, 6, 14], position: [0, 24, 0], rotation: [0, 0, 0], notes: "" },
+      { id: "rx", libraryKey: "receiver", sku: null, label: "Radio Receiver", role: "controller", size: [18, 4, 12], position: [hLen * 0.14, 30, 14], rotation: [0, 0, 0], notes: "" },
+      { id: "battery", libraryKey: "battery_lipo", sku: null, label: "LiPo Battery Pack", role: "power", size: [75, 28, 35], position: [hLen * 0.12, 24, -10], rotation: [0, 0, 0], notes: "" },
+      { id: "antenna", libraryKey: "antenna", sku: null, label: "RC Antenna Mast", role: "wiring", size: [10, 56, 10], position: [hLen * 0.02, 70, hWid * 0.24], rotation: [0, 0, 0], notes: "" }
+    );
+    connections.push(
+      { from: "bow", to: "hull", type: "glue", note: "Sealed seam" },
+      { from: "cabin", to: "hull", type: "screw", note: "Gasket seal" },
+      { from: "pylon", to: "hull", type: "bolt", note: "" },
+      { from: "motor", to: "pylon", type: "bolt", note: "" },
+      { from: "prop", to: "motor", type: "bolt", note: "" },
+      { from: "rudder", to: "rudder_servo", type: "hinge", note: "" },
+      { from: "motor", to: "esc", type: "solder", note: "" },
+      { from: "esc", to: "rx", type: "wire", note: "" },
+      { from: "battery", to: "esc", type: "wire", note: "XT60" },
+      { from: "antenna", to: "rx", type: "press-fit", note: "" }
+    );
+    animations.push(
+      { id: "thrust_spin", label: "Spin thruster prop", targets: ["prop"], kind: "rotate", axis: "x", speed: 6.0 },
+      { id: "rudder_steer", label: "Steer rudder", targets: ["rudder"], kind: "oscillate", axis: "y", speed: 1.1 }
+    );
+    return {
+      archetypeId,
+      params,
+      mates,
+      suggestionsAdded,
+      spec: { specVersion: 1, title: opts.title ?? "RC Airboat", summary: opts.subtitle ?? def.description, units: "mm", assumptions: ["Concept model. Sizes are approximate."], openQuestions: ["Add a protective wire cage around the rear propeller?"], parts, connections, animations },
     };
   }
 

@@ -212,14 +212,48 @@ describe("Concept Studio Never-Give-Up Ladder", () => {
     }
 
     console.log("TEN_IDEAS_FALLBACK_MATRIX:", JSON.stringify(rows, null, 2));
-    // Verify generic fallback captured domain nouns for plant watering & weather station
+    // Verify dedicated rich archetypes matched instead of generic fallback
     const plant = rows.find((r) => r.idea.includes("plant watering"));
-    expect(plant?.step).toBe("generic_fallback");
-    expect((plant?.parts ?? 0)).toBeGreaterThanOrEqual(5);
+    expect(plant?.archetype).toBe("plant_watering");
+    expect(plant?.step).toBe("archetype_fallback");
+    expect((plant?.parts ?? 0)).toBeGreaterThanOrEqual(10);
 
     const weather = rows.find((r) => r.idea.includes("weather station"));
-    expect(weather?.step).toBe("generic_fallback");
-    expect((weather?.parts ?? 0)).toBeGreaterThanOrEqual(5);
+    expect(weather?.archetype).toBe("weather_station");
+    expect(weather?.step).toBe("archetype_fallback");
+    expect((weather?.parts ?? 0)).toBeGreaterThanOrEqual(10);
+
+    const obstacle = rows.find((r) => r.idea.includes("obstacle-avoiding"));
+    expect(obstacle?.archetype).toBe("rover_4wd");
+  });
+
+  it("car wheels spin cleanly in place around world Z axle without flipping", async () => {
+    const THREE = await import("three");
+    const rc = generateArchetypeSpec("rc_car");
+    const wheel = rc.spec.parts.find((p) => p.id === "wheel_fl")!;
+    expect(wheel.rotation).toEqual([0, 90, 0]);
+    const spinAnim = rc.spec.animations.find((a) => a.targets.includes("wheel_fl"))!;
+    expect(spinAnim.axis).toBe("z");
+
+    const baseQuat = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(
+        THREE.MathUtils.degToRad(wheel.rotation[0]),
+        THREE.MathUtils.degToRad(wheel.rotation[1]),
+        THREE.MathUtils.degToRad(wheel.rotation[2])
+      )
+    );
+    const worldZ = new THREE.Vector3(0, 0, 1);
+    const localAxle = new THREE.Vector3(1, 0, 0); // wheel cylinder axle is along local X
+    for (const deg of [0, 45, 90, 180, 270]) {
+      const q = new THREE.Quaternion()
+        .setFromAxisAngle(worldZ, THREE.MathUtils.degToRad(deg))
+        .multiply(baseQuat);
+      const worldAxle = localAxle.clone().applyQuaternion(q);
+      // Axle must stay locked along world Z (0, 0, ±1) — zero vertical/lateral flip!
+      expect(Math.abs(worldAxle.x)).toBeLessThan(1e-6);
+      expect(Math.abs(worldAxle.y)).toBeLessThan(1e-6);
+      expect(Math.abs(Math.abs(worldAxle.z) - 1)).toBeLessThan(1e-6);
+    }
   });
 
   it("3. falls through ladder for garbage, wrong enums, 40+ parts, and unknown library keys", async () => {
