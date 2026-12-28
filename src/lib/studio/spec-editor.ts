@@ -10,6 +10,7 @@ import {
 } from "./variants/extras";
 import { runDeterministicCritic } from "./critic";
 import { buildBriefFromIdea } from "./brief";
+import { executeEnhanceChecklist, parseEnhanceChecklist } from "./enhance";
 import type { ExtraKind } from "./variants/types";
 
 export interface SpecEditResult {
@@ -176,6 +177,35 @@ export function enhanceDesignSpec(
   spec: DesignSpec,
   options: { focus?: string; maxAdditions?: number } = {}
 ): SpecEditResult & { additions: EnhanceAddition[] } {
+  // If user entered a concrete checklist request (color/resize/remove/multi-part/impossible),
+  // obey every item strictly and verify before/after without touching unasked parts!
+  if (options.focus?.trim()) {
+    const parsed = parseEnhanceChecklist(options.focus);
+    const hasSpecificOp = parsed.requirements.some(
+      (r) =>
+        r.kind === "set_color" ||
+        r.kind === "scale_axis" ||
+        r.kind === "resize_feature" ||
+        r.kind === "remove_feature" ||
+        r.kind === "wheel_size" ||
+        r.kind === "ride_height" ||
+        r.kind === "impossible"
+    );
+    if (hasSpecificOp || parsed.needsClarification) {
+      const checked = executeEnhanceChecklist(spec, options.focus);
+      const diff = diffDesignSpecs(spec, checked.spec);
+      return {
+        ok: true,
+        spec: checked.spec,
+        diff: { ...diff, summaryLines: [checked.summary, ...diff.summaryLines] },
+        changed: checked.changed,
+        noFurtherImprovements: !checked.changed && !checked.needsClarification,
+        summary: checked.summary,
+        additions: [],
+      };
+    }
+  }
+
   const brief = buildBriefFromIdea(spec.title || spec.summary || "project");
   const family =
     spec.family && spec.family !== "freeform"
