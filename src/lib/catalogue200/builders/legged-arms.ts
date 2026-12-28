@@ -14,7 +14,7 @@ export function buildCatalogueLeggedSpec(entry: CatalogueEntry): DesignSpec {
   const parts: SpecPart[] = [
     { id: "mcu", libraryKey: entry.controller, sku: null, label: entry.controller === "esp32_devkit" ? "ESP32 Controller" : "Arduino Nano", role: "controller", size: [52, 12, 28], position: [0, bodyY + 14, 0], rotation: [0, 0, 0], notes: "" },
     { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [0, bodyY - 2, 0], rotation: [0, 0, 0], notes: "" },
-    { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-bodyLen * 0.25, bodyY + 12, bodyWid * 0.28], rotation: [0, 0, 0], notes: "" },
+    { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-bodyLen * 0.25, bodyY + 12, bodyWid * 0.28], rotation: [0, 0, 0], notes: "" },
   ];
   const shapes: FreeformShape[] = [
     { id: "body_shell", kind: "box", label: `${entry.displayName} Body`, group: "body", materialRole: "body", colorToken: entry.colorToken, position: [0, bodyY, 0], rotation: [0, 0, 0], size: [bodyLen, Number(p.bodyH ?? 34), bodyWid] },
@@ -82,14 +82,14 @@ export function buildCatalogueArmHandSpec(entry: CatalogueEntry): DesignSpec {
     parts.push(
       { id: "mcu", libraryKey: entry.controller, sku: null, label: "Arduino Nano", role: "controller", size: [45, 10, 18], position: [-130, 52, 0], rotation: [0, 0, 0], notes: "" },
       { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [-110, 16, 0], rotation: [0, 0, 0], notes: "" },
-      { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-148, 24, 22], rotation: [0, 0, 0], notes: "" }
+      { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-148, 24, 22], rotation: [0, 0, 0], notes: "" }
     );
   } else {
     parts.push(
       { id: "base", libraryKey: "cylinder", sku: null, label: "Arm Base", role: "structure", generic: true, size: [Number(p.baseDia ?? 100), 18, Number(p.baseDia ?? 100)], position: [0, 9, 0], rotation: [0, 0, 0], notes: "" },
       { id: "mcu", libraryKey: entry.controller, sku: null, label: "Controller Board", role: "controller", size: [52, 12, 28], position: [-88, 10, 0], rotation: [0, 0, 0], notes: "" },
       { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [-88, 12, 40], rotation: [0, 0, 0], notes: "" },
-      { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-122, 12, 20], rotation: [0, 0, 0], notes: "" }
+      { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-122, 12, 20], rotation: [0, 0, 0], notes: "" }
     );
     for (let j = 0; j < Math.min(6, dof); j++) {
       parts.push({ id: `servo_${j + 1}`, libraryKey: "sg90_servo", sku: null, label: `Joint ${j + 1} Servo`, role: "actuator", size: [26, 22, 11], position: [j * 18, 28 + j * 22, 0], rotation: [0, 0, 0], notes: "" });

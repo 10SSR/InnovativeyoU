@@ -103,7 +103,7 @@ export function buildCatalogueTrackedSpec(entry: CatalogueEntry): DesignSpec {
     { id: "motor_l", libraryKey: "n20_motor", sku: null, label: "Left Track Motor", role: "actuator", size: [34, 14, 14], position: [-hullLen * 0.25, hullBaseY + 12, -hullWid * 0.3], rotation: [0, 90, 0], notes: "" },
     { id: "motor_r", libraryKey: "n20_motor", sku: null, label: "Right Track Motor", role: "actuator", size: [34, 14, 14], position: [-hullLen * 0.25, hullBaseY + 12, hullWid * 0.3], rotation: [0, 90, 0], notes: "" },
     { id: "driver", libraryKey: "l298n", sku: null, label: "L298N Track Driver", role: "driver", size: [43, 24, 43], position: [-hullLen * 0.12, hullBaseY + 16, 0], rotation: [0, 0, 0], notes: "" },
-    { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-hullLen * 0.3, hullBaseY + 12, hullWid * 0.22], rotation: [0, 0, 0], notes: "" },
+    { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-hullLen * 0.3, hullBaseY + 12, hullWid * 0.22], rotation: [0, 0, 0], notes: "" },
     { id: "mcu", libraryKey: entry.controller, sku: null, label: entry.controller === "esp32_devkit" ? "ESP32 Controller" : "Arduino Uno Controller", role: "controller", size: [52, 12, 28], position: [hullLen * 0.16, hullBaseY + 12, 0], rotation: [0, 0, 0], notes: "" },
     { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [0, hullBaseY + 15, 0], rotation: [0, 0, 0], notes: "" },
   ];

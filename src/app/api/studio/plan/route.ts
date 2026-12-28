@@ -10,6 +10,8 @@ import {
 } from "@/lib/studio/planner";
 import { attachVerifiedSkusToSpec } from "@/lib/studio/catalogue-lookup";
 import { enhanceDesignSpec, reviseDesignSpecDeterministically } from "@/lib/studio/spec-editor";
+import { executeEnhanceChecklist } from "@/lib/studio/enhance";
+import { buildCatalogueDesign, matchIdeaToCatalogue } from "@/lib/catalogue200";
 import { hasGeminiApiKey } from "@/lib/ai/gemini-balancer";
 import { recordStudioErrorTrace } from "@/lib/studio/planner-traces";
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
@@ -55,6 +57,55 @@ export async function POST(request: Request) {
         { error: limit.reason, referenceId: refId, code: "RATE_LIMITED" },
         { status: limit.status ?? 429 }
       );
+    }
+
+    // Catalogue-first matching for new ideas (zero AI cost on good/partial matches!)
+    if (!parsed.data.currentSpec && !parsed.data.upgradeFromSpec && !parsed.data.revisionMessage && !parsed.data.imageBase64) {
+      const catMatch = matchIdeaToCatalogue(parsed.data.idea);
+      if (catMatch.kind === "good" && catMatch.entry) {
+        const built = buildCatalogueDesign(catMatch.entry);
+        const { spec, catalogueByKey } = await attachVerifiedSkusToSpec(built.spec);
+        return NextResponse.json({
+          spec,
+          catalogueByKey,
+          catalogueMatchId: catMatch.entry.id,
+          ladderStep: "catalogue_exact",
+          fallbackUsed: false,
+          saved: false,
+          provenance: {
+            rung: "archetype",
+            reasons: ["catalogue_match"],
+            model: "catalogue-200",
+            latencyMs: 1,
+            attempts: 0,
+            requestId: catMatch.entry.id,
+            cacheHit: true,
+          },
+        });
+      }
+      if (catMatch.kind === "partial" && catMatch.entry && !hasGeminiApiKey()) {
+        const built = buildCatalogueDesign(catMatch.entry);
+        const tweaked = executeEnhanceChecklist(built.spec, catMatch.residualDiff);
+        const { spec, catalogueByKey } = await attachVerifiedSkusToSpec(tweaked.spec);
+        return NextResponse.json({
+          spec,
+          catalogueByKey,
+          catalogueMatchId: catMatch.entry.id,
+          summary: tweaked.summary,
+          ladderStep: "catalogue_partial",
+          fallbackUsed: false,
+          saved: false,
+          provenance: {
+            rung: "archetype",
+            reasons: ["catalogue_partial_match"],
+            model: "catalogue-200",
+            latencyMs: 2,
+            attempts: 0,
+            requestId: catMatch.entry.id,
+            cacheHit: true,
+          },
+        });
+      }
     }
 
     // Real Enhance / Chat revision endpoint path when currentSpec is provided

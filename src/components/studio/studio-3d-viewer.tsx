@@ -1103,8 +1103,8 @@ export function Studio3DViewer({
         data-testid="studio-3d-status-banner"
         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
           report?.status === "ready"
-            ? "border-green-500/30 bg-green-500/10 text-green-300"
-            : "border-amber-500/30 bg-amber-500/10 text-amber-200"
+            ? "border-green-500/40 bg-green-500/10 text-green-800 dark:text-green-300"
+            : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
         }`}
       >
         <div className="flex items-center gap-2">

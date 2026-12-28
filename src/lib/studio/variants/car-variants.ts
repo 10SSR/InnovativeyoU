@@ -145,7 +145,7 @@ function buildCarSpecFromParams(p: CarVariantParams, brief: DesignBrief): {
     },
     {
       id: "power_switch",
-      libraryKey: "toggle_switch",
+      libraryKey: "box",
       sku: null,
       label: "Power Switch",
       role: "power",

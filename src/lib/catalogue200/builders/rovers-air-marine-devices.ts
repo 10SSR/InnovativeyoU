@@ -16,7 +16,7 @@ export function buildCatalogueRoverSpec(entry: CatalogueEntry): DesignSpec {
     { id: "motor_l", libraryKey: "n20_motor", sku: null, label: "Left Drive Motor", role: "actuator", size: [34, 14, 14], position: [-18, isTwoWheel ? 30 : 22, -wid * 0.35], rotation: [0, 0, 0], notes: "" },
     { id: "motor_r", libraryKey: "n20_motor", sku: null, label: "Right Drive Motor", role: "actuator", size: [34, 14, 14], position: [-18, isTwoWheel ? 30 : 22, wid * 0.35], rotation: [0, 0, 0], notes: "" },
     { id: "driver", libraryKey: "l298n", sku: null, label: "L298N Motor Driver", role: "driver", size: [43, 24, 43], position: [-28, isTwoWheel ? 48 : 42, 0], rotation: [0, 0, 0], notes: "" },
-    { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-len * 0.38, isTwoWheel ? 44 : 38, wid * 0.32], rotation: [0, 0, 0], notes: "" },
+    { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-len * 0.38, isTwoWheel ? 44 : 38, wid * 0.32], rotation: [0, 0, 0], notes: "" },
     { id: "mcu", libraryKey: entry.controller, sku: null, label: entry.controller === "esp32_devkit" ? "ESP32 Controller" : "Arduino Uno", role: "controller", size: [52, 12, 28], position: [24, isTwoWheel ? 46 : 38, 0], rotation: [0, 0, 0], notes: "" },
     { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [0, isTwoWheel ? 56 : 42, 0], rotation: [0, 0, 0], notes: "" },
   ];
@@ -79,7 +79,7 @@ export function buildCatalogueAircraftSpec(entry: CatalogueEntry): DesignSpec {
         { id: "mcu", libraryKey: entry.controller, sku: null, label: "Flight Computer", role: "controller", size: [32, 8, 28], position: [0, h * 0.55, 0], rotation: [0, 0, 0], notes: "" },
         { id: "imu", libraryKey: "mpu6050", sku: null, label: "IMU Sensor", role: "sensor", size: [21, 5, 16], position: [0, h * 0.65, 0], rotation: [0, 0, 0], notes: "" },
         { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery", role: "power", size: [44, 18, 20], position: [0, h * 0.35, 0], rotation: [0, 0, 0], notes: "" },
-        { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Arm Switch", role: "power", generic: true, size: [12, 10, 10], position: [dia * 0.35, h * 0.4, 0], rotation: [0, 0, 0], notes: "" },
+        { id: "power_switch", libraryKey: "box", sku: null, label: "Arm Switch", role: "power", generic: true, size: [12, 10, 10], position: [dia * 0.35, h * 0.4, 0], rotation: [0, 0, 0], notes: "" },
       ],
       connections: [{ from: "battery", to: "power_switch", type: "wire", note: "" }],
       animations: [],
@@ -173,7 +173,7 @@ export function buildCatalogueDeviceSpec(entry: CatalogueEntry): DesignSpec {
     { id: "mcu", libraryKey: entry.controller, sku: null, label: entry.controller === "esp32_devkit" ? "ESP32 DevKit" : "Arduino Uno", role: "controller", size: [52, 12, 28], position: [0, 14, 0], rotation: [0, 0, 0], notes: "" },
     { id: "sensor", libraryKey: "hc_sr04", sku: null, label: String(p.sensorLabel ?? "Primary Sensor"), role: "sensor", size: [40, 18, 14], position: [w * 0.35, h * 0.6, 0], rotation: [0, 90, 0], notes: "" },
     { id: "battery", libraryKey: "holder_18650", sku: null, label: "18650 Battery Pack", role: "power", size: [76, 21, 22], position: [-10, 18, -14], rotation: [0, 0, 0], notes: "" },
-    { id: "power_switch", libraryKey: "toggle_switch", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-w * 0.36, 22, d * 0.34], rotation: [0, 0, 0], notes: "" },
+    { id: "power_switch", libraryKey: "box", sku: null, label: "Power Switch", role: "power", generic: true, size: [14, 12, 10], position: [-w * 0.36, 22, d * 0.34], rotation: [0, 0, 0], notes: "" },
   ];
   if (hasServo) {
     parts.push({ id: "servo_1", libraryKey: "sg90_servo", sku: null, label: "Actuator Servo", role: "actuator", size: [26, 22, 11], position: [0, h + 10, 0], rotation: [0, 0, 0], notes: "" });
