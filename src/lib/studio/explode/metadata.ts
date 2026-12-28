@@ -55,20 +55,31 @@ export function classifySpecPart(part: SpecPart): {
   const k = `${part.libraryKey} ${part.label} ${part.role}`.toLowerCase();
 
   if (/propeller|\bprop\b/.test(k)) return { group: "propulsion", layer: "mechanical" };
-  if (/motor_brushless|brushless|thruster|pusher/.test(k)) return { group: "propulsion", layer: "mechanical" };
-  if (/wheel|axle|track|gear|n20|dc_motor|hub/.test(k)) return { group: "drivetrain", layer: "mechanical" };
-  if (/battery|lipo|18650|cell|power_bank|strap|psu/.test(k)) return { group: "power", layer: "electronics" };
+  if (/wheel|axle|track|hub/.test(k) && !/motor|servo|driver|esc|battery|sensor|switch|mcu|esp32|arduino/.test(k)) {
+    return { group: "drivetrain", layer: "mechanical" };
+  }
   if (/landing|skid|foot|stand/.test(k)) return { group: "landing", layer: "mechanical" };
-  if (/camera|gimbal|ultrasonic|hc-?sr04|lidar|sensor|gps|radar|ir_/.test(k)) return { group: "payload", layer: "electronics" };
-  if (/frame|chassis|plate|arm|beam|bracket|joint|base|link|palm|rib|strut/.test(k)) return { group: "frame", layer: "mechanical" };
+  if (/frame|chassis|plate|arm|beam|bracket|joint|base|link|palm|rib|strut/.test(k) && !/controller|driver|battery|motor|servo|sensor|switch/.test(k)) {
+    return { group: "frame", layer: "mechanical" };
+  }
   if (/wire|cable|harness|connector|xt60/.test(k)) return { group: "electronics", layer: "wiring" };
-  if (/fc|flight_controller|esc|arduino|esp32|pico|receiver|mcu|pcb|driver|l298|tb6612|board|imu|mpu|oled|servo|buzzer/.test(k)) {
+  if (/battery|lipo|18650|cell|power_bank|strap|psu/.test(k)) return { group: "power", layer: "electronics" };
+  if (/camera|gimbal|ultrasonic|hc-?sr04|lidar|sensor|gps|radar|ir_|dht|bme|mq2|rfid|ldr|pir|soil/.test(k)) {
+    return { group: "payload", layer: "electronics" };
+  }
+  // ALL powered actuators (motors, brushless motors, servos) belong to electronics + wiring view!
+  if (/motor_brushless|brushless|n20|dc_motor|bo_motor|geared\s*motor|servo|sg90|mg996|motor|pump|thruster|pusher/.test(k)) {
+    return { group: "drivetrain", layer: "electronics" };
+  }
+  if (/fc|flight_controller|esc|arduino|esp32|pico|receiver|mcu|pcb|driver|l298|tb6612|board|imu|mpu|oled|lcd|buzzer|switch|toggle|rocker|buck|regulator|relay|led/.test(k)) {
     return { group: "electronics", layer: "electronics" };
   }
   if (part.role === "structure") return { group: "frame", layer: "mechanical" };
   if (part.role === "power") return { group: "power", layer: "electronics" };
   if (part.role === "sensor") return { group: "payload", layer: "electronics" };
-  if (part.role === "actuator") return { group: "drivetrain", layer: "mechanical" };
+  if (part.role === "controller" || part.role === "driver" || part.role === "actuator") {
+    return { group: "electronics", layer: "electronics" };
+  }
   return { group: "electronics", layer: "electronics" };
 }
 

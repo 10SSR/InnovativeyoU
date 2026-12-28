@@ -16,6 +16,7 @@ function buildAircraft(brief: DesignBrief): DesignSpec {
     { id: "rx", libraryKey: "receiver", sku: null, label: "Radio Receiver", role: "controller", size: [18, 4, 12], position: [-28, 68, 0], rotation: [0, 0, 0], notes: "" },
     { id: "servo_ail", libraryKey: "sg90_servo", sku: null, label: "Aileron Servo", role: "actuator", size: [26, 22, 10], position: [12, 74, 62], rotation: [0, 0, 0], notes: "" },
     { id: "motor", libraryKey: "motor_brushless", sku: null, label: isJet ? "EDF Ducted Fan" : "Nose Motor", role: "actuator", size: [28, 28, 28], position: [isJet ? -40 : fuseLen * 0.48, 68, 0], rotation: [0, 0, 90], notes: "" },
+    { id: "esc", libraryKey: "esc_single", sku: null, label: "Brushless ESC", role: "driver", size: [34, 8, 18], position: [isJet ? -10 : fuseLen * 0.34, 68, 0], rotation: [0, 0, 0], notes: "Speed controller between battery and brushless motor." },
   ];
   const connections: SpecConnection[] = [
     { from: "battery", to: "fc", type: "wire", note: "XT60 power" },

@@ -8,6 +8,7 @@ import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import {
   AlertTriangle,
+  Cable,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -57,6 +58,13 @@ import {
   type PlacedLabel,
   type RawLabelCandidate,
 } from "@/lib/studio/explode";
+import {
+  buildCheckedNetlist,
+  getPartElectricalProfile,
+  getTerminalWorldOffset,
+  type NetlistWire,
+} from "@/lib/studio/electronics";
+import { WiringPanel } from "./wiring-panel";
 import { formatINR } from "@/lib/utils/format";
 import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 
@@ -144,6 +152,7 @@ export function Studio3DViewer({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const builtRef = useRef<DirectBuiltScene | null>(null);
   const leaderGroupRef = useRef<THREE.Group | null>(null);
+  const wireGroupRef = useRef<THREE.Group | null>(null);
   const clipPlaneRef = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, -1, 0), 5000));
   const userDraggingRef = useRef(false);
   const pendingAutoFrameRef = useRef(false);
@@ -165,6 +174,8 @@ export function Studio3DViewer({
   const [exploded, setExploded] = useState(0);
   const [explodeGroup, setExplodeGroup] = useState<AssemblyGroup | "all">("all");
   const [showLeaderLines, setShowLeaderLines] = useState(true);
+  const [wiringMode, setWiringMode] = useState(false);
+  const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [hideMode, setHideMode] = useState(false);
   const [exportScope, setExportScope] = useState<"all" | "visible">("all");
   const [sectionAxis, setSectionAxis] = useState<"off" | "x" | "y" | "z">("off");
@@ -177,6 +188,24 @@ export function Studio3DViewer({
   const [buildTimeMs, setBuildTimeMs] = useState<number>(0);
 
   const assemblyMeta = useMemo(() => buildAssemblyMetadata(spec), [spec]);
+  const netlist = useMemo(() => buildCheckedNetlist(spec), [spec]);
+  const selectedWire = useMemo(
+    () => netlist.wires.find((w) => w.id === selectedWireId) ?? null,
+    [netlist, selectedWireId]
+  );
+  const wiringModeRef = useRef(wiringMode);
+  const selectedWireIdRef = useRef(selectedWireId);
+  const selectedPartIdRef2 = useRef(selectedPartId);
+  useEffect(() => {
+    wiringModeRef.current = wiringMode;
+    pendingAutoFrameRef.current = true;
+  }, [wiringMode]);
+  useEffect(() => {
+    selectedWireIdRef.current = selectedWireId;
+  }, [selectedWireId]);
+  useEffect(() => {
+    selectedPartIdRef2.current = selectedPartId;
+  }, [selectedPartId]);
   const availableGroups = useMemo(() => {
     const s = new Set<AssemblyGroup>();
     for (const m of assemblyMeta.values()) s.add(m.group);
@@ -289,6 +318,12 @@ export function Studio3DViewer({
     leaderGroup.name = "explode-leader-lines";
     scene.add(leaderGroup);
     leaderGroupRef.current = leaderGroup;
+
+    // 3D terminal-to-terminal routed cables group
+    const wireGroup = new THREE.Group();
+    wireGroup.name = "netlist-wires";
+    scene.add(wireGroup);
+    wireGroupRef.current = wireGroup;
 
     const bounds = built.report.bounds;
     const center = new THREE.Vector3(...bounds.center);
@@ -422,6 +457,11 @@ export function Studio3DViewer({
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       const cam = cameraRef.current ?? persp;
       raycaster.setFromCamera(pointer, cam);
+      const wireHits = raycaster.intersectObjects(wireGroup.children, true);
+      const firstWire = wireHits.find((h) => h.object instanceof THREE.Mesh && h.object.visible);
+      if (firstWire && !hideModeRef.current && firstWire.object.userData?.wireId) {
+        return firstWire;
+      }
       const hits = raycaster.intersectObjects(built.rootGroup.children, true);
       return hits.find((h) => h.object instanceof THREE.Mesh && isObjectEffectivelyVisible(h.object)) ?? null;
     };
@@ -462,6 +502,11 @@ export function Studio3DViewer({
           setMeasureDistanceMm(null);
           return [pt];
         });
+        return;
+      }
+
+      if (hit.object?.userData?.wireId && !hideModeRef.current) {
+        setSelectedWireId(String(hit.object.userData.wireId));
         return;
       }
 
@@ -523,6 +568,95 @@ export function Studio3DViewer({
       }
     };
 
+    const disposeWires = () => {
+      while (wireGroup.children.length > 0) {
+        const child = wireGroup.children.pop()!;
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose();
+          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          else child.material.dispose();
+        }
+      }
+    };
+
+    const specPartById = new Map(spec.parts.map((p) => [p.id, p]));
+    const electronicIds = new Set(netlist.electronicPartIds);
+
+    // Precompute flat Wiring view layout positions (spread neatly on y = 16 grid)
+    const wiringPositions = new Map<string, THREE.Vector3>();
+    const eList = Array.from(electronicIds);
+    const wCols = Math.max(2, Math.min(4, Math.ceil(Math.sqrt(Math.max(1, eList.length)))));
+    eList.forEach((pid, idx) => {
+      const col = idx % wCols;
+      const row = Math.floor(idx / wCols);
+      const x = (col - (wCols - 1) / 2) * 98;
+      const z = (row - Math.floor((eList.length - 1) / wCols) / 2) * 84;
+      wiringPositions.set(pid, new THREE.Vector3(x, 16, z));
+    });
+
+    const rebuild3DWires = () => {
+      disposeWires();
+      const selW = selectedWireIdRef.current;
+      const selP = selectedPartIdRef2.current;
+      for (const w of netlist.wires) {
+        const fromObj = built.partObjects.get(w.fromPartId);
+        const toObj = built.partObjects.get(w.toPartId);
+        if (!fromObj || !toObj || !fromObj.visible || !toObj.visible) continue;
+        const fromPart = specPartById.get(w.fromPartId);
+        const toPart = specPartById.get(w.toPartId);
+        if (!fromPart || !toPart) continue;
+
+        const fp = getPartElectricalProfile(fromPart.libraryKey, fromPart.label, fromPart.role);
+        const tp = getPartElectricalProfile(toPart.libraryKey, toPart.label, toPart.role);
+        const ft = fp.terminals.find((t) => t.name === w.fromTerminal) ?? fp.terminals[0];
+        const tt = tp.terminals.find((t) => t.name === w.toTerminal) ?? tp.terminals[0];
+        const fOff = ft ? getTerminalWorldOffset(fromPart.size, ft) : [0, 4, 0];
+        const tOff = tt ? getTerminalWorldOffset(toPart.size, tt) : [0, 4, 0];
+
+        const p0 = new THREE.Vector3(
+          fromObj.position.x + fOff[0],
+          fromObj.position.y + fOff[1],
+          fromObj.position.z + fOff[2]
+        );
+        const p3 = new THREE.Vector3(
+          toObj.position.x + tOff[0],
+          toObj.position.y + tOff[1],
+          toObj.position.z + tOff[2]
+        );
+        const arch = wiringModeRef.current ? 18 : 22;
+        const p1 = new THREE.Vector3(
+          p0.x + (p3.x - p0.x) * 0.25,
+          Math.max(p0.y, p3.y) + arch,
+          p0.z + (p3.z - p0.z) * 0.25
+        );
+        const p2 = new THREE.Vector3(
+          p0.x + (p3.x - p0.x) * 0.75,
+          Math.max(p0.y, p3.y) + arch,
+          p0.z + (p3.z - p0.z) * 0.75
+        );
+        const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+        const highlighted =
+          selW === w.id ||
+          (selP != null && (w.fromPartId === selP || w.toPartId === selP));
+        const dimmed = (selW != null || selP != null) && !highlighted;
+        const radius = highlighted ? 1.85 : 1.1;
+        const tubeGeo = new THREE.TubeGeometry(curve, 16, radius, 6, false);
+        const colorHex = w.signalType === "ground" ? "#64748b" : w.colorHex;
+        const mat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          emissive: highlighted ? colorHex : "#000000",
+          emissiveIntensity: highlighted ? 0.55 : 0,
+          roughness: 0.45,
+          transparent: dimmed,
+          opacity: dimmed ? 0.22 : 0.96,
+        });
+        const mesh = new THREE.Mesh(tubeGeo, mat);
+        mesh.userData.wireId = w.id;
+        mesh.userData.partId = w.fromPartId;
+        wireGroup.add(mesh);
+      }
+    };
+
     let rafId = 0;
     let t = 0;
     let lastTime = performance.now();
@@ -538,41 +672,54 @@ export function Studio3DViewer({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Apply assembly-aware explosion plan cleanly
+      // Apply assembly-aware explosion plan OR flat Wiring view layout
       const expPct = explodedRef.current;
       const expGrp = explodeGroupRef.current;
       const showLeaders = showLeaderLinesRef.current;
-      const explodeSig = `${expPct}|${expGrp}|${showLeaders ? 1 : 0}`;
+      const isWiring = wiringModeRef.current;
+      const explodeSig = `${expPct}|${expGrp}|${showLeaders ? 1 : 0}|${isWiring ? 1 : 0}|${selectedWireIdRef.current ?? ""}|${selectedPartIdRef2.current ?? ""}`;
       const planChanged = explodeSig !== lastExplodeSig;
 
       if (planChanged) {
         lastExplodeSig = explodeSig;
-        const plan = computeExplosionPlan(spec, explodableItems, expPct, {
-          activeGroups: expGrp === "all" ? "all" : [expGrp],
-          metadata: assemblyMeta,
-        });
-
         disposeLeaderLines();
-        for (const [partId, obj] of built.partObjects.entries()) {
-          const res = plan.results.get(partId);
-          if (!res) continue;
-          obj.position.set(res.targetPos[0], res.targetPos[1], res.targetPos[2]);
 
-          // Build dashed leader line from assembled basePos to current exploded targetPos
-          if (showLeaders && expPct > 0 && obj.visible) {
-            const dist = Math.hypot(res.offset[0], res.offset[1], res.offset[2]);
-            if (dist > 3) {
-              const pts = [
-                new THREE.Vector3(res.basePos[0], res.basePos[1], res.basePos[2]),
-                new THREE.Vector3(res.targetPos[0], res.targetPos[1], res.targetPos[2]),
-              ];
-              const lGeo = new THREE.BufferGeometry().setFromPoints(pts);
-              const line = new THREE.Line(lGeo, leaderMat);
-              line.computeLineDistances();
-              leaderGroup.add(line);
+        if (isWiring) {
+          for (const [partId, obj] of built.partObjects.entries()) {
+            const wPos = wiringPositions.get(partId);
+            if (wPos) {
+              obj.position.copy(wPos);
+            }
+          }
+        } else {
+          const plan = computeExplosionPlan(spec, explodableItems, expPct, {
+            activeGroups: expGrp === "all" ? "all" : [expGrp],
+            metadata: assemblyMeta,
+          });
+          for (const [partId, obj] of built.partObjects.entries()) {
+            const res = plan.results.get(partId);
+            if (!res) continue;
+            obj.position.set(res.targetPos[0], res.targetPos[1], res.targetPos[2]);
+
+            // Build dashed leader line from assembled basePos to current exploded targetPos
+            if (showLeaders && expPct > 0 && obj.visible) {
+              const dist = Math.hypot(res.offset[0], res.offset[1], res.offset[2]);
+              if (dist > 3) {
+                const pts = [
+                  new THREE.Vector3(res.basePos[0], res.basePos[1], res.basePos[2]),
+                  new THREE.Vector3(res.targetPos[0], res.targetPos[1], res.targetPos[2]),
+                ];
+                const lGeo = new THREE.BufferGeometry().setFromPoints(pts);
+                const line = new THREE.Line(lGeo, leaderMat);
+                line.computeLineDistances();
+                leaderGroup.add(line);
+              }
             }
           }
         }
+
+        // Rebuild terminal-to-terminal 3D cables so they follow Explode, Hide, Wiring & Highlight!
+        rebuild3DWires();
       }
 
       // Smooth auto-frame when Explode changes (never while user is dragging)
@@ -792,34 +939,46 @@ export function Studio3DViewer({
     return () => window.removeEventListener("keydown", onKey);
   }, [onUndoHide, onRedoHide]);
 
-  const applyQuickView = (kind: "electronics" | "mechanical" | "xray" | "reset") => {
+  const applyQuickView = (kind: "electronics" | "mechanical" | "wiring" | "xray" | "reset") => {
     if (kind === "reset") {
       setDisplayMode("shaded-edges");
       setExploded(0);
       setExplodeGroup("all");
       setSectionAxis("off");
       setHideMode(false);
+      setWiringMode(false);
+      setSelectedWireId(null);
       onShowAllHidden?.();
       setPresetView("iso");
       return;
     }
     if (kind === "xray") {
+      setWiringMode(false);
       setDisplayMode((m) => (m === "x-ray" ? "shaded-edges" : "x-ray"));
       return;
     }
     const built = builtRef.current;
     if (!built || !onSetHiddenPartIds) return;
     const toHide: string[] = [];
+    const eSet = new Set(netlist.electronicPartIds);
     for (const partId of built.partObjects.keys()) {
-      const meta = assemblyMeta.get(partId.replace(/_(L|R|\d+)$/, "")) ?? assemblyMeta.get(partId);
+      // Exact ID lookup FIRST (fixes numeric suffix stripping bug like servo_1 / motor_1!)
+      const meta = assemblyMeta.get(partId) ?? assemblyMeta.get(partId.replace(/_(L|R|\d+)$/, ""));
       const layer = meta?.layer ?? "body";
-      if (kind === "electronics") {
-        if (layer !== "electronics" && layer !== "wiring") toHide.push(partId);
+      if (kind === "electronics" || kind === "wiring") {
+        if (!eSet.has(partId) && layer !== "electronics" && layer !== "wiring") {
+          toHide.push(partId);
+        }
       } else if (kind === "mechanical") {
         if (layer !== "mechanical") toHide.push(partId);
       }
     }
+    setWiringMode(kind === "wiring");
+    if (kind === "wiring") {
+      setExploded(0);
+    }
     onSetHiddenPartIds(toHide);
+    pendingAutoFrameRef.current = true;
   };
 
   const fileBase = spec.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "concept";
@@ -933,6 +1092,9 @@ export function Studio3DViewer({
       data-display-mode={displayMode}
       data-projection={projection}
       data-hide-mode={hideMode ? "on" : "off"}
+      data-wiring-mode={wiringMode ? "on" : "off"}
+      data-wire-count={netlist.wires.length}
+      data-electronic-count={netlist.electronicPartIds.length}
       data-playing={playing ? "true" : "false"}
       data-section-axis={sectionAxis}
     >
@@ -1161,6 +1323,17 @@ export function Studio3DViewer({
           </button>
           <button
             type="button"
+            data-testid="studio-3d-quick-wiring"
+            data-feature-id="studio.3d.quick-wiring"
+            onClick={() => applyQuickView("wiring")}
+            className={`inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
+              wiringMode ? "border-primary bg-primary/15 text-foreground" : "border-border hover:bg-muted/10"
+            }`}
+          >
+            <Cable className="h-3 w-3" /> Wiring view
+          </button>
+          <button
+            type="button"
             data-testid="studio-3d-quick-mechanical"
             data-feature-id="studio.3d.quick-mechanical"
             onClick={() => applyQuickView("mechanical")}
@@ -1354,6 +1527,20 @@ export function Studio3DViewer({
             </div>
           )}
 
+          {selectedWire && (
+            <div
+              data-testid="studio-3d-wire-card"
+              className="absolute bottom-10 left-3 rounded-xl border border-primary/40 bg-surface/95 px-3 py-2 text-xs shadow backdrop-blur"
+            >
+              <span
+                className="mr-2 inline-block h-2 w-2 rounded-full"
+                style={{ backgroundColor: selectedWire.signalType === "ground" ? "#94a3b8" : selectedWire.colorHex }}
+              />
+              <strong className="font-mono">{selectedWire.label}</strong>
+              <span className="ml-2 text-muted capitalize">{selectedWire.signalType} · {selectedWire.voltageV} V</span>
+            </div>
+          )}
+
           <div className="pointer-events-none absolute bottom-2 left-3 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-[10px] text-muted">
             {CONCEPT_MODEL_LABEL}
           </div>
@@ -1457,6 +1644,13 @@ export function Studio3DViewer({
           </button>
         </div>
       </div>
+
+      <WiringPanel
+        spec={spec}
+        netlist={netlist}
+        selectedWireId={selectedWireId}
+        onSelectWire={(w: NetlistWire | null) => setSelectedWireId(w?.id ?? null)}
+      />
 
       {code && (
         <div>

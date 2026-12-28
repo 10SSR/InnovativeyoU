@@ -132,6 +132,29 @@ function buildCarSpecFromParams(p: CarVariantParams, brief: DesignBrief): {
       rotation: [0, 0, 0],
       notes: "",
     },
+    {
+      id: "driver",
+      libraryKey: "l298n",
+      sku: null,
+      label: "L298N Motor Driver",
+      role: "driver",
+      size: [43, 24, 43],
+      position: [-wbHalf * 0.24, rh + 15, 0],
+      rotation: [0, 0, 0],
+      notes: "Dual H-bridge so motors never draw current from the MCU.",
+    },
+    {
+      id: "power_switch",
+      libraryKey: "toggle_switch",
+      sku: null,
+      label: "Power Switch",
+      role: "power",
+      generic: true,
+      size: [14, 12, 10],
+      position: [-wbHalf * 0.72, rh + 10, wid * 0.24],
+      rotation: [0, 0, 0],
+      notes: "Inline battery cutoff switch.",
+    },
   ];
 
   // Freeform body shapes layer (original silhouette, zero brand logos!)

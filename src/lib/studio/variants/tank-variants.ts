@@ -104,6 +104,18 @@ function buildTankSpec(cfg: TankVariantConfig, brief: DesignBrief): DesignSpec {
       rotation: [0, 0, 0],
       notes: "Centered low inside hull for stability.",
     },
+    {
+      id: "power_switch",
+      libraryKey: "toggle_switch",
+      sku: null,
+      label: "Power Switch",
+      role: "power",
+      generic: true,
+      size: [14, 12, 10],
+      position: [-halfLen * 0.62, hullBaseY + 14, cfg.hullWid * 0.22],
+      rotation: [0, 0, 0],
+      notes: "Inline battery cutoff switch.",
+    },
   ];
 
   const connections: SpecConnection[] = [
