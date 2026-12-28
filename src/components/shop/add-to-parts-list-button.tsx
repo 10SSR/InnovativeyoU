@@ -37,7 +37,7 @@ export function AddToPartsListButton({
       data-testid="add-to-parts-list"
       className={
         className ||
-        `inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary font-semibold text-primary-foreground transition hover:opacity-90 ${
+        `inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary font-semibold text-primary-fg transition hover:opacity-90 ${
           compact ? "px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm"
         }`
       }

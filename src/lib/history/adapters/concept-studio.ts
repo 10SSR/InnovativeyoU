@@ -3,6 +3,12 @@ import type { DesignSpec } from "@/lib/studio/spec-schema";
 import type { StudioProjectDoc, StudioVersionDoc } from "@/lib/studio/storage";
 import { makeStudioIsoThumbnail } from "./thumbnails";
 
+export interface ConceptStudioViewState {
+  hiddenPartIds?: string[];
+  xRay?: boolean;
+  labelMode?: "all" | "selected" | "off";
+}
+
 export interface ConceptStudioHistoryState {
   project: StudioProjectDoc;
   versions: StudioVersionDoc[];
@@ -13,6 +19,7 @@ export interface ConceptStudioHistoryState {
   archetypeId?: string;
   archParams?: Record<string, number>;
   selectedVariant?: string | null;
+  viewState?: ConceptStudioViewState;
 }
 
 export interface ConceptStudioHistoryPayload {
@@ -25,6 +32,7 @@ export interface ConceptStudioHistoryPayload {
   archetypeId?: string;
   archParams?: Record<string, number>;
   selectedVariant?: string | null;
+  viewState?: ConceptStudioViewState;
 }
 
 export const conceptStudioAdapter: HistoryAdapter<
@@ -64,6 +72,7 @@ export const conceptStudioAdapter: HistoryAdapter<
     archetypeId: state.archetypeId,
     archParams: state.archParams,
     selectedVariant: state.selectedVariant,
+    viewState: state.viewState,
   }),
   restore: (payload) => payload,
   migrate: (old, fromVersion) => {
@@ -83,6 +92,7 @@ export const conceptStudioAdapter: HistoryAdapter<
           archetypeId: p.archetypeId,
           archParams: p.archParams,
           selectedVariant: p.selectedVariant ?? p.versions[0]?.spec.variant ?? null,
+          viewState: p.viewState,
         };
       }
     }

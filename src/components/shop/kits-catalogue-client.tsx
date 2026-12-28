@@ -116,19 +116,21 @@ export function KitsCatalogueClient({
             <option value="pro">Pro</option>
           </select>
 
-          <select
-            aria-label="Budget"
-            value={maxBudgetPaise ?? ""}
-            onChange={(e) =>
-              setMaxBudgetPaise(e.target.value ? Number(e.target.value) : undefined)
-            }
-            className="h-9 rounded-xl border border-border bg-bg px-3 text-xs text-text"
-          >
-            <option value="">Any Budget</option>
-            <option value="100000">Under ₹1,000</option>
-            <option value="250000">Under ₹2,500</option>
-            <option value="500000">Under ₹5,000</option>
-          </select>
+          {isShopLive && (
+            <select
+              aria-label="Budget"
+              value={maxBudgetPaise ?? ""}
+              onChange={(e) =>
+                setMaxBudgetPaise(e.target.value ? Number(e.target.value) : undefined)
+              }
+              className="h-9 rounded-xl border border-border bg-bg px-3 text-xs text-text"
+            >
+              <option value="">Any Budget</option>
+              <option value="100000">Under ₹1,000</option>
+              <option value="250000">Under ₹2,500</option>
+              <option value="500000">Under ₹5,000</option>
+            </select>
+          )}
 
           <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
             <input

@@ -8,6 +8,15 @@ const DEMO_VIDEO_URL = process.env.NEXT_PUBLIC_DEMO_VIDEO_URL;
 export function Hero({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const [videoOpen, setVideoOpen] = useState(false);
 
+  useEffect(() => {
+    if (!videoOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVideoOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [videoOpen]);
+
   if (variant === "mobile") {
     return (
       <>
@@ -92,15 +101,6 @@ export function Hero({ variant = "desktop" }: { variant?: "desktop" | "mobile" }
       </>
     );
   }
-
-  useEffect(() => {
-    if (!videoOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setVideoOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [videoOpen]);
 
   return (
     <>

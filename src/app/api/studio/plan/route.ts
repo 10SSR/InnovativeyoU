@@ -8,6 +8,9 @@ import {
   PlannerValidationError,
   runPlannerAI,
 } from "@/lib/studio/planner";
+import { attachVerifiedSkusToSpec } from "@/lib/studio/catalogue-lookup";
+import { enhanceDesignSpec, reviseDesignSpecDeterministically } from "@/lib/studio/spec-editor";
+import { hasGeminiApiKey } from "@/lib/ai/gemini-balancer";
 import { recordStudioErrorTrace } from "@/lib/studio/planner-traces";
 import { StudioBusyError, StudioUnavailableError } from "@/lib/studio/gemini-utils";
 
@@ -15,6 +18,8 @@ const planRequestSchema = z.object({
   idea: z.string().trim().min(1, "Describe your project idea first").max(1200),
   simplify: z.boolean().optional(),
   upgradeFromSpec: z.boolean().optional(),
+  enhanceFocus: z.string().trim().max(400).optional(),
+  revisionMessage: z.string().trim().min(2).max(1200).optional(),
   currentSpec: z.unknown().optional(),
   imageBase64: z.string().max(3_000_000).optional(),
   imageMimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
@@ -52,10 +57,35 @@ export async function POST(request: Request) {
       );
     }
 
+    // Real Enhance / Chat revision endpoint path when currentSpec is provided
+    if (parsed.data.currentSpec && (parsed.data.upgradeFromSpec || parsed.data.revisionMessage)) {
+      const currentSpec = parsed.data.currentSpec as import("@/lib/studio/spec-schema").DesignSpec;
+      if (!hasGeminiApiKey()) {
+        const edited = parsed.data.upgradeFromSpec
+          ? enhanceDesignSpec(currentSpec, { focus: parsed.data.enhanceFocus })
+          : reviseDesignSpecDeterministically(currentSpec, parsed.data.revisionMessage ?? "");
+        const { spec, catalogueByKey } = await attachVerifiedSkusToSpec(edited.spec);
+        return NextResponse.json({
+          spec,
+          catalogueByKey,
+          diff: edited.diff,
+          changed: edited.changed,
+          noFurtherImprovements: Boolean(edited.noFurtherImprovements),
+          cannotDoReason: edited.cannotDoReason,
+          summary: edited.summary,
+          additions: "additions" in edited ? edited.additions : [],
+          ladderStep: edited.changed ? "designer_critic" : "no_change",
+          fallbackUsed: true,
+          saved: false,
+        });
+      }
+    }
+
     const result = await runPlannerAI({
       idea: parsed.data.idea,
       simplify: parsed.data.simplify,
       upgradeFromSpec: parsed.data.upgradeFromSpec,
+      revisionRequest: parsed.data.enhanceFocus || parsed.data.revisionMessage,
       currentSpec: parsed.data.upgradeFromSpec
         ? (parsed.data.currentSpec as import("@/lib/studio/spec-schema").DesignSpec | undefined)
         : undefined,

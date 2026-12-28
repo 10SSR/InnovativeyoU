@@ -4,11 +4,13 @@ import type { DesignSpec } from "../spec-schema";
 import { CAR_VARIANTS } from "./car-variants";
 import { DRONE_VARIANTS } from "./drone-variants";
 import { MECHANICAL_VARIANTS } from "./mechanical-variants";
+import { TANK_VARIANTS } from "./tank-variants";
 import type { VariantDescriptor } from "./types";
 
 export const ALL_VARIANTS: VariantDescriptor[] = [
   ...CAR_VARIANTS,
   ...DRONE_VARIANTS,
+  ...TANK_VARIANTS,
   ...MECHANICAL_VARIANTS,
 ];
 

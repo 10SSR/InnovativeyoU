@@ -158,7 +158,14 @@ export function AssistantPanel({
 
   const endRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const msgCounter = useRef(0);
+
+  const stopStreaming = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+  };
 
   useEffect(() => {
     onConversationChange?.(conversationId);
@@ -487,7 +494,11 @@ export function AssistantPanel({
 
   const buildProjectBrief = (msg: ChatMessage): string => {
     const prodLines = (msg.products ?? [])
-      .map((p) => `- ${p.name} (SKU: ${p.sku}, INR ${Math.round(p.price_paise / 100)})`)
+      .map((p) =>
+        isShopLive && (p.price_paise ?? 0) > 0
+          ? `- ${p.name} (SKU: ${p.sku}, INR ${Math.round(p.price_paise / 100)})`
+          : `- ${p.name} (SKU: ${p.sku})`
+      )
       .join("\n");
     const body = msg.content.slice(0, 1400);
     return prodLines ? `${body}\n\nRecommended Catalogue Parts:\n${prodLines}` : body;
@@ -570,11 +581,14 @@ export function AssistantPanel({
     ]);
     setInput("");
     setStreaming(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           message: text,
           history,
@@ -678,9 +692,20 @@ export function AssistantPanel({
           }
         }
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId && !m.content
+              ? { ...m, content: "Stopped generating." }
+              : m
+          )
+        );
+        return;
+      }
       toast("Connection error", { type: "error" });
     } finally {
+      abortRef.current = null;
       setStreaming(false);
     }
   };
@@ -1412,14 +1437,28 @@ export function AssistantPanel({
             disabled={streaming || guestGateReached}
             className="h-10 flex-1 rounded-xl border border-border bg-bg px-3.5 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai disabled:opacity-60"
           />
-          <Button
-            type="submit"
-            variant="ai"
-            disabled={streaming || guestGateReached || !input.trim()}
-          >
-            <Send className="h-4 w-4" />
-            {streaming ? "..." : "Send"}
-          </Button>
+          {streaming ? (
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="ai-stop-btn"
+              data-feature-id="ask-iu.stop"
+              onClick={stopStreaming}
+            >
+              Stop
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              variant="ai"
+              data-testid="ai-send-btn"
+              data-feature-id="ask-iu.send"
+              disabled={guestGateReached || !input.trim()}
+            >
+              <Send className="h-4 w-4" />
+              Send
+            </Button>
+          )}
         </form>
       </div>
 

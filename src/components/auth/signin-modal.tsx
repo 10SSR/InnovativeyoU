@@ -52,7 +52,7 @@ export function SignInModal({
   // Focus first input on open, restore focus on close, trap focus & handle Esc
   useEffect(() => {
     if (!open) return;
-    setError(null);
+    queueMicrotask(() => setError(null));
     const prevActive = document.activeElement as HTMLElement | null;
     requestAnimationFrame(() => {
       emailRef.current?.focus();

@@ -18,6 +18,7 @@ import {
 } from "@/lib/studio/drawing-engine-3d";
 import { CONCEPT_DRAWING_LABEL } from "@/lib/studio/config";
 import type { DesignSpec } from "@/lib/studio/spec-schema";
+import { toast } from "@/components/ui/toast";
 
 interface DrawingSheetProps {
   spec: DesignSpec;
@@ -113,45 +114,59 @@ export function StudioDrawingSheet({
   };
 
   const handleExportPdf = async () => {
-    const { jsPDF } = await import("jspdf");
-    const light = renderGeometryDrawing(spec, {
-      version,
-      dateLabel,
-      theme: "light",
-      sheetSize,
-      scalePreset,
-      showDimensions,
-      showHiddenLines,
-      showCenterLines,
-      showBalloons,
-      selectedPartId: null,
-    });
-    const svgBlob = new Blob([light.svg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 2400;
-      canvas.height = sheetSize === "A3" ? 1646 : 1693;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const pngData = canvas.toDataURL("image/png");
-        const doc = new jsPDF({
-          orientation: "landscape",
-          unit: "mm",
-          format: sheetSize.toLowerCase() as "a3" | "a4",
-        });
-        const wMm = sheetSize === "A3" ? 408 : 285;
-        const hMm = sheetSize === "A3" ? 280 : 195;
-        doc.addImage(pngData, "PNG", 6, 6, wMm, hMm);
-        doc.save(`${fileBase}.pdf`);
-      }
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+    try {
+      const { jsPDF } = await import("jspdf");
+      const light = renderGeometryDrawing(spec, {
+        version,
+        dateLabel,
+        theme: "light",
+        sheetSize,
+        scalePreset,
+        showDimensions,
+        showHiddenLines,
+        showCenterLines,
+        showBalloons,
+        selectedPartId: null,
+      });
+      const svgBlob = new Blob([light.svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = 2400;
+          canvas.height = sheetSize === "A3" ? 1646 : 1693;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvas unavailable");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          // Compressed JPEG keeps single-page drawing PDFs ~350 KB instead of ~12 MB
+          const jpegData = canvas.toDataURL("image/jpeg", 0.92);
+          const doc = new jsPDF({
+            orientation: "landscape",
+            unit: "mm",
+            format: sheetSize.toLowerCase() as "a3" | "a4",
+          });
+          const wMm = sheetSize === "A3" ? 408 : 285;
+          const hMm = sheetSize === "A3" ? 280 : 195;
+          doc.addImage(jpegData, "JPEG", 6, 6, wMm, hMm);
+          doc.save(`${fileBase}.pdf`);
+          toast(`Exported ${fileBase}.pdf`, { type: "success" });
+        } catch {
+          toast("Could not export PDF drawing. Try SVG or DXF instead.", { type: "error" });
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        toast("Could not render drawing image for PDF export. Try SVG or DXF.", { type: "error" });
+      };
+      img.src = url;
+    } catch {
+      toast("Could not export PDF drawing right now.", { type: "error" });
+    }
   };
 
   const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -172,6 +187,7 @@ export function StudioDrawingSheet({
           <select
             aria-label="Sheet size"
             data-testid="studio-drawing-sheet-size"
+            data-feature-id="studio.drawing.sheet-size"
             value={sheetSize}
             onChange={(e) => setSheetSize(e.target.value as SheetSize)}
             className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
@@ -182,6 +198,7 @@ export function StudioDrawingSheet({
           <select
             aria-label="Drawing scale"
             data-testid="studio-drawing-scale"
+            data-feature-id="studio.drawing.scale"
             value={scalePreset}
             onChange={(e) => setScalePreset(e.target.value as ScalePreset)}
             className="rounded-full border border-border bg-background px-2.5 py-1 text-xs"
@@ -195,6 +212,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-toggle-dimensions"
+            data-feature-id="studio.drawing.dims"
             onClick={() => setShowDimensions((v) => !v)}
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border ${
               showDimensions ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
@@ -205,6 +223,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-toggle-hidden"
+            data-feature-id="studio.drawing.hidden"
             onClick={() => setShowHiddenLines((v) => !v)}
             className={`rounded-full px-2.5 py-1 border ${
               showHiddenLines ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
@@ -215,6 +234,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-toggle-center"
+            data-feature-id="studio.drawing.center"
             onClick={() => setShowCenterLines((v) => !v)}
             className={`rounded-full px-2.5 py-1 border ${
               showCenterLines ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
@@ -225,6 +245,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-toggle-balloons"
+            data-feature-id="studio.drawing.balloons"
             onClick={() => setShowBalloons((v) => !v)}
             className={`rounded-full px-2.5 py-1 border ${
               showBalloons ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
@@ -239,6 +260,7 @@ export function StudioDrawingSheet({
             type="button"
             aria-label="Zoom out"
             data-testid="studio-drawing-zoom-out"
+            data-feature-id="studio.drawing.zoom-out"
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))}
             className="rounded-full border border-border p-1.5 hover:bg-muted/10"
           >
@@ -249,6 +271,7 @@ export function StudioDrawingSheet({
             type="button"
             aria-label="Zoom in"
             data-testid="studio-drawing-zoom-in"
+            data-feature-id="studio.drawing.zoom-in"
             onClick={() => setZoom((z) => Math.min(2.8, Number((z + 0.15).toFixed(2))))}
             className="rounded-full border border-border p-1.5 hover:bg-muted/10"
           >
@@ -258,6 +281,7 @@ export function StudioDrawingSheet({
             type="button"
             aria-label="Reset view"
             data-testid="studio-drawing-reset"
+            data-feature-id="studio.drawing.reset"
             onClick={() => {
               setZoom(1);
               setPan({ x: 0, y: 0 });
@@ -269,6 +293,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-export-svg"
+            data-feature-id="studio.drawing.export-svg"
             onClick={handleExportSvg}
             className="ml-1 inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
           >
@@ -277,6 +302,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-export-dxf"
+            data-feature-id="studio.drawing.export-dxf"
             onClick={handleExportDxf}
             className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
           >
@@ -285,6 +311,7 @@ export function StudioDrawingSheet({
           <button
             type="button"
             data-testid="studio-drawing-export-pdf"
+            data-feature-id="studio.drawing.export-pdf"
             onClick={handleExportPdf}
             className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 hover:bg-muted/10"
           >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import {
   useColorScheme,
@@ -46,12 +46,8 @@ export function ThemeSwitch({
   className?: string;
 }) {
   const { colorScheme, setColorScheme } = useColorScheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const activeScheme: ColorSchemePreference = mounted ? colorScheme : "system";
 

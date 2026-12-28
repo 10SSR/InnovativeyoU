@@ -1,0 +1,239 @@
+[
+  {
+    "idea": "tank",
+    "before": {
+      "family": "tank_rover",
+      "variant": "tank_treaded",
+      "title": "tank",
+      "parts": [
+        "chassis: Armored Deck (chassis_plate)",
+        "mcu: Arduino Uno Controller (arduino_uno)",
+        "driver: L298N Motor Driver (l298n)",
+        "battery: 18650 Battery Pack (holder_18650)",
+        "sensor: HC-SR04 Obstacle Sensor (hc_sr04)",
+        "wheel_f_l: Wheel wheel_f_l (wheel)",
+        "wheel_f_r: Wheel wheel_f_r (wheel)",
+        "wheel_r_l: Wheel wheel_r_l (wheel)",
+        "wheel_r_r: Wheel wheel_r_r (wheel)"
+      ],
+      "shapes": [
+        "hull: Sloped Tank Hull [body] @ y=48",
+        "track_pod: Tracked Side Pod [drive] @ y=24",
+        "turret: Rotating Turret Dome [turret] @ y=82",
+        "barrel: Sensor Mast / Cannon Tube [turret] @ y=82"
+      ]
+    },
+    "enhanceSteps": [
+      {
+        "step": 1,
+        "changed": true,
+        "summary": "Added 2 side cooling vents, added rear spoiler wing & pylons (3 new shapes)",
+        "addedShapes": [
+          "enh_vent_dma_vent: Side Cooling Vent [aero] @ y=75",
+          "enh_spoiler_dma_wing: Rear Wing Blade [aero] @ y=158",
+          "enh_spoiler_dma_pylon: Wing Pylon [aero] @ y=146"
+        ]
+      },
+      {
+        "step": 2,
+        "changed": true,
+        "summary": "Added roof air scoop, added front LED light bar (2 new shapes)",
+        "addedShapes": [
+          "enh_scoop_e7y_scoop: Roof Air Scoop [aero] @ y=170",
+          "enh_light_bar_e7y_lbar: LED Light Bar [lights] @ y=67"
+        ]
+      }
+    ],
+    "finalShapesCount": 9
+  },
+  {
+    "idea": "battle tank",
+    "before": {
+      "family": "tank_rover",
+      "variant": "tank_treaded",
+      "title": "battle tank",
+      "parts": [
+        "chassis: Armored Deck (chassis_plate)",
+        "mcu: Arduino Uno Controller (arduino_uno)",
+        "driver: L298N Motor Driver (l298n)",
+        "battery: 18650 Battery Pack (holder_18650)",
+        "sensor: HC-SR04 Obstacle Sensor (hc_sr04)",
+        "wheel_f_l: Wheel wheel_f_l (wheel)",
+        "wheel_f_r: Wheel wheel_f_r (wheel)",
+        "wheel_r_l: Wheel wheel_r_l (wheel)",
+        "wheel_r_r: Wheel wheel_r_r (wheel)"
+      ],
+      "shapes": [
+        "hull: Sloped Tank Hull [body] @ y=48",
+        "track_pod: Tracked Side Pod [drive] @ y=24",
+        "turret: Rotating Turret Dome [turret] @ y=82",
+        "barrel: Sensor Mast / Cannon Tube [turret] @ y=82"
+      ]
+    },
+    "enhanceSteps": [
+      {
+        "step": 1,
+        "changed": true,
+        "summary": "Added 2 side cooling vents, added rear spoiler wing & pylons (3 new shapes)",
+        "addedShapes": [
+          "enh_vent_fbv_vent: Side Cooling Vent [aero] @ y=75",
+          "enh_spoiler_fbv_wing: Rear Wing Blade [aero] @ y=158",
+          "enh_spoiler_fbv_pylon: Wing Pylon [aero] @ y=146"
+        ]
+      },
+      {
+        "step": 2,
+        "changed": true,
+        "summary": "Added roof air scoop, added front LED light bar (2 new shapes)",
+        "addedShapes": [
+          "enh_scoop_fuy_scoop: Roof Air Scoop [aero] @ y=170",
+          "enh_light_bar_fuy_lbar: LED Light Bar [lights] @ y=67"
+        ]
+      }
+    ],
+    "finalShapesCount": 9
+  },
+  {
+    "idea": "RC tank",
+    "before": {
+      "family": "tank_rover",
+      "variant": "tank_treaded",
+      "title": "RC tank",
+      "parts": [
+        "chassis: Armored Deck (chassis_plate)",
+        "mcu: Arduino Uno Controller (arduino_uno)",
+        "driver: L298N Motor Driver (l298n)",
+        "battery: 18650 Battery Pack (holder_18650)",
+        "sensor: HC-SR04 Obstacle Sensor (hc_sr04)",
+        "wheel_f_l: Wheel wheel_f_l (wheel)",
+        "wheel_f_r: Wheel wheel_f_r (wheel)",
+        "wheel_r_l: Wheel wheel_r_l (wheel)",
+        "wheel_r_r: Wheel wheel_r_r (wheel)"
+      ],
+      "shapes": [
+        "hull: Sloped Tank Hull [body] @ y=48",
+        "track_pod: Tracked Side Pod [drive] @ y=24",
+        "turret: Rotating Turret Dome [turret] @ y=82",
+        "barrel: Sensor Mast / Cannon Tube [turret] @ y=82"
+      ]
+    },
+    "enhanceSteps": [
+      {
+        "step": 1,
+        "changed": true,
+        "summary": "Added 2 side cooling vents, added rear spoiler wing & pylons (3 new shapes)",
+        "addedShapes": [
+          "enh_vent_h7z_vent: Side Cooling Vent [aero] @ y=75",
+          "enh_spoiler_h7z_wing: Rear Wing Blade [aero] @ y=158",
+          "enh_spoiler_h7z_pylon: Wing Pylon [aero] @ y=146"
+        ]
+      },
+      {
+        "step": 2,
+        "changed": true,
+        "summary": "Added roof air scoop, added front LED light bar (2 new shapes)",
+        "addedShapes": [
+          "enh_scoop_iti_scoop: Roof Air Scoop [aero] @ y=170",
+          "enh_light_bar_iti_lbar: LED Light Bar [lights] @ y=67"
+        ]
+      }
+    ],
+    "finalShapesCount": 9
+  },
+  {
+    "idea": "drone",
+    "before": {
+      "family": "drone",
+      "variant": "true_x_quad",
+      "title": "drone",
+      "parts": [
+        "esc: 4-in-1 ESC Stack (esc_4in1)",
+        "fc: Flight Controller (flight_controller_board)",
+        "battery: 4S LiPo Battery (battery_lipo)",
+        "rx: Radio Receiver (receiver)",
+        "motor_1: Motor 1 (CW) (motor_brushless)",
+        "prop_1: Prop 1 (CW) (propeller)",
+        "motor_2: Motor 2 (CCW) (motor_brushless)",
+        "prop_2: Prop 2 (CCW) (propeller)",
+        "motor_3: Motor 3 (CW) (motor_brushless)",
+        "prop_3: Prop 3 (CW) (propeller)",
+        "motor_4: Motor 4 (CCW) (motor_brushless)",
+        "prop_4: Prop 4 (CCW) (propeller)"
+      ],
+      "shapes": [
+        "top_plate: Upper Carbon Plate [frame] @ y=46",
+        "bot_plate: Lower Carbon Plate [frame] @ y=23",
+        "arm_1: Carbon Arm 1 [frame] @ y=26",
+        "arm_2: Carbon Arm 2 [frame] @ y=26",
+        "arm_3: Carbon Arm 3 [frame] @ y=26",
+        "arm_4: Carbon Arm 4 [frame] @ y=26"
+      ]
+    },
+    "enhanceSteps": [
+      {
+        "step": 1,
+        "changed": true,
+        "summary": "Added protective guard ring, added telemetry antenna (2 new shapes)",
+        "addedShapes": [
+          "enh_guard_kxt_guard: Protective Guard Ring [protection] @ y=77",
+          "enh_antenna_kxt_ant: Telemetry Antenna [electronics] @ y=103"
+        ]
+      },
+      {
+        "step": 2,
+        "changed": true,
+        "summary": "Added navigation LED bar, added aerodynamic electronics canopy (2 new shapes)",
+        "addedShapes": [
+          "enh_light_bar_ln3_lbar: LED Light Bar [lights] @ y=53",
+          "enh_canopy_ln3_canopy: Cockpit Canopy [cabin] @ y=136"
+        ]
+      }
+    ],
+    "finalShapesCount": 10
+  },
+  {
+    "idea": "RC car",
+    "before": {
+      "family": "car",
+      "variant": "rc_classic",
+      "title": "RC car",
+      "parts": [
+        "chassis: Main Chassis Floor (chassis_plate)",
+        "wheel_fl: Front-Left Wheel (wheel)",
+        "wheel_fr: Front-Right Wheel (wheel)",
+        "wheel_rl: Rear-Left Wheel (wheel)",
+        "wheel_rr: Rear-Right Wheel (wheel)",
+        "motor: Drive Motor (n20_motor)",
+        "mcu: ESP32 Receiver / Controller (esp32_devkit)",
+        "battery: 18650 Battery Pack (holder_18650)"
+      ],
+      "shapes": [
+        "body_shell: Classic RC Touring Car Body Profile [body] @ y=16",
+        "cabin_glass: Cabin Greenhouse [cabin] @ y=43",
+        "ex_spoiler_wing: Rear Wing Blade [aero] @ y=68",
+        "ex_spoiler_pylon: Wing Pylon [aero] @ y=56"
+      ]
+    },
+    "enhanceSteps": [
+      {
+        "step": 1,
+        "changed": true,
+        "summary": "Added 2 side cooling vents, added roof air scoop (2 new shapes)",
+        "addedShapes": [
+          "enh_vent_mzu_vent: Side Cooling Vent [aero] @ y=39",
+          "enh_scoop_mzu_scoop: Roof Air Scoop [aero] @ y=80"
+        ]
+      },
+      {
+        "step": 2,
+        "changed": true,
+        "summary": "Added front LED light bar, added side aero skirts (2 new shapes)",
+        "addedShapes": [
+          "enh_light_bar_nm4_lbar: LED Light Bar [lights] @ y=37",
+          "enh_skirt_nm4_skirt: Side Aero Skirt [aero] @ y=14"
+        ]
+      }
+    ],
+    "finalShapesCount": 8
+  }
+]

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import { useCartStore } from "@/stores/cart-store";
@@ -46,7 +46,7 @@ export function SiteHeader() {
   const signinTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<"products" | "resources" | "account" | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -75,10 +75,6 @@ export function SiteHeader() {
   const searchAbortRef = useRef<AbortController | null>(null);
   const indexCacheRef = useRef<SearchIndexPayload | null>(null);
   const engineCacheRef = useRef<MiniSearch<SearchIndexItem> | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Auth subscription + automatic server __session cookie sync when client is signed in
   const syncedUidRef = useRef<string | null>(null);
@@ -148,9 +144,11 @@ export function SiteHeader() {
 
   // Close menus on route change
   useEffect(() => {
-    setOpenDropdown(null);
-    setMobileOpen(false);
-    setSearchOpen(false);
+    queueMicrotask(() => {
+      setOpenDropdown(null);
+      setMobileOpen(false);
+      setSearchOpen(false);
+    });
   }, [pathname]);
 
   // Outside click & Escape handling for dropdowns and search
@@ -193,11 +191,13 @@ export function SiteHeader() {
     const trimmed = sanitizeSearchQuery(query);
     if (trimmed.length < 2) {
       searchAbortRef.current?.abort();
-      setSearchResults(EMPTY_SEARCH_RESULTS);
-      setSearchError(null);
-      setSearchLoading(false);
-      setSearchOpen(false);
-      setActiveRowIndex(-1);
+      queueMicrotask(() => {
+        setSearchResults(EMPTY_SEARCH_RESULTS);
+        setSearchError(null);
+        setSearchLoading(false);
+        setSearchOpen(false);
+        setActiveRowIndex(-1);
+      });
       return;
     }
 

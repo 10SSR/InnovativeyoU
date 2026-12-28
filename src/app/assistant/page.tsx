@@ -34,7 +34,7 @@ export default function AssistantPage(props: {
   searchParams: Promise<{ q?: string; prompt?: string; product?: string; projectId?: string; conversationId?: string }>;
 }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-4">
+    <div data-theme="ai" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-4">
       <div>
         <h1 className="font-heading text-3xl font-bold">Ask InnovativeyoU AI</h1>
         <p className="text-sm text-muted">

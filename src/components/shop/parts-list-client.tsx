@@ -60,7 +60,9 @@ export function PartsListClient() {
   useEffect(() => {
     if (isReadOnlyShared || !user || synced) return;
     let cancelled = false;
-    setSyncing(true);
+    queueMicrotask(() => {
+      if (!cancelled) setSyncing(true);
+    });
     fetch("/api/parts-list")
       .then(async (res) => {
         if (!res.ok) return;
@@ -192,7 +194,7 @@ export function PartsListClient() {
               type="button"
               onClick={() => setShowNotify((v) => !v)}
               data-testid="parts-list-notify"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-fg hover:opacity-90"
             >
               <Bell className="h-3.5 w-3.5" />
               Notify me for these parts
@@ -245,7 +247,7 @@ export function PartsListClient() {
           <div className="mt-5 flex justify-center gap-3">
             <Link
               href="/shop"
-              className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:opacity-90"
             >
               Browse parts
             </Link>

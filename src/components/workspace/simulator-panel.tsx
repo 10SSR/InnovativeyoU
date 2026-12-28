@@ -97,7 +97,7 @@ export function SimulatorPanel({
   };
 
   useEffect(() => {
-    initRunner(hexText);
+    queueMicrotask(() => initRunner(hexText));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hexText, board]);
 

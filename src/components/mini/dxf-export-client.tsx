@@ -88,10 +88,18 @@ export function DxfExportClient() {
 
   const buildDxf = () => {
     const lines: string[] = [
+      "0", "SECTION", "2", "HEADER",
+      "9", "$INSUNITS", "70", "4",
+      "0", "ENDSEC",
+      "0", "SECTION", "2", "TABLES",
+      "0", "TABLE", "2", "LAYER", "70", "1",
+      "0", "LAYER", "2", "0", "70", "0", "62", "7", "6", "CONTINUOUS",
+      "0", "ENDTAB",
+      "0", "ENDSEC",
       "0", "SECTION", "2", "ENTITIES",
       "0", "LINE", "8", "0", "10", "0", "20", "0", "11", String(effW), "21", "0",
       "0", "LINE", "8", "0", "10", String(effW), "20", "0", "11", String(effW), "21", String(effH),
-      "0", "LINE", "8", "0", "10", String(effW), "20", "0", "11", "0", "21", String(effH),
+      "0", "LINE", "8", "0", "10", String(effW), "20", String(effH), "11", "0", "21", String(effH),
       "0", "LINE", "8", "0", "10", "0", "20", String(effH), "11", "0", "21", "0",
     ];
     for (const [cx, cy] of holes) {

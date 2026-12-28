@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
-  Box,
   CheckCircle2,
   History,
   MessageSquare,
@@ -46,7 +45,10 @@ import { useHistory } from "@/hooks/use-history";
 import {
   conceptStudioAdapter,
   type ConceptStudioHistoryState,
+  type ConceptStudioViewState,
 } from "@/lib/history/adapters/concept-studio";
+import type { LabelMode } from "@/lib/studio/explode";
+import { getEnhanceSuggestionsForFamily } from "@/lib/studio/variants/extras";
 import type { HistoryItemMeta } from "@/lib/history/types";
 
 const Studio3DViewer = dynamic(
@@ -68,11 +70,13 @@ interface StudioProjectClientProps {
   initialVersions: StudioVersionDoc[];
   initialBuilds: StudioBuildDoc[];
   initialCatalogueByKey: Record<string, CatalogueMatch | null>;
+  isAdmin?: boolean;
   initialTabState?: {
     activeVersionNum?: number;
     mainMode?: "drawing" | "3d";
     leftTab?: "parts" | "tree" | "params";
     mobileTab?: "drawing" | "parts" | "chat" | "3d";
+    viewState?: ConceptStudioViewState;
   };
 }
 
@@ -81,6 +85,7 @@ export function StudioProjectClient({
   initialVersions,
   initialBuilds,
   initialCatalogueByKey,
+  isAdmin = false,
   initialTabState,
 }: StudioProjectClientProps) {
   const router = useRouter();
@@ -95,7 +100,15 @@ export function StudioProjectClient({
       initialProject.currentVersion
   );
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
-  const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(() => new Set());
+  const [hiddenPartIds, setHiddenPartIds] = useState<Set<string>>(
+    () => new Set(initialTabState?.viewState?.hiddenPartIds ?? [])
+  );
+  const [hidePast, setHidePast] = useState<string[][]>([]);
+  const [hideFuture, setHideFuture] = useState<string[][]>([]);
+  const [viewXRay, setViewXRay] = useState<boolean>(Boolean(initialTabState?.viewState?.xRay));
+  const [viewLabelMode, setViewLabelMode] = useState<LabelMode | undefined>(
+    initialTabState?.viewState?.labelMode
+  );
   const [isolatedPartId, setIsolatedPartId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"parts" | "tree" | "params">(
     initialTabState?.leftTab ?? "parts"
@@ -136,13 +149,55 @@ export function StudioProjectClient({
     }
   };
 
+  const commitHiddenPartIds = (nextIds: Iterable<string>) => {
+    const prevSnapshot = Array.from(hiddenPartIds);
+    const nextSet = new Set(nextIds);
+    const nextSnapshot = Array.from(nextSet);
+    if (
+      prevSnapshot.length === nextSnapshot.length &&
+      prevSnapshot.every((id) => nextSet.has(id))
+    ) {
+      return;
+    }
+    setHidePast((p) => [...p.slice(-49), prevSnapshot]);
+    setHideFuture([]);
+    setHiddenPartIds(nextSet);
+  };
+
   const handleToggleHidePart = (partId: string) => {
-    setHiddenPartIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(partId)) next.delete(partId);
-      else next.add(partId);
-      return next;
+    const next = new Set(hiddenPartIds);
+    if (next.has(partId)) next.delete(partId);
+    else next.add(partId);
+    commitHiddenPartIds(next);
+  };
+
+  const handleSetHiddenPartIds = (ids: string[]) => {
+    commitHiddenPartIds(ids);
+  };
+
+  const handleUndoHide = () => {
+    setHidePast((past) => {
+      if (past.length === 0) return past;
+      const previous = past[past.length - 1]!;
+      setHideFuture((f) => [Array.from(hiddenPartIds), ...f.slice(0, 49)]);
+      setHiddenPartIds(new Set(previous));
+      return past.slice(0, -1);
     });
+  };
+
+  const handleRedoHide = () => {
+    setHideFuture((future) => {
+      if (future.length === 0) return future;
+      const next = future[0]!;
+      setHidePast((p) => [...p.slice(-49), Array.from(hiddenPartIds)]);
+      setHiddenPartIds(new Set(next));
+      return future.slice(1);
+    });
+  };
+
+  const handleShowAllHidden = () => {
+    setIsolatedPartId(null);
+    commitHiddenPartIds([]);
   };
 
   const handleToggleIsolatePart = (partId: string) => {
@@ -199,11 +254,10 @@ export function StudioProjectClient({
     {
       id: "welcome",
       role: "assistant",
-      text: "Review the 2D drawing and parts list. Tell me what to change, or click Approve and build 3D when you're ready.",
+      text: "Review the Drawing, Parts list, or 3D tab. Tell me what to change, or use Enhance with AI to add realistic family-appropriate details.",
     },
   ]);
   const [revising, setRevising] = useState(false);
-  const [approving, setApproving] = useState(false);
   const [building, setBuilding] = useState(false);
   const [buildStep, setBuildStep] = useState<BuildStepKey | null>(null);
   const [buildAttempt, setBuildAttempt] = useState(0);
@@ -218,6 +272,10 @@ export function StudioProjectClient({
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(initialProject.title);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [enhancing, setEnhancing] = useState(false);
+  const [enhanceOpen, setEnhanceOpen] = useState(false);
+  const [enhanceFocus, setEnhanceFocus] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(
     initialProject.thumbnailUrl ?? null
   );
@@ -284,13 +342,20 @@ export function StudioProjectClient({
   };
 
   const sendRevision = async (message: string, upgradeFromSpec = false) => {
-    if (!activeVersionDoc || revising) return;
+    if (!activeVersionDoc || revising || enhancing) return;
+    if (upgradeFromSpec) setEnhancing(true);
     setRevising(true);
     setError(null);
     setErrorDetails(null);
-    const labelText = upgradeFromSpec ? "Make it more detailed" : message.trim();
+    const focusTrimmed = upgradeFromSpec ? message.trim() : "";
+    const labelText = upgradeFromSpec
+      ? focusTrimmed
+        ? `Enhance with AI — ${focusTrimmed}`
+        : "Enhance with AI — add realistic family-appropriate detail"
+      : message.trim();
     setChatLog((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: labelText }]);
     setChatInput("");
+    if (upgradeFromSpec) setEnhanceOpen(false);
 
     try {
       const res = await fetch(`/api/studio/projects/${project.id}/revise`, {
@@ -299,19 +364,73 @@ export function StudioProjectClient({
         body: JSON.stringify({
           message: upgradeFromSpec ? undefined : labelText,
           upgradeFromSpec,
+          enhanceFocus: focusTrimmed || undefined,
           baseVersion: activeVersionDoc.version,
         }),
       });
-      const data = (await safeReadJson<{
+      let data = (await safeReadJson<{
         needsMoreInfo?: boolean;
         reason?: string;
         questions?: string[];
+        changed?: boolean;
+        noFurtherImprovements?: boolean;
+        cannotDoReason?: string;
+        summary?: string;
         error?: string;
         details?: string;
-        version?: StudioVersionDoc;
+        version?: StudioVersionDoc | null;
         catalogueByKey?: Record<string, CatalogueMatch | null>;
         diff?: SpecDiffSummary;
       }>(res)) ?? {};
+
+      // Graceful fallback to stateless /api/studio/plan edit engine for local/session/offline projects
+      if (!res.ok && (res.status === 401 || res.status === 404 || res.status >= 500)) {
+        const planRes = await fetch("/api/studio/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            idea: project.title || activeVersionDoc.spec.summary || "hardware concept",
+            upgradeFromSpec,
+            enhanceFocus: focusTrimmed || undefined,
+            revisionMessage: upgradeFromSpec ? undefined : labelText,
+            currentSpec: activeVersionDoc.spec,
+          }),
+        });
+        const planData = await safeReadJson<{
+          spec?: StudioVersionDoc["spec"];
+          catalogueByKey?: Record<string, CatalogueMatch | null>;
+          changed?: boolean;
+          noFurtherImprovements?: boolean;
+          cannotDoReason?: string;
+          summary?: string;
+          diff?: SpecDiffSummary;
+          error?: string;
+        }>(planRes);
+        if (planRes.ok && planData?.spec) {
+          const maxVer = versions.reduce((m, v) => Math.max(m, v.version), 0);
+          const localVer: StudioVersionDoc | null = planData.changed
+            ? {
+                version: maxVer + 1,
+                spec: planData.spec,
+                changeNote: upgradeFromSpec
+                  ? `Enhanced: ${planData.summary || "added detail"}`.slice(0, 120)
+                  : labelText.slice(0, 120),
+                createdBy: "planner",
+                createdAt: new Date().toISOString(),
+              }
+            : null;
+          data = {
+            version: localVer,
+            changed: Boolean(planData.changed),
+            noFurtherImprovements: Boolean(planData.noFurtherImprovements),
+            cannotDoReason: planData.cannotDoReason,
+            summary: planData.summary,
+            catalogueByKey: planData.catalogueByKey,
+            diff: planData.diff,
+          };
+        }
+      }
+
       if (data.needsMoreInfo && Array.isArray(data.questions)) {
         const promptText = [
           data.reason || "Tell me a bit more about that change.",
@@ -323,15 +442,35 @@ export function StudioProjectClient({
         ]);
         return;
       }
-      if (!res.ok || !data.version) {
-        const friendly = data.error || "Could not update the design spec right now. Please try again.";
-        setError(friendly);
-        setErrorDetails(typeof data.details === "string" ? data.details : null);
-        setChatLog((prev) => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: friendly }]);
+
+      if (data.changed === false || data.noFurtherImprovements || !data.version) {
+        if (!res.ok && !data.summary && !data.noFurtherImprovements && !data.cannotDoReason) {
+          const friendly =
+            data.error || "Could not update the design spec right now. Please try again.";
+          setError(friendly);
+          setErrorDetails(typeof data.details === "string" ? data.details : null);
+          setChatLog((prev) => [
+            ...prev,
+            { id: `err-${Date.now()}`, role: "assistant", text: friendly },
+          ]);
+          return;
+        }
+        const honestMsg = data.noFurtherImprovements
+          ? "No further improvements found"
+          : data.summary || "No changes were applied to the design.";
+        toast(honestMsg, { type: "info" });
+        setChatLog((prev) => [
+          ...prev,
+          { id: `nc-${Date.now()}`, role: "assistant", text: honestMsg },
+        ]);
         return;
       }
 
       const newVer = data.version;
+      const summaryText =
+        data.summary ||
+        (data.diff?.summaryLines && data.diff.summaryLines[0]) ||
+        `Saved v${newVer.version}.`;
       setVersions((prev) => [newVer, ...prev]);
       setActiveVersionNum(newVer.version);
       if (data.catalogueByKey) setCatalogueByKey(data.catalogueByKey);
@@ -341,22 +480,31 @@ export function StudioProjectClient({
         currentVersion: newVer.version,
         status: "draft",
       }));
-      setMainMode("drawing");
+      setRebuildNonce((n) => n + 1);
+      toast(
+        upgradeFromSpec
+          ? `Enhanced (v${newVer.version}): ${summaryText}`
+          : `Updated (v${newVer.version}): ${summaryText}`,
+        { type: "success" }
+      );
       setChatLog((prev) => [
         ...prev,
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          text: `Saved v${newVer.version}. Please review the updated drawing and re-approve before rebuilding 3D.`,
+          text: upgradeFromSpec
+            ? `Saved enhanced version v${newVer.version}. ${summaryText} Use Undo or Versions anytime to go back.`
+            : `Saved v${newVer.version}. ${summaryText}`,
           diff: data.diff as SpecDiffSummary,
         },
       ]);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not revise design";
+    } catch {
+      const msg = "Could not apply that change right now. Please try again.";
       setError(msg);
       setChatLog((prev) => [...prev, { id: `err-${Date.now()}`, role: "assistant", text: msg }]);
     } finally {
       setRevising(false);
+      if (upgradeFromSpec) setEnhancing(false);
     }
   };
 
@@ -438,46 +586,6 @@ export function StudioProjectClient({
     }
   };
 
-  const handleApproveAndBuild = async () => {
-    if (!activeVersionDoc || approving || building) return;
-    setApproving(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/studio/projects/${project.id}/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: activeVersionDoc.version }),
-      });
-      const data = await safeReadJson<{ project?: StudioProjectDoc; error?: string }>(res);
-      if (res.ok && data?.project) {
-        setProject(data.project);
-        setApproving(false);
-        await runBuildLoop(activeVersionDoc.version);
-        return;
-      }
-      // Graceful fallback: open direct deterministic 3D view even if cloud approval/AI build is unavailable
-      setProject((prev) => ({
-        ...prev,
-        approvedVersion: activeVersionDoc.version,
-        status: "approved",
-      }));
-      setRebuildNonce((n) => n + 1);
-      switchViewMode("3d");
-      toast("Opened interactive 3D view directly from your spec.", { type: "info" });
-    } catch {
-      setProject((prev) => ({
-        ...prev,
-        approvedVersion: activeVersionDoc.version,
-        status: "approved",
-      }));
-      setRebuildNonce((n) => n + 1);
-      switchViewMode("3d");
-      toast("Opened interactive 3D view directly from your spec.", { type: "info" });
-    } finally {
-      setApproving(false);
-    }
-  };
-
   const handleRestoreVersion = async (verNum: number) => {
     try {
       const res = await fetch(`/api/studio/projects/${project.id}`, {
@@ -516,7 +624,7 @@ export function StudioProjectClient({
   };
 
   const handleDelete = async () => {
-    if (!window.confirm("Delete this Studio project and all its versions?")) return;
+    setConfirmDeleteOpen(false);
     const res = await fetch(`/api/studio/projects/${project.id}`, { method: "DELETE" });
     if (res.ok) {
       toast("Project deleted", { type: "success" });
@@ -593,6 +701,11 @@ export function StudioProjectClient({
       archetypeId,
       archParams,
       selectedVariant: activeDoc.spec.variant ?? null,
+      viewState: {
+        hiddenPartIds: Array.from(hiddenPartIds),
+        xRay: viewXRay,
+        labelMode: viewLabelMode,
+      },
     };
     const savePayload = {
       id: project.id,
@@ -610,7 +723,19 @@ export function StudioProjectClient({
     }
     studioHistory.autosave(savePayload);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, versions, activeVersionNum, mainMode, leftTab, mobileTab, archetypeId, archParams]);
+  }, [
+    project,
+    versions,
+    activeVersionNum,
+    mainMode,
+    leftTab,
+    mobileTab,
+    archetypeId,
+    archParams,
+    hiddenPartIds,
+    viewXRay,
+    viewLabelMode,
+  ]);
 
   const handleSelectHistoryItem = async (item: HistoryItemMeta) => {
     if (item.id === project.id) return;
@@ -631,6 +756,7 @@ export function StudioProjectClient({
             mainMode: migrated.mainMode,
             leftTab: migrated.leftTab,
             mobileTab: migrated.mobileTab,
+            viewState: migrated.viewState,
             catalogueByKey: {},
           })
         );
@@ -654,36 +780,38 @@ export function StudioProjectClient({
   }
 
   return (
-    <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-4 py-6 sm:px-6 lg:flex-row lg:items-start">
-      <HistoryPanel
-        tool="concept-studio"
-        items={studioHistory.items}
-        activeId={project.id}
-        loading={studioHistory.loading}
-        errorRetrying={studioHistory.errorRetrying}
-        offlineFallback={studioHistory.offlineFallback}
-        saveStatus={studioHistory.saveStatus}
-        isGuest={studioHistory.isGuest}
-        activeCount={studioHistory.activeCount}
-        maxItems={studioHistory.maxItems}
-        limitMessage={studioHistory.limitMessage}
-        onSelect={(item) => void handleSelectHistoryItem(item)}
-        onNew={() => router.push("/workspace/studio")}
-        onRename={async (item, nextTitle) => {
-          const ok = await studioHistory.rename(item, nextTitle);
-          if (item.id === project.id) {
-            setProject((p) => ({ ...p, title: nextTitle }));
-          }
-          return ok;
-        }}
-        onTogglePin={studioHistory.togglePin}
-        onDuplicate={studioHistory.duplicate}
-        onDelete={studioHistory.softDelete}
-        onRestore={studioHistory.restore}
-        onHardDelete={studioHistory.hardDelete}
-        onRetry={() => void studioHistory.refresh()}
-        className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
-      />
+    <div className="mx-auto flex max-w-[1680px] min-w-0 flex-col gap-4 overflow-x-clip px-4 py-6 sm:px-6 lg:flex-row lg:items-start">
+      <div className={mainMode === "3d" ? "hidden 2xl:block shrink-0" : "shrink-0"}>
+        <HistoryPanel
+          tool="concept-studio"
+          items={studioHistory.items}
+          activeId={project.id}
+          loading={studioHistory.loading}
+          errorRetrying={studioHistory.errorRetrying}
+          offlineFallback={studioHistory.offlineFallback}
+          saveStatus={studioHistory.saveStatus}
+          isGuest={studioHistory.isGuest}
+          activeCount={studioHistory.activeCount}
+          maxItems={studioHistory.maxItems}
+          limitMessage={studioHistory.limitMessage}
+          onSelect={(item) => void handleSelectHistoryItem(item)}
+          onNew={() => router.push("/workspace/studio")}
+          onRename={async (item, nextTitle) => {
+            const ok = await studioHistory.rename(item, nextTitle);
+            if (item.id === project.id) {
+              setProject((p) => ({ ...p, title: nextTitle }));
+            }
+            return ok;
+          }}
+          onTogglePin={studioHistory.togglePin}
+          onDuplicate={studioHistory.duplicate}
+          onDelete={studioHistory.softDelete}
+          onRestore={studioHistory.restore}
+          onHardDelete={studioHistory.hardDelete}
+          onRetry={() => void studioHistory.refresh()}
+          className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)]"
+        />
+      </div>
       <div className="min-w-0 flex-1 space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -691,6 +819,7 @@ export function StudioProjectClient({
           <Link
             href="/workspace/studio"
             data-testid="studio-back-list"
+            data-feature-id="studio.header.back"
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface hover:bg-muted/10"
             aria-label="Back to Concept Studio"
           >
@@ -715,6 +844,7 @@ export function StudioProjectClient({
                   type="button"
                   aria-label="Rename project"
                   data-testid="studio-rename-btn"
+                  data-feature-id="studio.header.rename"
                   onClick={() => {
                     setRenameDraft(project.title);
                     setRenaming(true);
@@ -759,7 +889,7 @@ export function StudioProjectClient({
                   Starter shapes — the custom design wasn&apos;t available this time.
                 </p>
               )}
-            {process.env.NODE_ENV !== "production" && activeVersionDoc.spec.provenance && (
+            {(process.env.NODE_ENV !== "production" || isAdmin) && activeVersionDoc.spec.provenance && (
               <div
                 data-testid="studio-provenance-badge"
                 className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-muted"
@@ -784,6 +914,7 @@ export function StudioProjectClient({
           <button
             type="button"
             data-testid="studio-version-undo"
+            data-feature-id="studio.header.undo"
             disabled={!canUndo}
             onClick={() => canUndo && setActiveVersionNum(sortedVersionsDesc[activeIdx + 1]!.version)}
             className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
@@ -793,6 +924,7 @@ export function StudioProjectClient({
           <button
             type="button"
             data-testid="studio-version-redo"
+            data-feature-id="studio.header.redo"
             disabled={!canRedo}
             onClick={() => canRedo && setActiveVersionNum(sortedVersionsDesc[activeIdx - 1]!.version)}
             className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
@@ -802,17 +934,20 @@ export function StudioProjectClient({
           <button
             type="button"
             data-testid="studio-version-history-toggle"
+            data-feature-id="studio.header.versions"
             onClick={() => setShowHistory((v) => !v)}
             className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10"
           >
             <History className="h-3.5 w-3.5" /> Versions ({versions.length})
           </button>
-          {builtCode && (
+          {activeVersionDoc.spec.parts.length > 0 && (
             <button
               type="button"
               data-testid="studio-share-community"
+              data-feature-id="studio.header.share"
               disabled={sharing}
               onClick={handleShareToCommunity}
+              title="Share this concept summary and parts list to Community"
               className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10 disabled:opacity-40"
             >
               <Share2 className="h-3.5 w-3.5" /> Share
@@ -821,7 +956,9 @@ export function StudioProjectClient({
           <button
             type="button"
             data-testid="studio-delete-btn"
-            onClick={handleDelete}
+            data-feature-id="studio.header.delete"
+            onClick={() => setConfirmDeleteOpen(true)}
+            title="Delete this Studio project"
             aria-label="Delete project"
             className="inline-flex items-center justify-center rounded-full border border-border bg-surface p-1.5 text-muted hover:text-red-400"
           >
@@ -829,37 +966,126 @@ export function StudioProjectClient({
           </button>
           <button
             type="button"
-            data-testid="studio-rebuild-direct-btn"
-            onClick={() => {
-              cancelBuildRef.current = true;
-              setBuilding(false);
-              setBuildFailure(null);
-              setBuildStep(null);
-              setError(null);
-              setRebuildNonce((n) => n + 1);
-              switchViewMode("3d");
-              toast("Rebuilt 3D directly from spec", { type: "success" });
-            }}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1.5 text-xs hover:bg-muted/10"
-          >
-            <RotateCcw className="h-3.5 w-3.5" /> Rebuild 3D
-          </button>
-          <button
-            type="button"
-            data-testid="studio-approve-btn"
-            disabled={approving || building}
-            onClick={handleApproveAndBuild}
+            data-testid="studio-enhance-btn"
+            data-feature-id="studio.header.enhance-ai"
+            disabled={enhancing || revising}
+            title="Add realistic family-appropriate details and save as a new version (Undo restores the previous one)"
+            onClick={() => setEnhanceOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-fg hover:opacity-90 disabled:opacity-50"
           >
-            <Box className="h-3.5 w-3.5" />
-            {building
-              ? "Enhancing…"
-              : isApproved
-                ? "Enhance with AI"
-                : "Approve & view 3D"}
+            <Sparkles className={`h-3.5 w-3.5 ${enhancing ? "animate-pulse" : ""}`} />
+            {enhancing ? "Enhancing…" : "Enhance with AI"}
           </button>
         </div>
       </div>
+
+      {enhanceOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enhance with AI"
+          data-testid="studio-enhance-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendRevision(enhanceFocus, true);
+              setEnhanceFocus("");
+            }}
+            className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 space-y-4 shadow-xl"
+          >
+            <div className="space-y-1">
+              <h2 className="font-heading text-base font-bold">Enhance with AI</h2>
+              <p className="text-xs text-muted">
+                What should be improved? (optional) — only details suited for{" "}
+                <strong className="text-foreground capitalize">
+                  {(activeVersionDoc.spec.family ?? "this object").replace(/_/g, " ")}
+                </strong>{" "}
+                can be added.
+              </p>
+            </div>
+            <input
+              type="text"
+              data-testid="studio-enhance-input"
+              value={enhanceFocus}
+              onChange={(e) => setEnhanceFocus(e.target.value)}
+              placeholder="e.g. More armour detail, better tracks…"
+              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus:border-primary"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {getEnhanceSuggestionsForFamily(activeVersionDoc.spec.family ?? "freeform").map((chip, idx) => (
+                <button
+                  key={chip}
+                  type="button"
+                  data-testid={`studio-enhance-chip-${idx}`}
+                  onClick={() => setEnhanceFocus(chip)}
+                  className={`rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                    enhanceFocus === chip
+                      ? "border-primary bg-primary/15 text-foreground"
+                      : "border-border bg-background text-muted hover:text-foreground"
+                  }`}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="studio-enhance-cancel"
+                onClick={() => setEnhanceOpen(false)}
+                className="rounded-full border border-border px-4 py-1.5 text-xs font-medium hover:bg-muted/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                data-testid="studio-enhance-submit"
+                disabled={enhancing || revising}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-fg hover:opacity-90 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Enhance
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {confirmDeleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm project deletion"
+          data-testid="studio-delete-confirm-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 space-y-4 shadow-xl">
+            <h2 className="font-heading text-base font-bold">Delete this Studio project?</h2>
+            <p className="text-xs text-muted">
+              This will delete &ldquo;{project.title}&rdquo; and all {versions.length} saved version(s). This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                data-testid="studio-delete-cancel"
+                onClick={() => setConfirmDeleteOpen(false)}
+                className="rounded-full border border-border px-4 py-1.5 text-xs font-medium hover:bg-muted/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="studio-delete-confirm"
+                onClick={() => void handleDelete()}
+                className="rounded-full bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+              >
+                Delete project
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Real Build Progress Bar */}
       {(building || buildStep === "failed") && (
@@ -986,58 +1212,68 @@ export function StudioProjectClient({
         </div>
       )}
 
-      {/* Desktop View Mode Toggle — always clickable, URL-synced */}
-      <div className="hidden lg:flex items-center gap-2">
+      {/* Single canonical view tab strip (Drawing | 3D; Parts | Chat also appear on mobile) */}
+      <div className="flex items-center gap-1.5" data-testid="studio-view-tabs">
         <button
           type="button"
           data-testid="studio-mode-drawing"
+          data-feature-id="studio.mode.drawing"
           onClick={() => switchViewMode("drawing")}
-          className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
-            mainMode === "drawing"
+          className={`flex-1 rounded-full border px-4 py-1.5 text-xs font-medium lg:flex-none ${
+            (mobileTab === "drawing" || (mobileTab !== "parts" && mobileTab !== "chat" && mainMode === "drawing"))
               ? "border-primary bg-primary/15 text-foreground"
               : "border-border text-muted hover:text-foreground"
           }`}
         >
-          2D Drawing Sheet
+          Drawing
+        </button>
+        <button
+          type="button"
+          data-testid="studio-mobile-tab-parts"
+          onClick={() => setMobileTab("parts")}
+          className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-medium lg:hidden ${
+            mobileTab === "parts"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted"
+          }`}
+        >
+          Parts
+        </button>
+        <button
+          type="button"
+          data-testid="studio-mobile-tab-chat"
+          onClick={() => setMobileTab("chat")}
+          className={`flex-1 rounded-full border px-3 py-1.5 text-xs font-medium lg:hidden ${
+            mobileTab === "chat"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted"
+          }`}
+        >
+          Chat
         </button>
         <button
           type="button"
           data-testid="studio-mode-3d"
+          data-feature-id="studio.mode.3d"
           onClick={() => switchViewMode("3d")}
-          className={`rounded-full border px-4 py-1.5 text-xs font-medium ${
-            mainMode === "3d"
+          className={`flex-1 rounded-full border px-4 py-1.5 text-xs font-medium lg:flex-none ${
+            (mobileTab === "3d" || (mobileTab !== "parts" && mobileTab !== "chat" && mainMode === "3d"))
               ? "border-primary bg-primary/15 text-foreground"
               : "border-border text-muted hover:text-foreground"
           }`}
         >
-          Interactive 3D View
+          3D
         </button>
       </div>
 
-      {/* Mobile Tabs — always clickable */}
-      <div className="flex gap-1.5 lg:hidden" data-testid="studio-mobile-tabs">
-        {(["drawing", "parts", "chat", "3d"] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            data-testid={`studio-mobile-tab-${tab}`}
-            onClick={() => {
-              if (tab === "3d" || tab === "drawing") switchViewMode(tab);
-              else setMobileTab(tab);
-            }}
-            className={`flex-1 rounded-full border py-2 text-xs font-medium capitalize ${
-              mobileTab === tab
-                ? "border-primary bg-primary/15 text-foreground"
-                : "border-border text-muted"
-            }`}
-          >
-            {tab === "3d" ? "3D" : tab}
-          </button>
-        ))}
-      </div>
-
       {/* Main 3-column layout: Parts/Tree/Params | Drawing or 3D | Chat */}
-      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)_320px]">
+      <div
+        className={`grid gap-4 ${
+          mainMode === "3d"
+            ? "lg:grid-cols-[240px_minmax(0,1fr)_260px] xl:grid-cols-[280px_minmax(0,1fr)_280px]"
+            : "lg:grid-cols-[320px_minmax(0,1fr)_320px]"
+        }`}
+      >
         <div className={`space-y-3 ${mobileTab === "parts" ? "block" : "hidden lg:block"}`}>
           <div className="flex gap-1 rounded-full border border-border bg-surface p-1 text-xs">
             {(
@@ -1082,7 +1318,9 @@ export function StudioProjectClient({
               isolatedPartId={isolatedPartId}
               onSelectPart={(id) => setSelectedPartId(id)}
               onToggleHide={handleToggleHidePart}
+              onSetHiddenPartIds={handleSetHiddenPartIds}
               onToggleIsolate={handleToggleIsolatePart}
+              onShowAll={handleShowAllHidden}
             />
           )}
           {leftTab === "params" && (
@@ -1115,11 +1353,22 @@ export function StudioProjectClient({
                 selectedPartId={selectedPartId}
                 hiddenPartIds={hiddenPartIds}
                 isolatedPartId={isolatedPartId}
+                initialLabelMode={viewLabelMode}
+                initialDisplayMode={viewXRay ? "x-ray" : "shaded-edges"}
+                canUndoHide={hidePast.length > 0}
+                canRedoHide={hideFuture.length > 0}
+                onUndoHide={handleUndoHide}
+                onRedoHide={handleRedoHide}
+                onShowAllHidden={handleShowAllHidden}
+                onSetHiddenPartIds={handleSetHiddenPartIds}
+                onViewStateChange={(next) => {
+                  setViewXRay(next.xRay);
+                  setViewLabelMode(next.labelMode);
+                }}
                 onSelectPart={setSelectedPartId}
                 onToggleHidePart={handleToggleHidePart}
                 onAddToCart={handleAddToCart}
                 onCaptureThumbnail={handleSaveThumbnail}
-                onBackToDrawing={() => switchViewMode("drawing")}
                 onReportChange={setSceneReport}
                 rebuildNonce={rebuildNonce}
               />
@@ -1182,16 +1431,6 @@ export function StudioProjectClient({
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">
                   What I assumed
                 </span>
-                <button
-                  type="button"
-                  data-testid="studio-project-make-detailed"
-                  disabled={revising}
-                  onClick={() => sendRevision("", true)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[10px] font-medium hover:border-primary/60 disabled:opacity-50"
-                >
-                  <Sparkles className="h-2.5 w-2.5" />
-                  Make it more detailed
-                </button>
               </div>
               <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted max-h-20 overflow-y-auto">
                 {activeVersionDoc.spec.assumptions.slice(0, 4).map((a) => (

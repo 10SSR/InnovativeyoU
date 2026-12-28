@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
 import { getScopeFromUid, openHistoryItemPayload } from "@/lib/history/sync";
-import { conceptStudioAdapter } from "@/lib/history/adapters/concept-studio";
+import {
+  conceptStudioAdapter,
+  type ConceptStudioViewState,
+} from "@/lib/history/adapters/concept-studio";
 import type { CatalogueMatch } from "@/lib/studio/parts/types";
 import type {
   StudioBuildDoc,
@@ -21,6 +24,7 @@ interface CachedPayload {
   mainMode?: "drawing" | "3d";
   leftTab?: "parts" | "tree" | "params";
   mobileTab?: "drawing" | "parts" | "chat" | "3d";
+  viewState?: ConceptStudioViewState;
   catalogueByKey?: Record<string, CatalogueMatch | null>;
 }
 
@@ -68,6 +72,7 @@ export function StudioProjectSessionFallback({ projectId }: { projectId: string 
             mainMode: migrated.mainMode,
             leftTab: migrated.leftTab,
             mobileTab: migrated.mobileTab,
+            viewState: migrated.viewState,
             catalogueByKey: {},
           });
         }
@@ -101,6 +106,7 @@ export function StudioProjectSessionFallback({ projectId }: { projectId: string 
           mainMode: payload.mainMode,
           leftTab: payload.leftTab,
           mobileTab: payload.mobileTab,
+          viewState: payload.viewState,
         }}
       />
     );

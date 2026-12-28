@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { hasGeminiApiKey } from "@/lib/ai/gemini-balancer";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -123,7 +124,11 @@ export async function checkPlannerLimit(input: {
   }
 
   if (!input.uid) {
-    const ok = await checkRateLimit(`studio_guest_plan:${input.ipHash}`, limits.guestPlansPerIpPerDay, 86400);
+    // Pure deterministic planning consumes zero AI quota; allow higher guest exploration cap locally
+    const guestCap = hasGeminiApiKey()
+      ? limits.guestPlansPerIpPerDay
+      : Math.max(limits.guestPlansPerIpPerDay, 60);
+    const ok = await checkRateLimit(`studio_guest_plan:${input.ipHash}`, guestCap, 86400);
     if (!ok) {
       return {
         allowed: false,

@@ -7,6 +7,7 @@ export function proxy(request: NextRequest) {
   const isPublicStudioLanding =
     pathname === "/workspace/studio" ||
     pathname === "/workspace/studio/" ||
+    (process.env.NODE_ENV !== "production" && pathname === "/workspace/studio/viewer-lab") ||
     pathname === "/workspace/tools" ||
     pathname.startsWith("/workspace/tools/");
   const isProtected =

@@ -1,7 +1,7 @@
 import type { DesignBrief } from "./brief";
 import type { DesignSpec } from "./spec-schema";
 import { validateAndFixShapes } from "./spec-v2";
-import { buildExtraShapes } from "./variants/extras";
+import { buildExtraShapes, isExtraAllowedForFamily } from "./variants/extras";
 import type { ExtraKind } from "./variants/types";
 
 export interface CriticIssue {
@@ -77,7 +77,11 @@ export function runDeterministicCritic(
           message: `Requested feature "${feat}" was not explicitly found.`,
           suggestedExtra: extra,
         });
-        if (extra && !pendingExtras.includes(extra)) {
+        if (
+          extra &&
+          isExtraAllowedForFamily(extra, current.family ?? brief.family, current.variant) &&
+          !pendingExtras.includes(extra)
+        ) {
           pendingExtras.push(extra);
         }
       }
@@ -169,6 +173,7 @@ export function applyCriticPatches(
 
   for (const op of ops.slice(0, 6)) {
     if (op.op === "add_extra" && op.extra) {
+      if (!isExtraAllowedForFamily(op.extra, family, spec.variant)) continue;
       shapes.push(...buildExtraShapes(op.extra, { idPrefix: `ai_ex_${op.extra}` }));
       applied.push(`AI Critic added ${op.extra}: ${op.reason}`);
     } else if (op.op === "resize_overall" && typeof op.scale === "number" && op.scale >= 0.6 && op.scale <= 1.6) {

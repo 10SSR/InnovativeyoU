@@ -43,6 +43,19 @@ export async function resolveStudioRequestAuth(request?: Request): Promise<Studi
     : null;
   const hadBearerToken = Boolean(bearerToken);
 
+  // Explicit test-only bypass: active ONLY when NODE_ENV === "test" AND ALLOW_TEST_AUTH === "1".
+  if (process.env.NODE_ENV === "test" && process.env.ALLOW_TEST_AUTH === "1") {
+    const testUid = request?.headers.get("x-test-user-id");
+    if (testUid) {
+      return {
+        user: { id: testUid, email: `${testUid}@test.local` },
+        profile: null,
+        hadBearerToken: false,
+        authError: null,
+      };
+    }
+  }
+
   if (!isFirebaseAdminConfigured()) {
     return { user: null, profile: null, hadBearerToken, authError: null };
   }

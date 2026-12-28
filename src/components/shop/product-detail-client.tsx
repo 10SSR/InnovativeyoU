@@ -337,7 +337,7 @@ export function ProductDetailClient({
                       imageUrl: images[0]?.url ?? null,
                       specSummary: product.short_description || null,
                     }}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-fg transition hover:opacity-90"
                   />
                   <Button type="button" variant="outline" size="icon" onClick={handleWishlist} aria-label="Save to wishlist">
                     <Heart className="h-4 w-4" />

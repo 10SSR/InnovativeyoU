@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import type MiniSearch from "minisearch";
 import { getFirebaseAuth } from "@/lib/firebase/client";
@@ -54,7 +54,7 @@ export function TopBar({
   const signinTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [openNavMenu, setOpenNavMenu] = useState<string | null>(null);
 
@@ -116,10 +116,6 @@ export function TopBar({
   const engineCacheRef = useRef<MiniSearch<SearchIndexItem> | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
     try {
       const auth = getFirebaseAuth();
       return onAuthStateChanged(auth, (user) => {
@@ -132,9 +128,11 @@ export function TopBar({
   }, []);
 
   useEffect(() => {
-    setAccountMenuOpen(false);
-    setSearchOpen(false);
-    setOpenNavMenu(null);
+    queueMicrotask(() => {
+      setAccountMenuOpen(false);
+      setSearchOpen(false);
+      setOpenNavMenu(null);
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -173,11 +171,13 @@ export function TopBar({
     const trimmed = sanitizeSearchQuery(query);
     if (trimmed.length < 2) {
       searchAbortRef.current?.abort();
-      setSearchResults(EMPTY_SEARCH_RESULTS);
-      setSearchError(null);
-      setSearchLoading(false);
-      setSearchOpen(false);
-      setActiveRowIndex(-1);
+      queueMicrotask(() => {
+        setSearchResults(EMPTY_SEARCH_RESULTS);
+        setSearchError(null);
+        setSearchLoading(false);
+        setSearchOpen(false);
+        setActiveRowIndex(-1);
+      });
       return;
     }
 

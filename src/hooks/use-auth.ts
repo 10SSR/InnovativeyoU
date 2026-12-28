@@ -16,7 +16,7 @@ export function useAuth(): { user: User | null; loading: boolean } {
         setLoading(false);
       });
     } catch {
-      setLoading(false);
+      queueMicrotask(() => setLoading(false));
       return undefined;
     }
   }, []);

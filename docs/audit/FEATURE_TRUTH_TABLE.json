@@ -1,0 +1,408 @@
+﻿{
+  "testedAt": "2026-12-28T09:42:55.418Z",
+  "results": [
+    {
+      "id": "nav.theme.dark",
+      "tool": "Navigation",
+      "label": "Theme: Dark",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "data-color-scheme=dark; screenshot=docs/audit/screenshots/01-home-dark.png",
+      "cause": ""
+    },
+    {
+      "id": "nav.theme.light",
+      "tool": "Navigation",
+      "label": "Theme: Light",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "data-color-scheme=light",
+      "cause": ""
+    },
+    {
+      "id": "nav.theme.system",
+      "tool": "Navigation",
+      "label": "Theme: System",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "localStorage.iyu-color-scheme=system",
+      "cause": ""
+    },
+    {
+      "id": "nav.global-search",
+      "tool": "Navigation",
+      "label": "Topbar live search input",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "No dropdown links rendered for 'arduino'"
+      ],
+      "evidence": "dropdown links=0",
+      "cause": "Search index may be empty or selector mismatch"
+    },
+    {
+      "id": "nav.cookie-dismiss",
+      "tool": "Navigation",
+      "label": "Cookie notice accept/dismiss",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "visibleAfterClick=false",
+      "cause": ""
+    },
+    {
+      "id": "studio.landing.submit-after-6",
+      "tool": "Concept Studio",
+      "label": "Generate concept spec after 6 guest calls",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "Guest IP rate limit hit 429 after 6 calls (even when deterministic fallback uses zero AI)"
+      ],
+      "evidence": "Daily guest planning limit reached. Sign in to save and continue designing.\n\nRetry\nRef: REF-MY738RT2-DHF8Y5",
+      "cause": "checkPlannerLimit counts deterministic no-AI fallbacks against the 6/hr guest quota"
+    },
+    {
+      "id": "studio.drawing.sheet-size",
+      "tool": "Concept Studio",
+      "label": "Drawing sheet size (A3/A4)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "footerContainsA4=true",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.scale",
+      "tool": "Concept Studio",
+      "label": "Drawing scale preset",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "footerContains1:2=true",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.dims",
+      "tool": "Concept Studio",
+      "label": "studio-drawing-toggle-dimensions",
+      "status": "DOES_NOTHING",
+      "failedConditions": [],
+      "evidence": "svgLen 263 -> 263",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.hidden",
+      "tool": "Concept Studio",
+      "label": "studio-drawing-toggle-hidden",
+      "status": "DOES_NOTHING",
+      "failedConditions": [],
+      "evidence": "svgLen 263 -> 263",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.center",
+      "tool": "Concept Studio",
+      "label": "studio-drawing-toggle-center",
+      "status": "DOES_NOTHING",
+      "failedConditions": [],
+      "evidence": "svgLen 263 -> 263",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.balloons",
+      "tool": "Concept Studio",
+      "label": "studio-drawing-toggle-balloons",
+      "status": "DOES_NOTHING",
+      "failedConditions": [],
+      "evidence": "svgLen 263 -> 263",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.zoom-and-reset",
+      "tool": "Concept Studio",
+      "label": "Drawing zoom in / out / reset",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "in=true, out=true, reset=true",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.export-svg",
+      "tool": "Concept Studio",
+      "label": "Export SVG",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "obstacle-avoiding-robot-car-v1.svg (294905 bytes, hasDims=true)",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.export-dxf",
+      "tool": "Concept Studio",
+      "label": "Export DXF",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "obstacle-avoiding-robot-car-v1.dxf (152672 bytes, 33893 lines, HEADER+TABLES+ENTITIES+EOF=true)",
+      "cause": ""
+    },
+    {
+      "id": "studio.drawing.export-pdf",
+      "tool": "Concept Studio",
+      "label": "Export PDF",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "obstacle-avoiding-robot-car-v1.pdf (11854552 bytes, pages=1, startsWithPDF=true)",
+      "cause": ""
+    },
+    {
+      "id": "studio.landing.raw-json",
+      "tool": "Concept Studio",
+      "label": "Toggle raw spec JSON",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "visible=true",
+      "cause": ""
+    },
+    {
+      "id": "studio.landing.make-detailed",
+      "tool": "Concept Studio",
+      "label": "Make it more detailed (landing)",
+      "status": "DOES_NOTHING",
+      "failedConditions": [
+        "No parts or SVG change after clicking Make it more detailed"
+      ],
+      "evidence": "parts 9 -> 9; svgChanged=false",
+      "cause": "Without Gemini key, upgradeFromSpec returns the identical variant spec (or hits guest 429)"
+    },
+    {
+      "id": "studio.landing.forced-429",
+      "tool": "Concept Studio",
+      "label": "Forced 429 error handling",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "alert=\"Please describe your project idea first. Retry Ref: REF-MY7390BR\"",
+      "cause": ""
+    },
+    {
+      "id": "studio.landing.offline",
+      "tool": "Concept Studio",
+      "label": "Offline handling on Generate",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "Did not show offline message"
+      ],
+      "evidence": "offlineAlert=\"\"",
+      "cause": ""
+    },
+    {
+      "id": "ask-iu.send",
+      "tool": "Ask IU",
+      "label": "Send message (mocked stream)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "replyVisible=true, createGuideVisible=true",
+      "cause": ""
+    },
+    {
+      "id": "ask-iu.stop",
+      "tool": "Ask IU",
+      "label": "Stop generating button",
+      "status": "UNFINISHED",
+      "failedConditions": [
+        "No Stop button rendered during streaming"
+      ],
+      "evidence": "stopBtnCountDuringStream=0",
+      "cause": "AssistantPanel lacks AbortController & Stop button while streaming"
+    },
+    {
+      "id": "ask-iu.guest-gate",
+      "tool": "Ask IU",
+      "label": "Guest limit signup gate",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "signupPromptShown=true",
+      "cause": ""
+    },
+    {
+      "id": "shop.coming-soon._shop",
+      "tool": "Shop",
+      "label": "Shop coming-soon check (/shop)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "rupeeMatches=0 (), addToCartBtns=0",
+      "cause": ""
+    },
+    {
+      "id": "shop.coming-soon._kits",
+      "tool": "Shop",
+      "label": "Shop coming-soon check (/kits)",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "Price or Add to Cart visible in coming_soon mode"
+      ],
+      "evidence": "rupeeMatches=3 (â‚¹1,000,â‚¹2,500,â‚¹5,000), addToCartBtns=0",
+      "cause": "Hardcoded or unguarded price string"
+    },
+    {
+      "id": "shop.coming-soon._kits_build",
+      "tool": "Shop",
+      "label": "Shop coming-soon check (/kits/build)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "rupeeMatches=0 (), addToCartBtns=0",
+      "cause": ""
+    },
+    {
+      "id": "shop.coming-soon._categories",
+      "tool": "Shop",
+      "label": "Shop coming-soon check (/categories)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "rupeeMatches=0 (), addToCartBtns=0",
+      "cause": ""
+    },
+    {
+      "id": "shop.coming-soon._parts-list",
+      "tool": "Shop",
+      "label": "Shop coming-soon check (/parts-list)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "rupeeMatches=0 (), addToCartBtns=0",
+      "cause": ""
+    },
+    {
+      "id": "shop.product.detail-coming-soon",
+      "tool": "Shop",
+      "label": "Product detail coming-soon check (/products/jumper-wire-combo-120)",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "JSON-LD structured data leaks numeric product price in coming_soon mode"
+      ],
+      "evidence": "visiblePrices=0, addToCartBtns=0, jsonLdHasPrice=true",
+      "cause": "src/app/(shop)/products/[slug]/page.tsx unconditionally emits Offer.price in JSON-LD"
+    },
+    {
+      "id": "circuit.run-step-reset",
+      "tool": "Circuit Simulator",
+      "label": "Board select, Run/Pause, Step, Reset",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "btnLabelWhileRunning=\"Pause\"",
+      "cause": ""
+    },
+    {
+      "id": "pcb.tabs",
+      "tool": "PCB Studio",
+      "label": "PCB Studio 4 tabs (Schematic/PCB/Gerber/3D)",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "tabsClicked=4/4",
+      "cause": ""
+    },
+    {
+      "id": "mini.controller.connect",
+      "tool": "Other Mini Tools",
+      "label": "Controller Mock ON / Disconnected",
+      "status": "FAKE",
+      "failedConditions": [
+        "Echoes 'RX (loopback): OK FWD' even while Disconnected"
+      ],
+      "evidence": "disconnectedShown=true, fakeRxWhileDisconnected=true",
+      "cause": "sendCmd() in controller-client.tsx does not check `connected` state before appending RX OK"
+    },
+    {
+      "id": "mini.dxf-export.dxf",
+      "tool": "Other Mini Tools",
+      "label": "DXF Export download",
+      "status": "CONDITIONAL",
+      "failedConditions": [
+        "DXF missing HEADER section ($INSUNITS mm)"
+      ],
+      "evidence": "chassis-plate-160x100.dxf (328 bytes, hasHeader=false, hasEntities=true)",
+      "cause": "dxf-export-client.tsx outputs only ENTITIES section without HEADER/TABLES"
+    },
+    {
+      "id": "mini.arm-lab",
+      "tool": "Other Mini Tools",
+      "label": "Arm Lab add link & solve IK",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "hasLink3=true, hasSolved=true",
+      "cause": ""
+    },
+    {
+      "id": "mini.pid-lab.preset",
+      "tool": "Other Mini Tools",
+      "label": "PID Lab oscillating preset",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "curveChanged=true",
+      "cause": ""
+    },
+    {
+      "id": "history.filters",
+      "tool": "History",
+      "label": "History filter tabs",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "csSelected=true, askIuSelected=true",
+      "cause": ""
+    },
+    {
+      "id": "community.feed.create",
+      "tool": "Community",
+      "label": "Create post button",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "modalOrSignInPromptShown=true",
+      "cause": ""
+    },
+    {
+      "id": "community.onboarding.page",
+      "tool": "Community",
+      "label": "Community onboarding page hydration",
+      "status": "ERRORS",
+      "failedConditions": [
+        "Hydration mismatch error on load"
+      ],
+      "evidence": "Error: Hydration failed because the server rendered HTML didn't match the client. As a result this tree will be regenerated on the client. T",
+      "cause": "Client/SSR mismatch in CommunityContext or CommunityShell"
+    },
+    {
+      "id": "shop.compat.add",
+      "tool": "Shop",
+      "label": "Compatibility Checker picker",
+      "status": "WORKS",
+      "failedConditions": [],
+      "evidence": "options=49",
+      "cause": ""
+    }
+  ],
+  "conceptDiversity": [],
+  "studioDownloads": {
+    "svg": {
+      "filename": "obstacle-avoiding-robot-car-v1.svg",
+      "bytes": 294905,
+      "hasDims": true
+    },
+    "dxf": {
+      "filename": "obstacle-avoiding-robot-car-v1.dxf",
+      "bytes": 152672,
+      "lines": 33893,
+      "hasHeader": true,
+      "hasEntities": true
+    },
+    "pdf": {
+      "filename": "obstacle-avoiding-robot-car-v1.pdf",
+      "bytes": 11854552,
+      "pages": 1
+    }
+  },
+  "shopPriceLeaks": [
+    {
+      "route": "/kits",
+      "rupeeMatches": [
+        "â‚¹1,000",
+        "â‚¹2,500",
+        "â‚¹5,000"
+      ],
+      "addToCartButtons": 0,
+      "ldJson": []
+    }
+  ]
+}

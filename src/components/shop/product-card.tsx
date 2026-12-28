@@ -199,7 +199,7 @@ export function ProductCard({ product }: { product: Product }) {
           <div className="flex flex-col gap-1.5">
             <AddToPartsListButton
               compact
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition hover:opacity-90"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-fg transition hover:opacity-90"
               item={{
                 productId: product.id,
                 slug: product.slug,

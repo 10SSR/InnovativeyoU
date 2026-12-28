@@ -54,6 +54,7 @@ import {
 } from "./idea-classifier";
 import { buildBriefFromIdea } from "./brief";
 import { buildSpecFromVariant, listVariantDescriptorsForPrompt } from "./variants";
+import { detectDisallowedCarExtrasInShapes, getAllowedExtrasForFamily } from "./variants/extras";
 import { runDeterministicCritic } from "./critic";
 import { buildStudioCacheKey, type SpecProvenance } from "./spec-v2";
 import type { CatalogueMatch } from "./parts/types";
@@ -498,7 +499,40 @@ export async function runPlannerAI(input: {
 
   let originalUserPrompt = "";
   if (input.currentSpec && input.upgradeFromSpec) {
-    originalUserPrompt = `UPGRADE this starter concept DesignSpec into a more detailed, complete, well-proportioned DesignSpec for the original idea. Keep the core intent, add helpful realistic parts from the library, proper connections, and sensible positions.\nORIGINAL IDEA:\n${(input.idea ?? input.currentSpec.summary).slice(0, 1000)}\n\nCURRENT STARTER SPEC:\n${JSON.stringify(input.currentSpec)}`;
+    const targetFamily =
+      input.currentSpec.family && input.currentSpec.family !== "freeform"
+        ? input.currentSpec.family
+        : brief.family;
+    const allowedExtras = getAllowedExtrasForFamily(targetFamily, input.currentSpec.variant);
+    const allowedListText = allowedExtras
+      .map((e) => `- ${e.kind} (${e.label}): ${e.defaultReason} [mountsOn: ${e.mountsOn.join("/")}, max: ${e.maxCount}]`)
+      .join("\n");
+    const focusLine = input.revisionRequest?.trim()
+      ? `\nUSER ENHANCE FOCUS (optional):\n${input.revisionRequest.trim().slice(0, 400)}`
+      : "";
+    originalUserPrompt = `ENHANCE this existing DesignSpec with realistic, family-appropriate details while keeping the user's intent.
+HARD RULES:
+- Add AT MOST 6 additions.
+- ONLY add extras from the ALLOWED EXTRAS FOR FAMILY "${targetFamily}" list below.
+- NEVER add car parts (spoiler, side skirts, roof scoop) to non-car objects.
+- NEVER duplicate an extra already present.
+- NEVER mount an extra on top of another extra (anchor onto the base hull/body/turret/frame/fuselage).
+- Keep symmetry for symmetric objects.
+
+ORIGINAL IDEA:
+${(input.idea ?? input.currentSpec.title ?? input.currentSpec.summary).slice(0, 1000)}
+
+DESIGN BRIEF:
+family: ${targetFamily}
+variant: ${input.currentSpec.variant ?? "default"}
+style_keywords: ${brief.style_keywords.join(", ") || "none"}
+must_have_features: ${brief.must_have_features.join(", ") || "none"}${focusLine}
+
+ALLOWED EXTRAS FOR FAMILY "${targetFamily}":
+${allowedListText}
+
+CURRENT SPEC:
+${JSON.stringify(input.currentSpec)}`;
   } else if (input.currentSpec && input.simplify) {
     originalUserPrompt = `Create a reduced, clean DesignSpec (at most ${AUTO_SIMPLIFY_MAX_PARTS} essential parts, no animations, essential connections only) keeping the core idea.\nCURRENT SPEC:\n${JSON.stringify(input.currentSpec)}`;
   } else if (input.currentSpec && input.revisionRequest) {
@@ -700,6 +734,18 @@ export async function runPlannerAI(input: {
         );
       }
       finalSpec = applyBrandSubtitle(finalSpec, rawIdea);
+      // Hard post-AI validator: block any car-only extra shapes on non-car families
+      const targetFam = finalSpec.family ?? brief.family;
+      if (targetFam !== "car" && Array.isArray(finalSpec.shapes)) {
+        const badLabels = new Set(detectDisallowedCarExtrasInShapes(finalSpec.shapes, targetFam));
+        if (badLabels.size > 0) {
+          finalSpec = {
+            ...finalSpec,
+            shapes: finalSpec.shapes.filter((s) => !badLabels.has(s.label)),
+          };
+          provenanceReasons.push("blocked_disallowed_car_extra");
+        }
+      }
       const criticValidated = runDeterministicCritic(finalSpec, brief, { maxLoops: 2 });
       const aiRung: SpecProvenance["rung"] =
         extracted.repaired || opts.step === "repair" || opts.step === "auto_simplify"

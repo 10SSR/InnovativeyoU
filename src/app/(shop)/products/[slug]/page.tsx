@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getProductBySlug } from "@/lib/catalogue/queries";
+import { isEffectiveShopLive } from "@/lib/shop-mode.server";
 import { ProductDetailClient } from "@/components/shop/product-detail-client";
 
 export async function generateMetadata({
@@ -25,22 +26,27 @@ async function ProductContent({ params }: { params: Promise<{ slug: string }> })
   const { product, relations, usedInKits, reviews } = await getProductBySlug(slug);
   if (!product) notFound();
 
-  const jsonLd = {
+  const isLive = await isEffectiveShopLive();
+  const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     sku: product.sku,
     description: product.short_description,
     brand: { "@type": "Brand", name: product.brand },
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "INR",
-      price: (product.price_paise / 100).toFixed(2),
-      availability:
-        product.stock_qty > 0
-          ? "https://schema.org/InStock"
-          : "https://schema.org/OutOfStock",
-    },
+    ...(isLive && product.price_paise > 0
+      ? {
+          offers: {
+            "@type": "Offer",
+            priceCurrency: "INR",
+            price: (product.price_paise / 100).toFixed(2),
+            availability:
+              product.stock_qty > 0
+                ? "https://schema.org/InStock"
+                : "https://schema.org/OutOfStock",
+          },
+        }
+      : {}),
   };
 
   return (

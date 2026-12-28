@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Loader2, Shield, Upload, X } from "lucide-react";
 import { INTEREST_TAGS } from "@/lib/community/constants";
 import { CommunityAvatar } from "@/components/community/community-avatar";
@@ -11,6 +11,7 @@ import { toast } from "@/components/ui/toast";
 
 export default function CommunityOnboardingPage() {
   const router = useRouter();
+  const hydrated = useSyncExternalStore(() => () => {}, () => true, () => false);
   const { authReady, isSignedIn, profile, profileLoading, refreshProfile } = useCommunity();
   const isEditing = Boolean(profile?.onboarded);
 
@@ -146,7 +147,7 @@ export default function CommunityOnboardingPage() {
     }
   };
 
-  if (!authReady || profileLoading) {
+  if (!hydrated || !authReady || profileLoading) {
     return (
       <div className="mx-auto max-w-lg py-6">
         <div className="iyu-comm-card h-96 animate-pulse p-6" />

@@ -34,7 +34,7 @@ export function AdminCustomQueue({
   );
   const [subtotalInr, setSubtotalInr] = useState("");
   const [gstRate, setGstRate] = useState("18");
-  const [validUntil, setValidUntil] = useState(
+  const [validUntil, setValidUntil] = useState(() =>
     new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10)
   );
   const [quoteNotes, setQuoteNotes] = useState("");

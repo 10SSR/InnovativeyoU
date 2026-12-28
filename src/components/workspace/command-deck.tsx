@@ -121,7 +121,7 @@ export function CommandDeck({
     } catch {
       return;
     }
-    setBooting(true);
+    queueMicrotask(() => setBooting(true));
   }, []);
 
   // Separate effect so React Strict Mode re-mounts always re-attach timer & skip listeners
@@ -232,18 +232,32 @@ export function CommandDeck({
             projectId: activeProject?.id,
           }),
         });
-        const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.error || "Assistant request failed");
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errData.error || "Assistant request failed");
         }
-        const replyText =
-          typeof data.reply === "string"
-            ? data.reply
-            : typeof data.text === "string"
-              ? data.text
-              : "Response received.";
+        // /api/ai/chat streams NDJSON events ({ type: "text" | "error" | ... })
+        const rawBody = await res.text();
+        let replyText = "";
+        let streamError: string | null = null;
+        for (const line of rawBody.split("\n")) {
+          if (!line.trim()) continue;
+          try {
+            const ev = JSON.parse(line) as { type?: string; content?: string; error?: string; reply?: string; text?: string };
+            if (ev.type === "text" && ev.content) replyText += ev.content;
+            else if (ev.type === "error" && ev.error) streamError = ev.error;
+            else if (typeof ev.reply === "string") replyText = ev.reply;
+            else if (typeof ev.text === "string") replyText = ev.text;
+          } catch {
+            // ignore non-JSON line
+          }
+        }
+        if (streamError && !replyText) {
+          throw new Error(streamError);
+        }
+        const finalText = replyText.trim() || "Response received.";
         setMessages((prev) =>
-          [...prev, { id: `a-${Date.now()}`, role: "assistant" as const, text: replyText }].slice(-3)
+          [...prev, { id: `a-${Date.now()}`, role: "assistant" as const, text: finalText }].slice(-3)
         );
       } catch (err) {
         setAssistantError(err instanceof Error ? err.message : "Assistant unavailable");
@@ -251,7 +265,7 @@ export function CommandDeck({
         setAssistantWorking(false);
       }
     },
-    [activeProject?.id, assistantWorking, isAuthenticated]
+    [activeProject, assistantWorking, isAuthenticated]
   );
 
   const localCommandPreview = commandInput.trim()

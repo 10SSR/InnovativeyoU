@@ -9,6 +9,7 @@ export const KNOWN_FAMILIES = [
   "humanoid",
   "quadruped",
   "hexapod",
+  "tank",
   "tank_rover",
   "boat",
   "rocket",
@@ -62,8 +63,10 @@ const FAMILY_SYNONYM_RULES: Array<{ family: KnownFamilyId; pattern: RegExp }> = 
   { family: "boat", pattern: /\b(airboat|boat|catamaran|hovercraft|ship|yacht|patrol\s*boat|submarine)\b/i },
   // Robot arm
   { family: "robot_arm", pattern: /\b(robot\s*arm|robotic\s*arm|arm|gripper|manipulator|pick\s*and\s*place|\d+\s*dof)\b/i },
-  // Tank / Rover (before generic "car" so "obstacle-avoiding robot car" & "tank rover" match tank_rover)
-  { family: "tank_rover", pattern: /\b(tank|rover|ugv|4wd|tracked|obstacle|obstacke|avoiding|line\s*follow(?:er)?|line-follow(?:er)?|linebot|self[\s-]*balanc|self[\s-]*balnc)\b/i },
+  // Real armored tracked Tank (before tank_rover and car so "tank" / "RC tank" NEVER fall into rover or car!)
+  { family: "tank", pattern: /\b(battle\s*tank|main\s*battle\s*tank|mbt|panzer|army\s*tank|rc\s*tank|tank\s*destroyer|recon\s*tank|tracked\s*tank|tank)\b/i },
+  // Wheeled / autonomous Rover (obstacle-avoiding robot car, line follower, self-balancing)
+  { family: "tank_rover", pattern: /\b(rover|ugv|4wd|tracked|obstacle|obstacke|avoiding|line\s*follow(?:er)?|line-follow(?:er)?|linebot|self[\s-]*balanc|self[\s-]*balnc)\b/i },
   // Humanoid / general Robot
   { family: "humanoid", pattern: /\b(humanoid|biped(?:al)?|android|mech|cyborg|robot|robt|bot)\b/i },
   // Everyday electronics
@@ -149,6 +152,7 @@ export function buildBriefFromIdea(rawIdea: string): DesignBrief {
 
   if (family === "car") countHints.wheels = 4;
   else if (family === "tank_rover") countHints.wheels = 4;
+  else if (family === "tank") countHints.wheels = 10;
 
   const explicitServoMatch = lower.match(/\b(\d+)\s*servos?\b/);
   if (explicitServoMatch) countHints.servos = Math.min(32, Math.max(1, Number(explicitServoMatch[1])));

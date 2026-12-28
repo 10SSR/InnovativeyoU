@@ -42,6 +42,7 @@ export function ConceptStudioLanding({
   const { user: clientUser, loading: authLoading } = useAuth();
   const studioHistory = useHistory({ tool: "concept-studio" });
   const ideaInputRef = useRef<HTMLTextAreaElement>(null);
+  const ideaDirtyRef = useRef(false);
   const effectiveAuthenticated = authLoading ? isAuthenticated : Boolean(clientUser || isAuthenticated);
   const [idea, setIdea] = useState("");
   const [loading, setLoading] = useState(false);
@@ -57,14 +58,14 @@ export function ConceptStudioLanding({
   const [catalogueByKey, setCatalogueByKey] = useState<Record<string, CatalogueMatch | null>>({});
   const [showJson, setShowJson] = useState(false);
 
-  // Persist user's typed idea across errors and reloads
+  // Persist user's typed idea across errors and reloads without clobbering active typing
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (!active) return;
+      if (!active || ideaDirtyRef.current) return;
       try {
         const saved = window.localStorage.getItem(DRAFT_IDEA_STORAGE_KEY);
-        if (saved && saved.trim()) setIdea(saved);
+        if (saved && saved.trim() && !ideaDirtyRef.current) setIdea(saved);
       } catch {
         // ignore storage access issues
       }
@@ -88,7 +89,11 @@ export function ConceptStudioLanding({
     : undefined;
 
   const runPlanRequest = async (opts: { upgradeFromSpec?: boolean; overrideIdea?: string } = {}) => {
-    const activeIdea = (opts.overrideIdea ?? idea).trim();
+    const activeIdea = (opts.overrideIdea ?? (idea || ideaInputRef.current?.value || "")).trim();
+    if (activeIdea && !idea) {
+      ideaDirtyRef.current = true;
+      setIdea(activeIdea);
+    }
     if (activeIdea.length < 1) {
       setErrorState({
         kind: "client_error",
@@ -216,6 +221,9 @@ export function ConceptStudioLanding({
         reason?: string;
         questions?: string[];
         spec?: DesignSpec;
+        changed?: boolean;
+        noFurtherImprovements?: boolean;
+        summary?: string;
         fallbackUsed?: boolean;
         catalogueByKey?: Record<string, CatalogueMatch | null>;
       }>("/api/studio/plan", {
@@ -249,6 +257,14 @@ export function ConceptStudioLanding({
       setDraftSpec(result.data.spec);
       setFallbackUsed(Boolean(result.data.fallbackUsed));
       setCatalogueByKey(result.data.catalogueByKey ?? {});
+      if (opts.upgradeFromSpec) {
+        if (result.data.noFurtherImprovements) {
+          toast("No further improvements found", { type: "info" });
+          return;
+        }
+        toast(result.data.summary || "Enhanced concept with realistic detail!", { type: "success" });
+        return;
+      }
       const localId = generateHistoryId("cs");
       const now = new Date().toISOString();
       const localProject: StudioProjectDoc = {
@@ -447,7 +463,10 @@ export function ConceptStudioLanding({
           id="studio-idea-input"
           data-testid="studio-idea-input"
           value={idea}
-          onChange={(e) => setIdea(e.target.value)}
+          onChange={(e) => {
+            ideaDirtyRef.current = true;
+            setIdea(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -473,6 +492,7 @@ export function ConceptStudioLanding({
                   type="button"
                   data-testid="studio-clarify-suggestion"
                   onClick={() => {
+                    ideaDirtyRef.current = true;
                     setIdea(q);
                     setNeedsMoreInfo(null);
                   }}
@@ -539,6 +559,7 @@ export function ConceptStudioLanding({
           <button
             type="submit"
             data-testid="studio-idea-submit"
+          data-feature-id="studio.landing.submit"
             disabled={loading}
             className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-fg hover:opacity-90 disabled:opacity-50"
           >
@@ -632,6 +653,7 @@ export function ConceptStudioLanding({
                 <button
                   type="button"
                   data-testid="studio-make-detailed"
+          data-feature-id="studio.landing.make-detailed"
                   disabled={loading}
                   onClick={() =>
                     runPlanRequest({
@@ -681,6 +703,7 @@ export function ConceptStudioLanding({
             <button
               type="button"
               data-testid="studio-spec-toggle-json"
+          data-feature-id="studio.landing.raw-json"
               onClick={() => setShowJson((v) => !v)}
               className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-foreground"
             >

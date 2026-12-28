@@ -10,7 +10,7 @@ import { StudioProjectSessionFallback } from "@/components/studio/studio-session
 async function StudioProjectContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const { user } = await resolveStudioRequestAuth();
+  const { user, profile } = await resolveStudioRequestAuth();
   if (!user) {
     redirect(`/sign-in?next=/workspace/studio/${id}`);
   }
@@ -31,6 +31,7 @@ async function StudioProjectContent({ params }: { params: Promise<{ id: string }
       initialVersions={data.versions}
       initialBuilds={data.builds}
       initialCatalogueByKey={enriched.catalogueByKey}
+      isAdmin={profile?.role === "admin"}
     />
   );
 }

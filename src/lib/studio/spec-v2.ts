@@ -276,11 +276,11 @@ export function buildStudioCacheKey(input: {
  */
 export function computeSpecFingerprint(spec: {
   parts: Array<{ libraryKey: string; size: [number, number, number]; position: [number, number, number] }>;
-  shapes?: Array<{ kind: string; size: [number, number, number]; position: [number, number, number]; mirrorX?: boolean }>;
+  shapes?: Array<{ kind: string; colorToken?: string; size: [number, number, number]; position: [number, number, number]; mirrorX?: boolean }>;
 }, edgeCount: number): string {
   const payload = {
     p: spec.parts.map((x) => `${x.libraryKey}:${x.size.map((n) => Math.round(n)).join("x")}@${x.position.map((n) => Math.round(n)).join(",")}`),
-    s: (spec.shapes ?? []).map((x) => `${x.kind}:${x.size.map((n) => Math.round(n)).join("x")}@${x.position.map((n) => Math.round(n)).join(",")}${x.mirrorX ? "M" : ""}`),
+    s: (spec.shapes ?? []).map((x) => `${x.kind}:${x.colorToken ?? ""}:${x.size.map((n) => Math.round(n)).join("x")}@${x.position.map((n) => Math.round(n)).join(",")}${x.mirrorX ? "M" : ""}`),
     e: edgeCount,
   };
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 12);

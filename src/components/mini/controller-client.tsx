@@ -12,6 +12,10 @@ export function ControllerToolClient() {
   const [stopMsg, setStopMsg] = useState("STOP");
 
   const sendCmd = (msg: string) => {
+    if (!connected) {
+      setLogs((prev) => [`[offline] Not connected — "${msg}" was not sent`, ...prev].slice(0, 14));
+      return;
+    }
     setLogs((prev) => [`TX: ${msg}`, `RX (loopback): OK ${msg}`, ...prev].slice(0, 14));
   };
 

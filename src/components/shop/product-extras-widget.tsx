@@ -104,55 +104,59 @@ export function ProductExtrasWidget({ product }: { product: Product }) {
         </div>
       )}
 
-      {/* Delivery Estimate by Pincode */}
-      <div className="rounded-2xl border border-border bg-surface p-4 space-y-2.5">
-        <p className="text-xs font-semibold flex items-center gap-1.5">
-          <Truck className="h-4 w-4 text-primary" />
-          Delivery Estimate
-        </p>
-        <form onSubmit={handleCheckPincode} className="flex gap-2">
-          <Input
-            value={pincode}
-            onChange={(e) => setPincode(e.target.value)}
-            placeholder="Enter 6-digit pincode (e.g. 560001)"
-            maxLength={6}
-            className="h-9 text-xs"
-          />
-          <Button type="submit" size="sm" variant="outline">
-            Check
-          </Button>
-        </form>
-        {deliveryMsg && (
-          <p className="text-xs text-success">
-            Estimated delivery: <strong>{deliveryMsg}</strong>
+      {/* Delivery Estimate by Pincode (only when shop is live) */}
+      {isShopLive && (
+        <div className="rounded-2xl border border-border bg-surface p-4 space-y-2.5">
+          <p className="text-xs font-semibold flex items-center gap-1.5">
+            <Truck className="h-4 w-4 text-primary" />
+            Delivery Estimate
           </p>
-        )}
-      </div>
+          <form onSubmit={handleCheckPincode} className="flex gap-2">
+            <Input
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value)}
+              placeholder="Enter 6-digit pincode (e.g. 560001)"
+              maxLength={6}
+              className="h-9 text-xs"
+            />
+            <Button type="submit" size="sm" variant="outline">
+              Check
+            </Button>
+          </form>
+          {deliveryMsg && (
+            <p className="text-xs text-success">
+              Estimated delivery: <strong>{deliveryMsg}</strong>
+            </p>
+          )}
+        </div>
+      )}
 
-      {/* Back-in-stock / Price-drop Alert */}
+      {/* Back-in-stock / Price-drop Alert (price-drop only when live) */}
       <div className="flex flex-wrap items-center gap-2">
-        {product.stock_qty <= 0 ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={alertLoading}
-            onClick={() => handleAlert("back_in_stock")}
-          >
-            <Bell className="h-3.5 w-3.5 text-accent" />
-            Notify when back in stock
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={alertLoading}
-            onClick={() => handleAlert("price_drop")}
-          >
-            <Bell className="h-3.5 w-3.5" />
-            Price-drop alert
-          </Button>
+        {isShopLive && (
+          product.stock_qty <= 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={alertLoading}
+              onClick={() => handleAlert("back_in_stock")}
+            >
+              <Bell className="h-3.5 w-3.5 text-accent" />
+              Notify when back in stock
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={alertLoading}
+              onClick={() => handleAlert("price_drop")}
+            >
+              <Bell className="h-3.5 w-3.5" />
+              Price-drop alert
+            </Button>
+          )
         )}
 
         <Button
@@ -162,7 +166,7 @@ export function ProductExtrasWidget({ product }: { product: Product }) {
           onClick={() => setQuoteOpen((o) => !o)}
         >
           <Users className="h-3.5 w-3.5 text-primary" />
-          Bulk / Class Pricing
+          {isShopLive ? "Bulk / Class Pricing" : "Bulk / Class Inquiry"}
         </Button>
       </div>
 
