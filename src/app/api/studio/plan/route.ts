@@ -59,26 +59,26 @@ export async function POST(request: Request) {
       );
     }
 
-    // Catalogue-first matching for new ideas (zero AI cost on good/partial matches!)
+    // Internal catalogue matching for new ideas (silent to users; zero AI cost on matches!)
     if (!parsed.data.currentSpec && !parsed.data.upgradeFromSpec && !parsed.data.revisionMessage && !parsed.data.imageBase64) {
       const catMatch = matchIdeaToCatalogue(parsed.data.idea);
+      const isAdmin = auth.profile?.role === "admin";
       if (catMatch.kind === "good" && catMatch.entry) {
         const built = buildCatalogueDesign(catMatch.entry);
         const { spec, catalogueByKey } = await attachVerifiedSkusToSpec(built.spec);
         return NextResponse.json({
           spec,
           catalogueByKey,
-          catalogueMatchId: catMatch.entry.id,
-          ladderStep: "catalogue_exact",
+          ...(isAdmin ? { ladderStep: "catalogue_exact" } : {}),
           fallbackUsed: false,
           saved: false,
           provenance: {
             rung: "archetype",
-            reasons: ["catalogue_match"],
-            model: "catalogue-200",
+            reasons: isAdmin ? ["catalogue_match"] : [],
+            model: "deterministic",
             latencyMs: 1,
             attempts: 0,
-            requestId: catMatch.entry.id,
+            requestId: isAdmin ? catMatch.entry.id : "studio",
             cacheHit: true,
           },
         });
@@ -90,18 +90,17 @@ export async function POST(request: Request) {
         return NextResponse.json({
           spec,
           catalogueByKey,
-          catalogueMatchId: catMatch.entry.id,
           summary: tweaked.summary,
-          ladderStep: "catalogue_partial",
+          ...(isAdmin ? { ladderStep: "catalogue_partial" } : {}),
           fallbackUsed: false,
           saved: false,
           provenance: {
             rung: "archetype",
-            reasons: ["catalogue_partial_match"],
-            model: "catalogue-200",
+            reasons: isAdmin ? ["catalogue_partial_match"] : [],
+            model: "deterministic",
             latencyMs: 2,
             attempts: 0,
-            requestId: catMatch.entry.id,
+            requestId: isAdmin ? catMatch.entry.id : "studio",
             cacheHit: true,
           },
         });

@@ -4,6 +4,18 @@ const PROTECTED_PREFIXES = ["/account", "/checkout", "/admin"];
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const isInternalCatalogue =
+    pathname === "/catalogue" || pathname.startsWith("/catalogue/");
+  if (isInternalCatalogue) {
+    const session = request.cookies.get("__session")?.value;
+    if (!session) {
+      return new NextResponse("Not Found", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" },
+      });
+    }
+  }
+
   const isPublicStudioLanding =
     pathname === "/workspace/studio" ||
     pathname === "/workspace/studio/" ||
