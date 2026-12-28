@@ -71,7 +71,7 @@ export function classifySpecPart(part: SpecPart): {
   if (/motor_brushless|brushless|n20|dc_motor|bo_motor|geared\s*motor|servo|sg90|mg996|motor|pump|thruster|pusher/.test(k)) {
     return { group: "drivetrain", layer: "electronics" };
   }
-  if (/fc|flight_controller|esc|arduino|esp32|pico|receiver|mcu|pcb|driver|l298|tb6612|board|imu|mpu|oled|lcd|buzzer|switch|toggle|rocker|buck|regulator|relay|led/.test(k)) {
+  if (/\bfc\b|flight_controller|\besc\b|esc_4in1|esc_single|arduino|esp32|pico|receiver|mcu|pcb|driver|l298|tb6612|board|imu|mpu|oled|lcd|buzzer|switch|toggle|rocker|buck|regulator|relay|led/.test(k)) {
     return { group: "electronics", layer: "electronics" };
   }
   if (part.role === "structure") return { group: "frame", layer: "mechanical" };

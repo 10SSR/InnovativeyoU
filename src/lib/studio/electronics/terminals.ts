@@ -421,7 +421,7 @@ export function getPartElectricalProfile(libraryKey: string, label = "", role = 
   if (/l298|tb6612|driver/.test(text)) {
     return { ...PART_ELECTRICAL_PROFILES.l298n!, libraryKey: k };
   }
-  if (/esc/.test(text)) {
+  if (/\besc\b|esc_4in1|esc_single/.test(text)) {
     return { ...PART_ELECTRICAL_PROFILES.esc_single!, libraryKey: k };
   }
   if (/lipo|18650|battery/.test(text)) {
