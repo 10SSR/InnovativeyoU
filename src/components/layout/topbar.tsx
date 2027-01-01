@@ -120,7 +120,9 @@ export function TopBar({
       const auth = getFirebaseAuth();
       return onAuthStateChanged(auth, (user) => {
         setSignedIn(Boolean(user));
-        setUserLabel(user?.displayName || user?.email?.split("@")[0] || "Account");
+        const fullName = user?.displayName?.trim() || "";
+        const firstName = fullName ? fullName.split(/\s+/)[0] : "";
+        setUserLabel(firstName || user?.email?.split("@")[0] || "Account");
       });
     } catch {
       return undefined;
