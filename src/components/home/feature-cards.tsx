@@ -4,7 +4,8 @@ export function MeetIuCard() {
   return (
     <article
       className="iyu-card iyu-meet-iu"
-      style={{ "--iyu-ai-art": "url(/images/ai-chip-bg.jpg)" } as React.CSSProperties}
+      data-allow-colour
+      style={{ "--iyu-ai-art": "url(/images/meet-iu-chip-dark.jpg)" } as React.CSSProperties}
     >
       <span className="iyu-meet-iu__pill">
         <svg width="13" height="13" aria-hidden="true">

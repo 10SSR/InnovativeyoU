@@ -1023,41 +1023,71 @@
   }
 }
 
-.iyu-meet-iu {
+.iyu-meet-iu,
+:root[data-color-scheme="dark"] .iyu-meet-iu {
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  padding: 26px 24px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 28px 26px;
   background:
-    radial-gradient(260px 220px at 88% 85%, rgba(224, 187, 108, 0.22), transparent 72%),
-    linear-gradient(148deg, #0d131f 0%, #172033 58%, #202b40 100%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+    radial-gradient(320px 240px at 82% 84%, rgba(229, 169, 40, 0.14), transparent 72%),
+    #0b0d10;
+  border: 1px solid rgba(229, 169, 40, 0.28);
   color: #f8fafc;
-  box-shadow: 0 18px 40px rgba(10, 15, 26, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 232, 179, 0.16);
 }
 
-:root[data-color-scheme="dark"] .iyu-meet-iu {
-  background: #0a0a0a;
-  border-color: #242424;
-  color: #f5f5f5;
-  box-shadow: none;
+.iyu-meet-iu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--iyu-ai-art);
+  background-size: cover;
+  background-position: 50% 62%;
+  background-repeat: no-repeat;
+  opacity: 0.98;
+  pointer-events: none;
 }
 
 .iyu-meet-iu::after {
   content: "";
   position: absolute;
-  inset: 0 0 0 36%;
-  background-image: var(--iyu-ai-art);
-  background-size: cover;
-  background-position: center;
-  opacity: 0.7;
-  mix-blend-mode: normal;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 58%);
-  mask-image: linear-gradient(90deg, transparent, #000 58%);
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(9, 11, 14, 0.72) 0%,
+      rgba(9, 11, 14, 0.56) 44%,
+      rgba(9, 11, 14, 0.16) 76%,
+      rgba(9, 11, 14, 0.12) 100%
+    );
   pointer-events: none;
+}
+
+@media (max-width: 1060px) {
+  .iyu-meet-iu {
+    justify-content: center;
+    min-height: 220px;
+  }
+  .iyu-meet-iu::before {
+    background-size: cover;
+    background-position: center 50%;
+  }
+  .iyu-meet-iu::after {
+    background:
+      linear-gradient(
+        95deg,
+        rgba(9, 11, 14, 0.70) 0%,
+        rgba(9, 11, 14, 0.52) 48%,
+        rgba(9, 11, 14, 0.24) 76%,
+        rgba(9, 11, 14, 0.18) 100%
+      );
+  }
 }
 
 .iyu-meet-iu > * {
@@ -1072,17 +1102,18 @@
   gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #f6e3b4;
+  background: rgba(229, 169, 40, 0.14);
+  border: 1px solid rgba(229, 169, 40, 0.36);
+  color: #f5d07a;
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .iyu-meet-iu__title {
   margin: 2px 0 0;
   font-family: var(--iyu-font-display);
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1.22;
   color: #ffffff;
@@ -1090,19 +1121,26 @@
 
 .iyu-meet-iu__text {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
-  color: #cbd5e1;
-  max-width: 250px;
+  color: #c8cdd6;
+  max-width: 280px;
 }
 
 .iyu-meet-iu__cta {
   align-self: flex-start;
-  margin-top: 8px;
-  background-color: #e0bb6c !important;
-  background-image: linear-gradient(135deg, #f6e4b8 0%, #e2be70 48%, #c99d44 100%) !important;
-  border-color: #d4ad5a !important;
-  color: #101622 !important;
+  margin-top: 6px;
+  background-color: #e5a928 !important;
+  background-image: linear-gradient(135deg, #fcebb8 0%, #e8bc5c 48%, #c9942a 100%) !important;
+  border: 1px solid #f0cb72 !important;
+  color: #0b0d10 !important;
+  box-shadow:
+    0 8px 20px -6px rgba(229, 169, 40, 0.45),
+    inset 0 1px 0 rgba(255, 250, 230, 0.72) !important;
+}
+
+.iyu-meet-iu__cta:hover {
+  background-image: linear-gradient(135deg, #fff3cc 0%, #efc96d 48%, #d69f33 100%) !important;
 }
 
 @media (max-width: 1060px) {
