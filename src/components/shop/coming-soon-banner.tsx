@@ -27,9 +27,9 @@ export function ComingSoonBanner({
             <Clock className="h-4 w-4" />
           </div>
           <div>
-            <p className="text-sm font-semibold text-foreground">{SHOP_COMING_SOON_BANNER}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Browse photos and specs, save items to your personal parts list, or join the launch
+            <p className="text-sm font-semibold text-text">{SHOP_COMING_SOON_BANNER}</p>
+            <p className="mt-0.5 text-xs text-muted">
+              Browse component specs, save items to your personal parts list, or join the launch
               waitlist below.
             </p>
           </div>
@@ -37,7 +37,7 @@ export function ComingSoonBanner({
         <Link
           href="/parts-list"
           data-testid="banner-parts-list-link"
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground transition hover:bg-muted"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-bg px-3.5 py-2 text-xs font-semibold text-text transition hover:bg-surface-2"
         >
           <ListChecks className="h-4 w-4" />
           My parts list

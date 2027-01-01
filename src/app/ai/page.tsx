@@ -55,11 +55,21 @@ export default function AiPage(props: {
       <div>
         <h1 className="font-heading text-3xl font-bold">Ask InnovativeyoU AI</h1>
         <p className="text-sm text-muted">
-          Plan builds, generate Arduino/ESP32 code, verify wiring tables, and add real parts to
-          your cart.
+          Plan builds, generate Arduino/ESP32 code, verify wiring tables, and save parts to your
+          personal list.
         </p>
       </div>
-      <Suspense fallback={<div className="h-[70vh] rounded-2xl bg-surface animate-pulse" />}>
+      <Suspense
+        fallback={
+          <div className="flex h-[65vh] flex-col justify-between rounded-2xl border border-border bg-surface p-5">
+            <div className="space-y-3">
+              <div className="h-5 w-44 rounded bg-surface-2 animate-pulse" />
+              <div className="h-4 w-72 rounded bg-surface-2 animate-pulse" />
+            </div>
+            <div className="h-12 w-full rounded-xl bg-surface-2 animate-pulse" />
+          </div>
+        }
+      >
         <AiContent searchParams={props.searchParams} />
       </Suspense>
     </div>

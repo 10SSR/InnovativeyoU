@@ -230,7 +230,7 @@ export function KitDetailClient({
             {kit.solderingRequired === false && (
               <Badge variant="success">No Soldering Needed</Badge>
             )}
-            {discountPercent > 0 && (
+            {isShopLive && discountPercent > 0 && (
               <Badge variant="accent">Save {discountPercent}%</Badge>
             )}
             <span className="text-xs text-muted font-mono">Difficulty: {kit.difficulty}</span>
@@ -457,7 +457,9 @@ export function KitDetailClient({
                     </div>
                     <p className="text-xs text-muted font-mono">
                       {product.sku} &bull;{" "}
-                      {product.stock_qty >= item.quantity ? (
+                      {!isShopLive ? (
+                        <span className="text-warning">Coming soon</span>
+                      ) : product.stock_qty >= item.quantity ? (
                         <span className="text-success">In stock ({product.stock_qty})</span>
                       ) : (
                         <span className="text-danger">Out of stock</span>

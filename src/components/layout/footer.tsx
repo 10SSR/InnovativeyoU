@@ -13,7 +13,8 @@ export function Footer() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/logo.dark.svg"
-                alt="InnovativeyoU"
+                alt=""
+                aria-hidden="true"
                 width={36}
                 height={36}
                 className="iyu-footer__logo-dark rounded-lg object-contain"
@@ -21,7 +22,8 @@ export function Footer() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/logo.light.svg"
-                alt="InnovativeyoU"
+                alt=""
+                aria-hidden="true"
                 width={36}
                 height={36}
                 className="iyu-footer__logo-light rounded-lg object-contain"
@@ -31,10 +33,10 @@ export function Footer() {
               </span>
             </Link>
             <p className="text-sm text-[#9ca3af] leading-relaxed">
-              Idea to working prototype: find it, check it, buy it, build it. Built for Indian
+              Idea to working prototype: find it, check it, plan it, build it. Built for Indian
               makers, students, robotics teams, and hardware startups.
             </p>
-            <p className="text-xs text-[#9ca3af]">Prices in INR &bull; GST-ready invoices</p>
+            <p className="text-xs text-[#9ca3af]">Prices in INR &bull; GST-ready invoices when shop opens</p>
           </div>
 
           <div>
@@ -122,7 +124,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-[#242933] pt-6 text-xs text-[#9ca3af] sm:flex-row">
-          <p>&copy; 2026 InnovativeyoU. All rights reserved.</p>
+          <p>&copy; 2027 InnovativeyoU. All rights reserved.</p>
           <p>
             Safety note: Always verify electrical ratings on official datasheets before powering
             hardware.

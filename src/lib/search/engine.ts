@@ -54,6 +54,8 @@ export interface SearchIndexItem {
   shortDescription: string;
   pricePaise: number;
   mrpPaise: number;
+  priceVerified?: boolean;
+  gstRate?: number;
   stockQty: number;
   inStock: boolean;
   imageUrl: string | null;

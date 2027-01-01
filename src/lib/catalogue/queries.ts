@@ -1,8 +1,9 @@
 import "server-only";
+import { cache } from "react";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebase/admin";
 import type { Category, Kit, KitItem, Product } from "@/types/domain";
 
-export async function getCategories(): Promise<Category[]> {
+export const getCategories = cache(async (): Promise<Category[]> => {
   if (!isFirebaseAdminConfigured()) return [];
   try {
     const db = getAdminDb();
@@ -11,7 +12,7 @@ export async function getCategories(): Promise<Category[]> {
   } catch {
     return [];
   }
-}
+});
 
 export interface ProductFilterParams {
   categorySlug?: string;
@@ -207,7 +208,7 @@ export async function getProductBySlug(slug: string): Promise<{
   }
 }
 
-export async function getActiveKits(): Promise<(Kit & { kit_items: KitItem[] })[]> {
+export const getActiveKits = cache(async (): Promise<(Kit & { kit_items: KitItem[] })[]> => {
   if (!isFirebaseAdminConfigured()) return [];
   try {
     const db = getAdminDb();
@@ -271,4 +272,4 @@ export async function getActiveKits(): Promise<(Kit & { kit_items: KitItem[] })[
   } catch {
     return [];
   }
-}
+});

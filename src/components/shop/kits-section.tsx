@@ -134,8 +134,12 @@ export function KitsSection({
       if (sizeFilter !== "all" && k.sizeClass !== sizeFilter) return false;
       if (tierFilter !== "all" && k.performanceTier !== tierFilter) return false;
       if (levelFilter !== "all" && k.level !== levelFilter) return false;
-      if (availabilityFilter !== "all" && (k.availability ?? "coming_soon") !== availabilityFilter) {
-        return false;
+      if (availabilityFilter !== "all") {
+        if (!isShopLive) {
+          if (availabilityFilter !== "coming_soon") return false;
+        } else if ((k.availability ?? "coming_soon") !== availabilityFilter) {
+          return false;
+        }
       }
       if (solderingFilter === "no" && k.solderingRequired) return false;
       if (solderingFilter === "yes" && !k.solderingRequired) return false;
@@ -192,6 +196,7 @@ export function KitsSection({
     return sorted;
   }, [
     kits,
+    isShopLive,
     sizeFilter,
     tierFilter,
     levelFilter,
@@ -254,6 +259,10 @@ export function KitsSection({
 
   if (kits.length === 0) return null;
 
+  const visibleTopPicks = isShopLive
+    ? topPicks
+    : topPicks.filter((tp) => tp.badge.key !== "best_value");
+
   const visibleKits = filteredAndSorted.slice(0, visibleCount);
   const remaining = filteredAndSorted.length - visibleKits.length;
 
@@ -300,14 +309,14 @@ export function KitsSection({
       </div>
 
       {/* Top Picks Badge Row */}
-      {topPicks.length > 0 && (
+      {filteredAndSorted.length > 0 && visibleTopPicks.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
             <Award className="h-4 w-4" />
             Top picks (verified specs)
           </div>
           <div className="flex gap-3 overflow-x-auto pb-2">
-            {topPicks.map(({ badge, kitId }) => {
+            {visibleTopPicks.map(({ badge, kitId }) => {
               const kit = kitById.get(kitId);
               if (!kit) return null;
               const isHighlighted = matchedSuperlativeBadge === badge.key;
@@ -400,17 +409,19 @@ export function KitsSection({
           </select>
         )}
 
-        <select
-          aria-label="Filter kits by availability"
-          value={availabilityFilter}
-          onChange={(e) => setAvailabilityFilter(e.target.value)}
-          className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-text"
-        >
-          <option value="all">All Availability</option>
-          <option value="in_stock">In Stock (Buyable)</option>
-          <option value="partial">Partial Stock</option>
-          <option value="coming_soon">Coming Soon</option>
-        </select>
+        {isShopLive && (
+          <select
+            aria-label="Filter kits by availability"
+            value={availabilityFilter}
+            onChange={(e) => setAvailabilityFilter(e.target.value)}
+            className="h-8 rounded-lg border border-border bg-surface px-2.5 text-xs text-text"
+          >
+            <option value="all">All Availability</option>
+            <option value="in_stock">In Stock (Buyable)</option>
+            <option value="partial">Partial Stock</option>
+            <option value="coming_soon">Coming Soon</option>
+          </select>
+        )}
 
         <select
           aria-label="Filter kits by soldering"
@@ -559,9 +570,9 @@ export function KitsSection({
                           {kit.level}
                         </Badge>
                       )}
-                      {avail === "in_stock" ? (
+                      {isShopLive && avail === "in_stock" ? (
                         <Badge variant="success">In stock</Badge>
-                      ) : avail === "partial" ? (
+                      ) : isShopLive && avail === "partial" ? (
                         <Badge variant="warning">Partial stock</Badge>
                       ) : (
                         <Badge variant="warning">Coming soon</Badge>

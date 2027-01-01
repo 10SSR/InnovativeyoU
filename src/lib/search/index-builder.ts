@@ -35,16 +35,37 @@ export async function getServerSearchIndex(): Promise<CachedServerIndex> {
     return serverIndexCache;
   }
 
-  const payload = await buildSearchIndexPayload();
-  const engine = createSearchEngine(payload.items);
-  const vocabulary = getOrBuildVocabulary(payload.items, payload.categories, payload.synonyms);
-  serverIndexCache = {
-    payload,
-    engine,
-    vocabulary,
-    builtAt: Date.now(),
-  };
-  return serverIndexCache;
+  try {
+    const payload = await buildSearchIndexPayload();
+    const engine = createSearchEngine(payload.items);
+    const vocabulary = getOrBuildVocabulary(payload.items, payload.categories, payload.synonyms);
+    serverIndexCache = {
+      payload,
+      engine,
+      vocabulary,
+      builtAt: Date.now(),
+    };
+    return serverIndexCache;
+  } catch (err) {
+    console.warn(
+      "[search-index] Falling back due to Firestore error:",
+      err instanceof Error ? err.message : err
+    );
+    if (serverIndexCache) return serverIndexCache;
+    const emptyPayload: SearchIndexPayload = {
+      version: `v${cacheVersionCounter}-degraded`,
+      generatedAt: new Date().toISOString(),
+      items: [],
+      categories: [],
+      synonyms: {},
+    };
+    return {
+      payload: emptyPayload,
+      engine: createSearchEngine([]),
+      vocabulary: getOrBuildVocabulary([], [], {}),
+      builtAt: 0,
+    };
+  }
 }
 
 export async function buildSearchIndexPayload(): Promise<SearchIndexPayload> {

@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FEATURES } from "@/lib/flags";
+
+export const metadata: Metadata = {
+  title: "Custom PCB Fabrication",
+  description: "Design schematics, inspect Gerbers, and export fabrication files in PCB Studio.",
+};
 
 export default function PcbPage() {
   if (!FEATURES.customPcb) {

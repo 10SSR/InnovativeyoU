@@ -83,7 +83,7 @@ service cloud.firestore {
     }
 
     match /bulk_quotes/{quoteId} {
-      allow create: if true;
+      allow create: if false;
       allow read, update: if isAdmin();
     }
 
@@ -140,8 +140,16 @@ service cloud.firestore {
 
     match /reviews/{reviewId} {
       allow read: if resource.data.is_approved == true || isOwner(resource.data.user_id) || isAdmin();
-      allow create: if isOwner(request.resource.data.user_id);
-      allow update, delete: if isOwner(resource.data.user_id) || isAdmin();
+      allow create: if isOwner(request.resource.data.user_id)
+        && (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false)
+        && (!('is_verified_purchase' in request.resource.data) || request.resource.data.is_verified_purchase == false);
+      allow update: if isAdmin() || (
+        isOwner(resource.data.user_id)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'user_id', 'is_approved', 'is_verified_purchase', 'created_at'
+        ])
+      );
+      allow delete: if isOwner(resource.data.user_id) || isAdmin();
     }
 
     // Project Workspace (strict owner-only)
@@ -154,7 +162,8 @@ service cloud.firestore {
       allow create: if isOwner(request.resource.data.user_id);
 
       match /{subcollection}/{docId} {
-        allow read, write: if isProjectOwner(projectId);
+        allow read, write: if isProjectOwner(projectId)
+          && subcollection in ['items', 'notes', 'files', 'wiring', 'code', 'bom', 'versions', 'history', 'tests', 'docs', 'canvas', 'toolState'];
       }
     }
 
@@ -200,9 +209,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin() || (
-        isSignedIn() && !isBlockedEitherWay(request.auth.uid, userId)
-      );
+      allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId) && !request.resource.data.keys().hasAny([
         'verifiedBuyer',
         'badges',
@@ -263,7 +270,6 @@ service cloud.firestore {
         && (
           resource.data.visibility == 'public'
           || (isSignedIn() && resource.data.authorUid == request.auth.uid)
-          || (isSignedIn() && !isBlockedEitherWay(request.auth.uid, resource.data.authorUid))
         )
       );
       allow create: if isSignedIn()
@@ -312,7 +318,9 @@ service cloud.firestore {
 
     // Community: stories (24 h expiry)
     match /stories/{storyId} {
-      allow read: if isSignedIn() && !isBlockedEitherWay(request.auth.uid, resource.data.authorUid);
+      allow read: if isSignedIn()
+        && !isBlockedEitherWay(request.auth.uid, resource.data.authorUid)
+        && (!('expiresAt' in resource.data) || resource.data.expiresAt > request.time);
       allow create: if isSignedIn() && request.resource.data.authorUid == request.auth.uid;
       allow delete: if isOwner(resource.data.authorUid) || isAdmin();
     }
@@ -347,7 +355,10 @@ service cloud.firestore {
 
     // Community: groups
     match /groups/{gid} {
-      allow read: if resource.data.privacy == 'public' || isSignedIn() || isAdmin();
+      allow read: if resource.data.privacy == 'public'
+        || isAdmin()
+        || (isSignedIn() && resource.data.ownerUid == request.auth.uid)
+        || (isSignedIn() && exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.auth.uid)));
       allow create: if isSignedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow update: if isOwner(resource.data.ownerUid) || isAdmin();
       allow delete: if isOwner(resource.data.ownerUid) || isAdmin();
@@ -366,7 +377,7 @@ service cloud.firestore {
 
       match /entries/{postId} {
         allow read: if true;
-        allow create: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.authorUid == request.auth.uid;
         allow update, delete: if isAdmin();
       }
     }
@@ -386,14 +397,23 @@ service cloud.firestore {
             )
           )
         );
-      allow update: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.memberUids
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberUids', 'type']);
 
       match /messages/{mid} {
         allow read: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids;
         allow create: if isSignedIn()
           && request.resource.data.senderUid == request.auth.uid
-          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids;
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids
+          && (
+            get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids.size() != 2
+            || !isBlockedEitherWay(
+              get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids[0],
+              get(/databases/$(database)/documents/conversations/$(cid)).data.memberUids[1]
+            )
+          );
       }
     }
 
@@ -455,9 +475,9 @@ service cloud.firestore {
     match /chatJobs/{jobId} { allow read: if isAdmin(); allow write: if false; }
     match /rate_limits/{docId} { allow read, write: if false; }
     match /audit_log/{docId} { allow read: if isAdmin(); allow write: if false; }
-    match /search_logs/{docId} { allow create: if true; allow read: if isAdmin(); }
-    match /contact_messages/{docId} { allow create: if true; allow read, update: if isAdmin(); }
-    match /newsletter_subscribers/{docId} { allow create: if true; allow read: if isAdmin(); }
+    match /search_logs/{docId} { allow create: if false; allow read: if isAdmin(); }
+    match /contact_messages/{docId} { allow create: if false; allow read, update: if isAdmin(); }
+    match /newsletter_subscribers/{docId} { allow create: if false; allow read: if isAdmin(); }
 
     // User AI PDF Guides (owner read/delete; writes via Admin SDK)
     match /users/{userId}/guides/{guideId} {
@@ -481,6 +501,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         isOwner(resource.data.userId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'cancelled'
       );
       allow delete: if isAdmin() || (
         isOwner(resource.data.userId)
@@ -506,7 +527,12 @@ service cloud.firestore {
     match /studioProjects/{studioProjectId} {
       allow read: if isOwner(resource.data.ownerUid) || isAdmin();
       allow create: if isOwner(request.resource.data.ownerUid);
-      allow update: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow update: if isAdmin() || (
+        isOwner(resource.data.ownerUid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'ownerUid', 'status', 'approvedAt', 'createdAt'
+        ])
+      );
       allow delete: if isOwner(resource.data.ownerUid) || isAdmin();
 
       match /versions/{versionId} {

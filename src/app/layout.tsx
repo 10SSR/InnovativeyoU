@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { getSiteUrl } from "@/lib/site-url";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
@@ -45,8 +45,11 @@ export const metadata: Metadata = {
     template: "%s | InnovativeyoU",
   },
   description:
-    "Explore electronics, robotics and engineering projects with the power of AI.",
+    "Electronics, robotics, and IoT components, project kits, deterministic compatibility checking, and AI engineering tools for Indian makers, students, and startups.",
   metadataBase: new URL(getSiteUrl()),
+  alternates: {
+    canonical: "/",
+  },
   manifest: "/site.webmanifest",
   icons: {
     icon: [
@@ -60,7 +63,8 @@ export const metadata: Metadata = {
   openGraph: {
     title: "InnovativeyoU — Turn Ideas into Innovations",
     description:
-      "Explore electronics, robotics and engineering projects with the power of AI.",
+      "Electronics, robotics, and IoT components, project kits, compatibility checking, and AI engineering tools for Indian makers and students.",
+    url: "/",
     siteName: "InnovativeyoU",
     type: "website",
     images: [
@@ -76,9 +80,17 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "InnovativeyoU — Turn Ideas into Innovations",
     description:
-      "Explore electronics, robotics and engineering projects with the power of AI.",
+      "Electronics, robotics, and IoT components, project kits, compatibility checking, and AI engineering tools for Indian makers and students.",
     images: ["/og-image.png"],
   },
+};
+
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e9edf5" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 const COLOR_SCHEME_INIT_SCRIPT = `(function(){try{var c=document.cookie.match(/(?:^|;\\s*)iyu-color-scheme=([^;]+)/);var p=c?decodeURIComponent(c[1]):null;if(p!=='light'&&p!=='dark'&&p!=='system'){var s=localStorage.getItem('iyu-color-scheme')||localStorage.getItem('iyou-theme');if(s==='light'||s==='dark'||s==='system'){p=s;}}var r=(p==='light'||p==='dark')?p:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');var d=document.documentElement;d.setAttribute('data-color-scheme',r);d.classList.remove('light','dark');d.classList.add(r);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',r==='dark'?'#000000':'#e9edf5');}catch(e){}})();`;
@@ -96,16 +108,12 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" content="#e9edf5" />
         <script dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${plusJakartaSans.variable} ${inter.variable} antialiased`}
+        className="antialiased"
         style={
           {
-            "--iyu-font-display": "var(--iyu-font-display)",
-            "--iyu-font-body": "var(--iyu-font-body)",
             "--font-inter": "var(--iyu-font-body)",
             "--font-space-grotesk": "var(--iyu-font-display)",
           } as React.CSSProperties

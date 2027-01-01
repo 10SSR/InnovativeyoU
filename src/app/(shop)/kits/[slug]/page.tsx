@@ -1,8 +1,24 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getActiveKits, getFilteredProducts } from "@/lib/catalogue/queries";
 import { KitDetailClient } from "@/components/shop/kit-detail-client";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const kits = await getActiveKits();
+  const kit = kits.find((k) => k.slug === slug);
+  if (!kit) return { title: "Project Kit" };
+  return {
+    title: kit.name,
+    description: kit.description?.slice(0, 160),
+  };
+}
 
 async function KitContent({ params }: { params: Promise<{ slug: string }> }) {
   await connection();

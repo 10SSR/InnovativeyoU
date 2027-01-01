@@ -1,4 +1,4 @@
-export function TrustBar() {
+export function TrustBar({ shopLive = false }: { shopLive?: boolean }) {
   return (
     <div className="iyu-trust" aria-label="What you get">
       <div className="iyu-trust__head">
@@ -16,7 +16,8 @@ export function TrustBar() {
             <use href="#i-cube" />
           </svg>
           <span>
-            <strong>Editable kits</strong>Change any part in your cart
+            <strong>Editable kits</strong>
+            {shopLive ? "Change any part in your cart" : "Swap parts in your list"}
           </span>
         </li>
         <li className="iyu-trust__item" data-testid="trust-item-2">
@@ -40,7 +41,8 @@ export function TrustBar() {
             <use href="#i-receipt" />
           </svg>
           <span>
-            <strong>Prices include GST</strong>Invoice with every order
+            <strong>{shopLive ? "Prices include GST" : "GST-ready billing"}</strong>
+            {shopLive ? "Invoice with every order" : "INR invoices when shop opens"}
           </span>
         </li>
       </ul>

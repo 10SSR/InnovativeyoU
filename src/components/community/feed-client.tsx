@@ -96,7 +96,7 @@ export function FeedClient() {
             <span className="max-w-[74px] truncate text-xs font-medium text-text">Your story</span>
           </button>
           <p className="text-xs text-muted">
-            24-hour stories arrive in Phase 2. Tap + to share a build post today.
+            24-hour stories are coming soon. Tap + to share a build post today.
           </p>
         </section>
 

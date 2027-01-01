@@ -7,7 +7,7 @@ export default function ChallengesComingSoonPage() {
         <Trophy className="h-10 w-10 text-muted" aria-hidden="true" />
         <h1 className="font-heading text-xl font-bold text-text">Challenges</h1>
         <p className="text-sm text-muted">
-          Community build challenges with entries, voting, and leaderboards arrive in Phase 2.
+          Community build challenges with entries, voting, and leaderboards are coming soon.
         </p>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { sendContactNotificationEmail } from "@/lib/email/resend";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 const contactSchema = z.object({
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
     status: "new",
     created_at: new Date().toISOString(),
   });
+
+  await sendContactNotificationEmail(parsed.data);
 
   return NextResponse.json({ sent: true }, { status: 201 });
 }

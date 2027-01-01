@@ -7,8 +7,12 @@ export const metadata: Metadata = {
 
 const faqs = [
   {
+    q: "Can I order components right now?",
+    a: "Our online shop is currently in Coming Soon mode while we finalize verified stock and pricing. You can browse specs, check compatibility, use the AI assistant & workspace, and save parts to your personal list or join the launch waitlist.",
+  },
+  {
     q: "Do you provide GST invoices for college and company purchases?",
-    a: "Yes. Every order includes an INR GST breakdown and a downloadable PDF tax invoice from your Order History page.",
+    a: "Yes — once the shop opens, every order will include an INR GST breakdown and a downloadable PDF tax invoice from your Order History page.",
   },
   {
     q: "How does the Compatibility Checker work?",
@@ -16,11 +20,11 @@ const faqs = [
   },
   {
     q: "Are AI Assistant answers always 100% accurate?",
-    a: "InnovativeyoU AI uses function calling to read real catalogue prices, stock, and compatibility results, and is instructed never to invent specs. However, always verify critical wiring and LiPo battery setups against official datasheets before powering hardware.",
+    a: "InnovativeyoU AI uses function calling to read catalogue specs and compatibility rules, and is instructed never to invent ratings. However, always verify critical wiring and LiPo battery setups against official datasheets before powering hardware.",
   },
   {
-    q: "What payment methods are supported?",
-    a: "We use Razorpay, supporting UPI, credit/debit cards, netbanking, and popular Indian wallets.",
+    q: "What payment methods will be supported when checkout opens?",
+    a: "We integrate with Razorpay, supporting UPI, credit/debit cards, netbanking, and popular Indian wallets once purchasing goes live.",
   },
 ];
 

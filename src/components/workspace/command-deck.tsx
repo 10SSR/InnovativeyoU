@@ -416,9 +416,9 @@ export function CommandDeck({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="ws-display text-base font-bold text-[var(--ws-gold)]">
+                <h1 className="ws-display text-base font-bold text-[var(--ws-gold)] m-0">
                   Workspace
-                </span>
+                </h1>
                 <span className="ws-chip">COMMAND DECK</span>
               </div>
               <p className="text-xs text-[var(--ws-text)]" data-testid="ws-greeting">

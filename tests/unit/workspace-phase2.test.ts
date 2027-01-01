@@ -104,7 +104,9 @@ describe("Phase 2: Lifecycle Stages, Templates, Version Diff & Owner-Only Rules"
     const rules = fs.readFileSync(path.resolve(process.cwd(), "firestore.rules"), "utf8");
     expect(rules).toContain("function isProjectOwner(projectId)");
     expect(rules).toContain("match /{subcollection}/{docId}");
-    expect(rules).toContain("allow read, write: if isProjectOwner(projectId);");
+    expect(rules).toContain("allow read, write: if isProjectOwner(projectId)");
+    expect(rules).toContain("subcollection in [");
+    expect(rules).toContain("'toolState'");
     expect(rules).toContain("match /parts_pins/{sku}");
     expect(rules).toContain("allow write: if isAdmin();");
     expect(rules).toContain("match /users/{userId}/workspaceLayouts/{layoutId}");

@@ -174,16 +174,44 @@ export function CatalogueView({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      const f = data.filters;
-      updateFilters({
+      const f = data.filters ?? {};
+      const nextMaxPrice = isLive ? (f.maxPricePaise ?? filters.maxPricePaise) : filters.maxPricePaise;
+      const hasAnyFilter = Boolean(
+        (isLive && f.maxPricePaise) ||
+          f.compatibleWith ||
+          (Array.isArray(f.sizeClasses) && f.sizeClasses.length > 0) ||
+          f.noSolderingOnly ||
+          f.beginnerFriendlyOnly
+      );
+
+      if (!hasAnyFilter) {
+        toast("No matching filters found", {
+          description: `Could not map "${nlPrompt.trim()}" to catalogue filters. Try board name (ESP32), size (small), or beginner/no-solder.`,
+          type: "info",
+        });
+        return;
+      }
+
+      const nextFilters = {
         ...filters,
-        maxPricePaise: f.maxPricePaise ?? filters.maxPricePaise,
+        maxPricePaise: nextMaxPrice,
         compatibleWith: f.compatibleWith ?? filters.compatibleWith,
         sizeClasses: f.sizeClasses?.length ? f.sizeClasses : filters.sizeClasses,
         noSolderingOnly: f.noSolderingOnly ?? filters.noSolderingOnly,
         beginnerFriendlyOnly: f.beginnerFriendlyOnly ?? filters.beginnerFriendlyOnly,
-      });
-      toast("AI filters applied", { type: "success" });
+      };
+      updateFilters(nextFilters);
+      const nextCount = baseProductPool.filter((item) => matchesFilters(item, nextFilters)).length;
+      if (nextCount === 0) {
+        toast("AI filter matched 0 components", {
+          description: "Try loosening your request or clearing a filter chip.",
+          type: "info",
+        });
+      } else {
+        toast(`AI filters applied (${nextCount} match${nextCount === 1 ? "" : "es"})`, {
+          type: "success",
+        });
+      }
     } catch {
       toast("Could not parse filter request", { type: "error" });
     } finally {
@@ -479,7 +507,17 @@ export function CatalogueView({
                 if (full) {
                   return <ProductCard key={item.id} product={full} />;
                 }
-                const discount = calculateDiscountPercent(item.mrpPaise, item.pricePaise);
+                const cardDisplayPrice = getDisplayPrice(
+                  {
+                    price_paise: item.pricePaise,
+                    mrp_paise: item.mrpPaise,
+                    priceVerified: item.priceVerified === true,
+                  },
+                  shopMode
+                );
+                const discount = cardDisplayPrice
+                  ? calculateDiscountPercent(cardDisplayPrice.mrpPaise, cardDisplayPrice.pricePaise)
+                  : 0;
                 return (
                   <div
                     key={item.id}
@@ -520,10 +558,7 @@ export function CatalogueView({
 
                     <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
                       {(() => {
-                        const displayPrice = getDisplayPrice(
-                          { price_paise: item.pricePaise, mrp_paise: item.mrpPaise, priceVerified: false },
-                          shopMode
-                        );
+                        const displayPrice = cardDisplayPrice;
                         if (isLive && displayPrice) {
                           return (
                             <>
@@ -550,7 +585,7 @@ export function CatalogueView({
                                     sku: item.sku,
                                     pricePaise: item.pricePaise,
                                     mrpPaise: item.mrpPaise,
-                                    gstRate: 18,
+                                    gstRate: Number(item.gstRate ?? 18),
                                     imageUrl: item.imageUrl,
                                     stockQty: item.stockQty,
                                   });

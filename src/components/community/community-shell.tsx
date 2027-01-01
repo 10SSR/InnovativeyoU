@@ -377,12 +377,12 @@ export function CommunityShell({ children }: { children: React.ReactNode }) {
             >
               <ArrowLeft className="h-[22px] w-[22px]" aria-hidden="true" />
             </button>
-            <h1
+            <span
               className="truncate font-heading text-base font-bold text-text"
               data-testid="community-m-title"
             >
               {getInnerPageTitle(pathname)}
-            </h1>
+            </span>
           </header>
         )}
 

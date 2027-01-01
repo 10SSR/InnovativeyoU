@@ -176,6 +176,61 @@ export function CompatibilityChecker({
       </Card>
 
       <div className="space-y-4">
+        {!report && !checking && (
+          <Card className="h-full">
+            <CardHeader>
+              <CardTitle className="text-base">What gets checked</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted">
+                Add two or more components on the left to run deterministic electrical rules before
+                you wire anything up. Missing or unverified specs are always flagged as{" "}
+                <strong className="text-text">Needs Checking</strong>.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                <div className="rounded-xl border border-border bg-bg p-3.5 space-y-1">
+                  <Zap className="h-4 w-4 text-primary" />
+                  <p className="font-semibold text-text">Voltage &amp; Logic Levels</p>
+                  <p className="text-muted">Catches 5V sensors wired to 3.3V GPIOs.</p>
+                </div>
+                <div className="rounded-xl border border-border bg-bg p-3.5 space-y-1">
+                  <Cpu className="h-4 w-4 text-primary" />
+                  <p className="font-semibold text-text">Current &amp; Drivers</p>
+                  <p className="text-muted">Checks typical/stall current against drivers.</p>
+                </div>
+                <div className="rounded-xl border border-border bg-bg p-3.5 space-y-1">
+                  <AlertTriangle className="h-4 w-4 text-warning" />
+                  <p className="font-semibold text-text">Safety Notes</p>
+                  <p className="text-muted">Flags missing level shifters or protection parts.</p>
+                </div>
+              </div>
+              {allProducts.length >= 2 && (
+                <div className="pt-2 border-t border-border/60">
+                  <p className="text-xs font-medium text-muted mb-2">Quick-add popular parts:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {allProducts.slice(0, 6).map((p) => {
+                      const added = selectedIds.includes(p.id);
+                      return (
+                        <Button
+                          key={p.id}
+                          type="button"
+                          size="sm"
+                          variant={added ? "secondary" : "outline"}
+                          disabled={added}
+                          onClick={() => addComponentBySlug(p.slug)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          {p.name}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {checking && (
           <div className="rounded-2xl border border-border bg-surface p-6 text-sm text-muted">
             Running deterministic electrical checks...

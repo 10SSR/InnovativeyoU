@@ -80,7 +80,7 @@ export function Toaster() {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
+      className="fixed bottom-[76px] right-4 z-[130] flex max-w-sm flex-col gap-2"
     >
       {toasts.map((item) => {
         const Icon = icons[item.type];

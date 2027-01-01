@@ -66,7 +66,24 @@ export default function ShopPage(props: {
   }>;
 }) {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-10 h-96 animate-pulse" />}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-6">
+          <div className="h-24 rounded-2xl border border-border bg-surface animate-pulse" />
+          <div className="grid gap-6 lg:grid-cols-[270px_1fr]">
+            <div className="hidden lg:block h-96 rounded-2xl border border-border bg-surface animate-pulse" />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-72 rounded-2xl border border-border bg-surface animate-pulse"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      }
+    >
       <ShopContent searchParams={props.searchParams} />
     </Suspense>
   );

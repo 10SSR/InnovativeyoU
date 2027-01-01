@@ -8,7 +8,14 @@ export const metadata = {
 
 export default function PartsListPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading parts list...</div>}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 space-y-4">
+          <div className="h-8 w-52 rounded-lg bg-surface border border-border animate-pulse" />
+          <div className="h-44 rounded-2xl bg-surface border border-border animate-pulse" />
+        </div>
+      }
+    >
       <PartsListClient />
     </Suspense>
   );

@@ -1,7 +1,13 @@
 import Link from "next/link";
 import type { Kit } from "@/types/domain";
 
-export function ProjectKitsSection({ kits }: { kits: Kit[] }) {
+export function ProjectKitsSection({
+  kits,
+  shopLive = false,
+}: {
+  kits: Kit[];
+  shopLive?: boolean;
+}) {
   return (
     <section
       className="iyu-section"
@@ -63,7 +69,7 @@ export function ProjectKitsSection({ kits }: { kits: Kit[] }) {
                     >
                       {kit.level}
                     </span>
-                    {Number(kit.discount_percent) > 0 && (
+                    {shopLive && Number(kit.discount_percent) > 0 && (
                       <span
                         style={{
                           fontSize: 12,

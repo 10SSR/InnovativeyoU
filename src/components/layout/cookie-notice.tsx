@@ -42,22 +42,19 @@ export function CookieNotice() {
   return (
     <div
       role="region"
-      aria-label="Cookie consent"
-      className="fixed bottom-4 left-4 min-[1061px]:left-[280px] z-[90] max-w-[calc(100vw-5.5rem)] sm:max-w-sm rounded-2xl border border-border bg-surface p-4 shadow-xl"
+      aria-label="Cookie notice"
+      className="fixed bottom-4 left-4 z-[90] max-w-[calc(100vw-8.75rem)] sm:max-w-xs rounded-2xl border border-border bg-surface p-3.5 shadow-xl"
     >
       <p className="text-xs text-muted leading-relaxed">
-        We use essential cookies for authentication and cart persistence. See our{" "}
+        We use essential cookies for sign-in, theme preference, and saving your list. See our{" "}
         <Link href="/legal/privacy" className="text-primary hover:underline">
           Privacy Policy
         </Link>
         .
       </p>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" onClick={() => accept("all")}>
-          Accept
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => accept("essential")}>
-          Essential Only
+      <div className="mt-2.5 flex justify-end">
+        <Button size="sm" onClick={() => accept("essential")}>
+          Got it
         </Button>
       </div>
     </div>

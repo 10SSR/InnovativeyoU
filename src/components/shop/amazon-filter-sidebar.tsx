@@ -238,14 +238,23 @@ export function AmazonFilterSidebar({
           type="search"
           value={compatSearch}
           onChange={(e) => setCompatSearch(e.target.value)}
-          placeholder="Filter boards (e.g. arduno)..."
+          placeholder="Filter boards (e.g. arduino — typo-friendly)..."
           aria-label="Filter compatible boards"
           className="mb-2 h-7 w-full rounded-md border border-border bg-surface-2 px-2 text-xs text-text placeholder:text-muted focus:border-primary focus:outline-none"
         />
         <div className="space-y-1">
-          {COMPAT_BOARDS.filter((board) =>
-            matchesTypoTolerantText(`${board.label} ${board.id}`, compatSearch, vocab)
-          ).map((board) => {
+          {(() => {
+            const matchedBoards = COMPAT_BOARDS.filter((board) =>
+              matchesTypoTolerantText(`${board.label} ${board.id}`, compatSearch, vocab)
+            );
+            if (matchedBoards.length === 0) {
+              return (
+                <p className="px-2 py-1.5 text-xs text-muted">
+                  No matching boards
+                </p>
+              );
+            }
+            return matchedBoards.map((board) => {
             const facet = facets.compatBoards.find((f) => f.value === board.id);
             const count = facet?.count ?? 0;
             const active = filters.compatibleWith === board.id;
@@ -276,7 +285,8 @@ export function AmazonFilterSidebar({
                 <span className="font-mono text-[11px]">{count}</span>
               </button>
             );
-          })}
+          });
+          })()}
         </div>
       </FilterSection>
 

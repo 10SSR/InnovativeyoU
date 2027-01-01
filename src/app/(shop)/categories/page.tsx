@@ -5,8 +5,8 @@ import { getCategories, getFilteredProducts } from "@/lib/catalogue/queries";
 import { CatalogueView } from "@/components/shop/catalogue-view";
 
 export const metadata: Metadata = {
-  title: "All Components",
-  description: "Browse microcontrollers, sensors, motors, drivers, batteries, and prototyping tools.",
+  title: "Component Categories",
+  description: "Browse electronics, robotics, IoT, and prototyping hardware organized by category.",
 };
 
 async function CategoriesContent({
@@ -35,8 +35,8 @@ async function CategoriesContent({
 
   return (
     <CatalogueView
-      title="All Components"
-      description="Explore electronics, robotics, IoT, and drone hardware with verified specs."
+      title="Component Categories"
+      description="Browse electronics, robotics, IoT, and drone hardware organized by category."
       categories={categories}
       products={products}
       total={total}
@@ -55,7 +55,21 @@ export default function CategoriesPage(props: {
   }>;
 }) {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-10 h-96 animate-pulse" />}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-6">
+          <div className="h-24 rounded-2xl border border-border bg-surface animate-pulse" />
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-72 rounded-2xl border border-border bg-surface animate-pulse"
+              />
+            ))}
+          </div>
+        </div>
+      }
+    >
       <CategoriesContent searchParams={props.searchParams} />
     </Suspense>
   );

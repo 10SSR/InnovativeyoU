@@ -1553,3 +1553,12 @@
 :root[data-color-scheme="dark"] .iyu-side__link[data-testid="nav-workspace"][aria-current="page"] svg {
   color: #0a0a0a;
 }
+
+/* Keep search input focus ring aligned to the rounded pill border instead of inner textbox */
+.iyu-search input:focus,
+.iyu-search input:focus-visible,
+.iyu-page form[role="search"] input:focus,
+.iyu-page form[role="search"] input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}

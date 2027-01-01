@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSearchIndex } from "@/lib/search/index-builder";
+import { getEffectiveShopMode } from "@/lib/shop-mode.server";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 export async function GET(request: Request) {
@@ -12,7 +13,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const versionOnly = searchParams.get("versionOnly") === "1";
 
-  const { payload } = await getServerSearchIndex();
+  const [{ payload }, shopMode] = await Promise.all([
+    getServerSearchIndex(),
+    getEffectiveShopMode(),
+  ]);
 
   if (versionOnly) {
     return NextResponse.json(
@@ -25,9 +29,25 @@ export async function GET(request: Request) {
     );
   }
 
-  return NextResponse.json(payload, {
+  const safePayload =
+    shopMode === "live"
+      ? payload
+      : {
+          ...payload,
+          items: payload.items.map((item) => ({
+            ...item,
+            pricePaise: 0,
+            mrpPaise: 0,
+            discountPercent: 0,
+            stockQty: 0,
+            inStock: false,
+          })),
+        };
+
+  const isDegraded = payload.version.endsWith("-degraded");
+  return NextResponse.json(safePayload, {
     headers: {
-      "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+      "Cache-Control": isDegraded ? "no-store" : "public, max-age=60, stale-while-revalidate=300",
     },
   });
 }

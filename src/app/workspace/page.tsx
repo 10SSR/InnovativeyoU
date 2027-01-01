@@ -137,7 +137,24 @@ async function WorkspaceContent() {
 
 export default function WorkspacePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-black" />}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#07090c] text-[#f3ece0] px-4 py-10 sm:px-6">
+          <div className="mx-auto max-w-6xl space-y-6">
+            <div className="space-y-2">
+              <div className="h-4 w-36 rounded bg-white/10 animate-pulse" />
+              <div className="h-8 w-72 rounded-lg bg-white/10 animate-pulse" />
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="h-36 rounded-2xl border border-[#e8b04a]/20 bg-[#0e1014] animate-pulse" />
+              <div className="h-36 rounded-2xl border border-[#e8b04a]/20 bg-[#0e1014] animate-pulse" />
+              <div className="h-36 rounded-2xl border border-[#e8b04a]/20 bg-[#0e1014] animate-pulse" />
+            </div>
+            <div className="h-64 rounded-2xl border border-[#e8b04a]/20 bg-[#0e1014] animate-pulse" />
+          </div>
+        </div>
+      }
+    >
       <WorkspaceContent />
     </Suspense>
   );

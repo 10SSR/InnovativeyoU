@@ -16,7 +16,7 @@ export default function AboutPage() {
           About Innovativeyo<span className="text-accent">U</span>
         </h1>
         <p className="text-lg text-muted">
-          Idea to working prototype: find it, check it, buy it, build it.
+          Idea to working prototype: find it, check it, plan it, build it.
         </p>
       </div>
 
@@ -24,7 +24,7 @@ export default function AboutPage() {
         InnovativeyoU was built for engineering students, college robotics clubs, hobbyists, and
         hardware startups across India. Buying electronics online often means guessing whether a
         3.3V microcontroller will survive a 5V sensor or whether a motor driver can handle stall
-        currents. We combine a curated component store with a deterministic compatibility checker,
+        currents. We combine a curated component catalogue with a deterministic compatibility checker,
         a project workspace, and an honest Gemini AI engineering assistant.
       </p>
 

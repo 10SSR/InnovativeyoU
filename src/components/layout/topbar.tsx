@@ -436,6 +436,8 @@ export function TopBar({
                 id="site-search"
                 name="q"
                 type="search"
+                role="combobox"
+                aria-autocomplete="list"
                 placeholder="Search components, kits or projects..."
                 autoComplete="off"
                 aria-controls="search-panel"

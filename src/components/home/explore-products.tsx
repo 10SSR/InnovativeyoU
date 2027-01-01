@@ -11,10 +11,12 @@ export function ExploreProducts({
   products,
   categories,
   compact = false,
+  shopLive = false,
 }: {
   products: Product[];
   categories: Category[];
   compact?: boolean;
+  shopLive?: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<SortTab>("featured");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -92,7 +94,9 @@ export function ExploreProducts({
               Explore Our Products
             </h2>
             <p className="iyu-section__sub">
-              Verified components, microcontrollers, sensors, and modules in stock.
+              {shopLive
+                ? "Microcontrollers, sensors, drivers, and modules ready to ship."
+                : "Browse microcontrollers, sensors, drivers, and modules — save parts to your list."}
             </p>
           </div>
 

@@ -553,7 +553,10 @@ export function SearchClient({
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {products.map((p) => {
-              const discount = calculateDiscountPercent(p.mrpPaise, p.pricePaise);
+              const canShowPrice = isShopLive && p.priceVerified === true && p.pricePaise > 0;
+              const discount = canShowPrice
+                ? calculateDiscountPercent(p.mrpPaise, p.pricePaise)
+                : 0;
               return (
                 <div
                   key={p.id}
@@ -597,7 +600,7 @@ export function SearchClient({
                   </Link>
 
                   <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3">
-                    {isShopLive ? (
+                    {canShowPrice ? (
                       <>
                         <div>
                           <span className="font-heading text-lg font-bold text-text">
@@ -622,7 +625,7 @@ export function SearchClient({
                               sku: p.sku,
                               pricePaise: p.pricePaise,
                               mrpPaise: p.mrpPaise,
-                              gstRate: 18,
+                              gstRate: Number(p.gstRate ?? 18),
                               imageUrl: p.imageUrl,
                               stockQty: p.stockQty,
                             });

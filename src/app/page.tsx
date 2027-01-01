@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { getEffectiveShopMode } from "@/lib/shop-mode.server";
 import { getActiveKits, getCategories, getFilteredProducts } from "@/lib/catalogue/queries";
 import { Hero } from "@/components/home/hero";
 import { CategoryStrip } from "@/components/home/category-strip";
@@ -20,22 +21,24 @@ async function CategoryStripLoader() {
 
 async function DesktopFeaturedSplitLoader() {
   await connection();
-  const [categories, { products }, kits] = await Promise.all([
+  const [categories, { products }, kits, shopMode] = await Promise.all([
     getCategories(),
     getFilteredProducts({ page: 1, pageSize: 12 }),
     getActiveKits(),
+    getEffectiveShopMode(),
   ]);
+  const shopLive = shopMode === "live";
 
   return (
     <>
       <div className="iyu-wrap">
         <div className="iyu-home-split">
-          <ExploreProducts products={products} categories={categories} compact />
+          <ExploreProducts products={products} categories={categories} compact shopLive={shopLive} />
           <MeetIuCard />
         </div>
-        <TrustBar />
+        <TrustBar shopLive={shopLive} />
       </div>
-      <ProjectKitsSection kits={kits} />
+      <ProjectKitsSection kits={kits} shopLive={shopLive} />
       <CommunityJoinCard />
     </>
   );
@@ -43,16 +46,18 @@ async function DesktopFeaturedSplitLoader() {
 
 async function MobileBelowFoldLoader() {
   await connection();
-  const [categories, { products }, kits] = await Promise.all([
+  const [categories, { products }, kits, shopMode] = await Promise.all([
     getCategories(),
     getFilteredProducts({ page: 1, pageSize: 24 }),
     getActiveKits(),
+    getEffectiveShopMode(),
   ]);
+  const shopLive = shopMode === "live";
 
   return (
     <>
-      <ExploreProducts products={products} categories={categories} />
-      <ProjectKitsSection kits={kits} />
+      <ExploreProducts products={products} categories={categories} shopLive={shopLive} />
+      <ProjectKitsSection kits={kits} shopLive={shopLive} />
     </>
   );
 }

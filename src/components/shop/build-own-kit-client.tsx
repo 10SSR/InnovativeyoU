@@ -422,7 +422,9 @@ export function BuildOwnKitClient({ products }: { products: Product[] }) {
             <div>
               <CardTitle className="text-lg">Choose {activeSlot.label}</CardTitle>
               <p className="text-xs text-muted mt-0.5">
-                Showing {slotCandidates.length} compatible in-stock parts
+                {isShopLive
+                  ? `Showing ${slotCandidates.length} compatible in-stock parts`
+                  : `Showing ${slotCandidates.length} compatible parts`}
               </p>
             </div>
             <Link

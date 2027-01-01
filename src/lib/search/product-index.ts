@@ -8,8 +8,8 @@ export function buildProductSearchItems(
   const items: SearchIndexItem[] = [];
 
   for (const p of products) {
-    // Only published products are indexed. Never index unpublished items.
-    if (!p.is_active || p.published === false) continue;
+    // Only published, non-placeholder products are indexed for public search.
+    if (!p.is_active || p.published === false || p.is_placeholder === true) continue;
 
     const cat = p.category_id ? catById.get(p.category_id) : undefined;
     const elec = p.product_electrical ?? null;
@@ -33,6 +33,8 @@ export function buildProductSearchItems(
       shortDescription: p.short_description ?? "",
       pricePaise: p.price_paise,
       mrpPaise: p.mrp_paise,
+      priceVerified: p.priceVerified === true,
+      gstRate: Number(p.gst_rate ?? 18),
       stockQty: p.stock_qty,
       inStock: p.stock_qty > 0,
       imageUrl: p.product_images?.[0]?.url ?? null,
