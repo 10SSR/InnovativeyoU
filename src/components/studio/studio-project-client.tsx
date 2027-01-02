@@ -40,6 +40,9 @@ import { StudioDrawingSheet } from "./drawing-sheet";
 import { StudioPartsTable, aggregateSpecParts } from "./parts-table";
 import { StudioViewerErrorBoundary } from "./viewer-error-boundary";
 import { ArchetypeParamsPanel, AssemblyTreePanel } from "./archetype-params-panel";
+import { StudioBuildStepsPanel } from "./studio-build-steps-panel";
+import { WiringPanel } from "./wiring-panel";
+import { buildCheckedNetlist } from "@/lib/studio/electronics";
 import { HistoryPanel } from "@/components/history/history-panel";
 import { useHistory } from "@/hooks/use-history";
 import {
@@ -121,6 +124,8 @@ export function StudioProjectClient({
     }
     return "drawing";
   });
+  const [workbenchTab, setWorkbenchTab] = useState<"main" | "wiring" | "steps" | "parts">("main");
+  const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"drawing" | "parts" | "chat" | "3d">(() => {
     if (initialTabState?.mobileTab) return initialTabState.mobileTab;
     if (typeof window !== "undefined") {
@@ -141,6 +146,7 @@ export function StudioProjectClient({
 
   const switchViewMode = (mode: "drawing" | "3d") => {
     setMainMode(mode);
+    setWorkbenchTab("main");
     setMobileTab(mode === "3d" ? "3d" : "drawing");
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -1212,14 +1218,15 @@ export function StudioProjectClient({
         </div>
       )}
 
-      {/* Single canonical view tab strip (Drawing | 3D; Parts | Chat also appear on mobile) */}
-      <div className="flex items-center gap-1.5" data-testid="studio-view-tabs">
+      {/* Single canonical unified workbench tab strip */}
+      <div className="flex flex-wrap items-center gap-1.5" data-testid="studio-view-tabs">
         <button
           type="button"
           data-testid="studio-mode-drawing"
           data-feature-id="studio.mode.drawing"
           onClick={() => switchViewMode("drawing")}
           className={`flex-1 rounded-full border px-4 py-1.5 text-xs font-medium lg:flex-none ${
+            workbenchTab === "main" &&
             (mobileTab === "drawing" || (mobileTab !== "parts" && mobileTab !== "chat" && mainMode === "drawing"))
               ? "border-primary bg-primary/15 text-foreground"
               : "border-border text-muted hover:text-foreground"
@@ -1257,12 +1264,59 @@ export function StudioProjectClient({
           data-feature-id="studio.mode.3d"
           onClick={() => switchViewMode("3d")}
           className={`flex-1 rounded-full border px-4 py-1.5 text-xs font-medium lg:flex-none ${
+            workbenchTab === "main" &&
             (mobileTab === "3d" || (mobileTab !== "parts" && mobileTab !== "chat" && mainMode === "3d"))
               ? "border-primary bg-primary/15 text-foreground"
               : "border-border text-muted hover:text-foreground"
           }`}
         >
           3D
+        </button>
+        <span className="mx-0.5 hidden h-4 w-px bg-border lg:inline-block" />
+        <button
+          type="button"
+          data-testid="studio-mode-wiring"
+          onClick={() => {
+            setWorkbenchTab("wiring");
+            setMobileTab(mainMode === "3d" ? "3d" : "drawing");
+          }}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-medium ${
+            workbenchTab === "wiring"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted hover:text-foreground"
+          }`}
+        >
+          Wiring
+        </button>
+        <button
+          type="button"
+          data-testid="studio-mode-steps"
+          onClick={() => {
+            setWorkbenchTab("steps");
+            setMobileTab(mainMode === "3d" ? "3d" : "drawing");
+          }}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-medium ${
+            workbenchTab === "steps"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted hover:text-foreground"
+          }`}
+        >
+          Build steps
+        </button>
+        <button
+          type="button"
+          data-testid="studio-mode-parts"
+          onClick={() => {
+            setWorkbenchTab("parts");
+            setMobileTab(mainMode === "3d" ? "3d" : "drawing");
+          }}
+          className={`rounded-full border px-3.5 py-1.5 text-xs font-medium ${
+            workbenchTab === "parts"
+              ? "border-primary bg-primary/15 text-foreground"
+              : "border-border text-muted hover:text-foreground"
+          }`}
+        >
+          To buy
         </button>
       </div>
 
@@ -1335,7 +1389,45 @@ export function StudioProjectClient({
         </div>
 
         <div className={mobileTab === "drawing" || mobileTab === "3d" ? "block" : "hidden lg:block"}>
-          {mainMode === "3d" ? (
+          {workbenchTab === "wiring" ? (
+            <div className="space-y-3" data-testid="studio-workbench-wiring">
+              <WiringPanel
+                spec={activeVersionDoc.spec}
+                netlist={buildCheckedNetlist(activeVersionDoc.spec)}
+                selectedWireId={selectedWireId}
+                onSelectWire={(w) => setSelectedWireId(w?.id ?? null)}
+                defaultOpen
+              />
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs">
+                <span className="text-muted">Need live simulation or custom board layout?</span>
+                <Link
+                  href="/workspace/tools/circuit-sim"
+                  className="rounded-full border border-border bg-background px-3 py-1 font-medium hover:border-primary/60"
+                >
+                  Open Circuit Simulator
+                </Link>
+                <Link
+                  href="/workspace/tools/pcb-viewer"
+                  className="rounded-full border border-border bg-background px-3 py-1 font-medium hover:border-primary/60"
+                >
+                  Open PCB Studio
+                </Link>
+              </div>
+            </div>
+          ) : workbenchTab === "steps" ? (
+            <StudioBuildStepsPanel spec={activeVersionDoc.spec} />
+          ) : workbenchTab === "parts" ? (
+            <div className="space-y-3" data-testid="studio-workbench-parts">
+              <StudioPartsTable
+                spec={activeVersionDoc.spec}
+                catalogueByKey={catalogueByKey}
+                selectedPartId={selectedPartId}
+                onSelectPart={setSelectedPartId}
+                onAddToCart={handleAddToCart}
+                onAddAllToCart={handleAddAllToCart}
+              />
+            </div>
+          ) : mainMode === "3d" ? (
             <StudioViewerErrorBoundary
               resetKey={`${activeVersionDoc.version}-${rebuildNonce}`}
               onBackToDrawing={() => switchViewMode("drawing")}
@@ -1354,7 +1446,7 @@ export function StudioProjectClient({
                 hiddenPartIds={hiddenPartIds}
                 isolatedPartId={isolatedPartId}
                 initialLabelMode={viewLabelMode}
-                initialDisplayMode={viewXRay ? "x-ray" : "shaded-edges"}
+                initialDisplayMode={viewXRay ? "x-ray" : "shaded"}
                 canUndoHide={hidePast.length > 0}
                 canRedoHide={hideFuture.length > 0}
                 onUndoHide={handleUndoHide}

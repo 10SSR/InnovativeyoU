@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildPartObject3D } from "./parts/factories-3d";
 import { buildFreeformShapeInstances } from "./shape-builder";
+import { upgradePartMaterialsForStudio } from "./studio-render-utils";
 import type { DesignSpec, SpecAnimation, SpecPart } from "./spec-schema";
 
 export type DisplayMode =
@@ -124,7 +125,29 @@ function addCreaseEdgesToGroup(
   const toAttach: Array<{ parent: THREE.Mesh; lines: THREE.LineSegments }> = [];
   obj.traverse((child) => {
     if (child instanceof THREE.Mesh && child.geometry) {
-      const edgesGeo = new THREE.EdgesGeometry(child.geometry, angleDeg);
+      let edgesGeo: THREE.EdgesGeometry;
+      if (child.geometry.type === "RoundedBoxGeometry") {
+        // RoundedBoxGeometry (segments >= 2) has < 28° bevel angles so EdgesGeometry emits 0 lines.
+        // Project its clean 12-edge local box silhouette so 2D CAD drawings, DXF, and Hidden Line stay exact!
+        child.geometry.computeBoundingBox();
+        const bb = child.geometry.boundingBox;
+        if (bb) {
+          const sx = Math.max(0.01, bb.max.x - bb.min.x);
+          const sy = Math.max(0.01, bb.max.y - bb.min.y);
+          const sz = Math.max(0.01, bb.max.z - bb.min.z);
+          const cx = (bb.min.x + bb.max.x) / 2;
+          const cy = (bb.min.y + bb.max.y) / 2;
+          const cz = (bb.min.z + bb.max.z) / 2;
+          const boxGeo = new THREE.BoxGeometry(sx, sy, sz);
+          boxGeo.translate(cx, cy, cz);
+          edgesGeo = new THREE.EdgesGeometry(boxGeo, angleDeg);
+          boxGeo.dispose();
+        } else {
+          edgesGeo = new THREE.EdgesGeometry(child.geometry, angleDeg);
+        }
+      } else {
+        edgesGeo = new THREE.EdgesGeometry(child.geometry, angleDeg);
+      }
       const lines = new THREE.LineSegments(edgesGeo, lineMat.clone());
       lines.name = `${partId}_edges`;
       lines.userData = { isCadEdge: true, partId };
@@ -197,6 +220,29 @@ export function buildSceneFromSpec(
     const localBox = new THREE.Box3().setFromObject(obj);
     if (!isBoxFinite(localBox)) {
       nonFinitePartIds.push(part.id);
+    } else if (part.libraryKey === "propeller") {
+      // Odd-blade propellers are hub-centered at (0,0), so measure swept rotor diameter vs [D, H, D]
+      let maxR = 0;
+      const vTmp = new THREE.Vector3();
+      obj.traverse((c) => {
+        if (!(c instanceof THREE.Mesh)) return;
+        const pos = c.geometry.getAttribute("position");
+        if (!pos) return;
+        for (let idx = 0; idx < pos.count; idx++) {
+          vTmp.fromBufferAttribute(pos, idx).applyMatrix4(c.matrixWorld);
+          const rr = Math.hypot(vTmp.x, vTmp.z);
+          if (rr > maxR) maxR = rr;
+        }
+      });
+      const sweptDia = maxR * 2;
+      const expDia = Math.max(part.size[0]!, part.size[2]!);
+      const actualH = localBox.max.y - localBox.min.y;
+      if (
+        Math.abs(sweptDia - expDia) > Math.max(2.5, expDia * tol) ||
+        Math.abs(actualH - part.size[1]!) > Math.max(2.5, part.size[1]! * tol)
+      ) {
+        sizeMismatchPartIds.push(part.id);
+      }
     } else {
       const actualSize = getBoxSizeArr(localBox);
       for (let i = 0; i < 3; i++) {
@@ -255,6 +301,12 @@ export function buildSceneFromSpec(
       }
     });
 
+    upgradePartMaterialsForStudio(obj, {
+      libraryKey: part.libraryKey,
+      role: part.role,
+      label: part.label,
+    });
+
     if (includeEdges) {
       addCreaseEdgesToGroup(obj, part.id, edgeAngleDeg, edgeGroups);
     }
@@ -297,11 +349,18 @@ export function buildSceneFromSpec(
         }
         obj.traverse((child) => {
           if (child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
             child.userData = { ...child.userData, partId: inst.instanceId, isFreeformShape: true };
             meshCount += 1;
             drawCalls += 1;
             triangleCount += countGeometryTriangles(child.geometry);
           }
+        });
+        upgradePartMaterialsForStudio(obj, {
+          label: shape.label,
+          materialRole: shape.materialRole,
+          isFreeformShape: true,
         });
         if (includeEdges) {
           addCreaseEdgesToGroup(obj, inst.instanceId, edgeAngleDeg, edgeGroups);
@@ -476,10 +535,10 @@ export function applyDisplayMode(
     const mat = line.material as THREE.LineBasicMaterial;
     if (mode === "hidden-line") {
       mat.color.setHex(0x0f172a);
-      mat.opacity = 0.92;
+      mat.opacity = 0.85;
     } else {
-      mat.color.setHex(0x0f172a);
-      mat.opacity = 0.45;
+      mat.color.setHex(0x1e293b);
+      mat.opacity = 0.26;
     }
   }
 
@@ -494,35 +553,46 @@ export function applyDisplayMode(
       if (!child.userData._origMatSaved && "color" in m) {
         child.userData._origMatSaved = true;
         child.userData._origColor = (m.color as THREE.Color).getHex();
+        child.userData._origMatColorWithMap = (m.color as THREE.Color).getHex();
+        child.userData._origMap = "map" in m ? m.map : null;
         child.userData._origOpacity = m.opacity;
         child.userData._origTransparent = m.transparent;
       }
       const origColor = typeof child.userData._origColor === "number" ? child.userData._origColor : 0x64748b;
+      const origMapColor =
+        typeof child.userData._origMatColorWithMap === "number"
+          ? child.userData._origMatColorWithMap
+          : origColor;
+      const origMap = (child.userData._origMap as THREE.Texture | null | undefined) ?? null;
 
       if (mode === "wireframe") {
         m.wireframe = true;
         m.transparent = false;
         m.opacity = 1;
         m.depthWrite = true;
+        if ("map" in m) m.map = null;
         if ("color" in m) (m.color as THREE.Color).setHex(origColor);
       } else if (mode === "x-ray") {
         m.wireframe = false;
         m.transparent = true;
         m.opacity = 0.28;
         m.depthWrite = false;
-        if ("color" in m) (m.color as THREE.Color).setHex(origColor);
+        if ("map" in m) m.map = origMap;
+        if ("color" in m) (m.color as THREE.Color).setHex(origMap ? origMapColor : origColor);
       } else if (mode === "hidden-line") {
         m.wireframe = false;
         m.transparent = false;
         m.opacity = 1;
         m.depthWrite = true;
+        if ("map" in m) m.map = null;
         if ("color" in m) (m.color as THREE.Color).setHex(0xf8fafc);
       } else {
         m.wireframe = false;
         m.transparent = Boolean(child.userData._origTransparent);
         m.opacity = typeof child.userData._origOpacity === "number" ? child.userData._origOpacity : 1;
         m.depthWrite = true;
-        if ("color" in m) (m.color as THREE.Color).setHex(origColor);
+        if ("map" in m) m.map = origMap;
+        if ("color" in m) (m.color as THREE.Color).setHex(origMap ? origMapColor : origColor);
       }
       m.needsUpdate = true;
     }

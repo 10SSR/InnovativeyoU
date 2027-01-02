@@ -231,10 +231,10 @@ test.describe("3D Viewer Explode, Labels & Hide Upgrade (WebGL Proof)", () => {
     await page.getByTestId("studio-3d-export-scope").selectOption("visible");
     await expect(page.getByTestId("studio-3d-export-scope")).toHaveValue("visible");
 
-    // Reset restores clean view
+    // Reset restores clean studio shaded view
     await page.getByTestId("studio-3d-reset-controls").click();
     await expect(viewer).toHaveAttribute("data-hidden-count", "0");
-    await expect(viewer).toHaveAttribute("data-display-mode", "shaded-edges");
+    await expect(viewer).toHaveAttribute("data-display-mode", "shaded");
 
     // Mobile viewport check (390×844)
     await page.setViewportSize({ width: 390, height: 844 });

@@ -13,7 +13,7 @@ test.describe("3D Concept Studio", () => {
     await expect(page.getByTestId("studio-draft-preview")).toBeVisible();
     await expect(page.getByTestId("studio-parts-table")).toBeVisible();
     await expect(
-      page.getByTestId("studio-draft-preview").getByText("Concept model. Sizes are approximate.")
+      page.getByTestId("studio-draft-preview").getByText("Concept model. Sizes are approximate.").first()
     ).toBeVisible();
 
     // Raw JSON is hidden by default and toggles open

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   SHAPE_COLOR_PALETTE,
   type FreeformShape,
@@ -43,14 +44,20 @@ function buildSingleGeometry(shape: FreeformShape): THREE.BufferGeometry {
   const [w, h, d] = shape.size;
 
   switch (shape.kind) {
-    case "box":
+    case "box": {
+      const minDim = Math.min(w, h, d);
+      const radius = Math.min(4.2, minDim * 0.085);
+      if (radius >= 0.45) {
+        return new RoundedBoxGeometry(w, h, d, 2, radius);
+      }
       return new THREE.BoxGeometry(w, h, d);
+    }
     case "cylinder":
-      return new THREE.CylinderGeometry(w / 2, w / 2, h, 24);
+      return new THREE.CylinderGeometry(w / 2, w / 2, h, 28);
     case "cone":
-      return new THREE.ConeGeometry(Math.max(w, d) / 2, h, 24);
+      return new THREE.ConeGeometry(Math.max(w, d) / 2, h, 28);
     case "sphere": {
-      const geo = new THREE.SphereGeometry(0.5, 20, 14);
+      const geo = new THREE.SphereGeometry(0.5, 24, 16);
       geo.scale(w, h, d);
       return geo;
     }
@@ -74,8 +81,25 @@ function buildSingleGeometry(shape: FreeformShape): THREE.BufferGeometry {
       s.lineTo(w / 2, -h / 2);
       s.lineTo(-w / 2, h / 2);
       s.closePath();
-      const geo = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+      const bevT = Math.min(1.8, d * 0.08);
+      const bevS = Math.min(1.4, Math.min(w, h) * 0.06);
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: Math.max(0.5, d),
+        bevelEnabled: bevT > 0.15 && bevS > 0.15,
+        bevelThickness: bevT,
+        bevelSize: bevS,
+        bevelSegments: 2,
+      });
       geo.center();
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox!;
+      const cur = new THREE.Vector3();
+      bb.getSize(cur);
+      geo.scale(
+        cur.x > 0.001 ? w / cur.x : 1,
+        cur.y > 0.001 ? h / cur.y : 1,
+        cur.z > 0.001 ? d / cur.z : 1
+      );
       return geo;
     }
     case "extrude": {

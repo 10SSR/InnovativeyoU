@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Download,
   FileCode2,
@@ -48,7 +48,17 @@ export function StudioDrawingSheet({
   const [showCenterLines, setShowCenterLines] = useState(true);
   const [showBalloons, setShowBalloons] = useState(true);
 
-  const dateLabel = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // Avoid calling new Date() during SSR prerender (Next.js 16 / hydration-safe)
+  const [dateLabel, setDateLabel] = useState<string>("Concept");
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setDateLabel(new Date().toISOString().slice(0, 10));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const drawing = useMemo(
     () =>

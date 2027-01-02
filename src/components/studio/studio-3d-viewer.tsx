@@ -21,6 +21,7 @@ import {
   HelpCircle,
   Layers,
   Maximize,
+  Moon,
   Pause,
   Play,
   Redo2,
@@ -28,6 +29,8 @@ import {
   Ruler,
   Scissors,
   ShoppingCart,
+  SlidersHorizontal,
+  Sun,
   Tag,
   Undo2,
   Wrench,
@@ -47,6 +50,14 @@ import {
   type DisplayMode,
 } from "@/lib/studio/direct-assembler";
 import {
+  configureStudioRenderer,
+  createStudioEnvironment,
+  createStudioLightingRig,
+  getStudioBackdropTexture,
+  getStudioFloorTexture,
+  type StudioBackdropMode,
+} from "@/lib/studio/studio-render-utils";
+import {
   ASSEMBLY_GROUP_LABELS,
   buildAssemblyMetadata,
   computeExplosionPlan,
@@ -65,6 +76,7 @@ import {
   type NetlistWire,
 } from "@/lib/studio/electronics";
 import { WiringPanel } from "./wiring-panel";
+import { StudioOrientationGizmo, type GizmoMatrix } from "./studio-orientation-gizmo";
 import { formatINR } from "@/lib/utils/format";
 import { useIsShopLive } from "@/components/shop/shop-mode-provider";
 
@@ -104,7 +116,7 @@ const VIEW_DIRS: Record<PresetView, [number, number, number]> = {
   left: [-1, 0.05, 0],
   top: [0, 1, 0.01],
   bottom: [0, -1, 0.01],
-  iso: [0.76, 0.54, 0.82],
+  iso: [0.82, 0.48, 0.88],
 };
 
 function isObjectEffectivelyVisible(obj: THREE.Object3D): boolean {
@@ -126,7 +138,7 @@ export function Studio3DViewer({
   hiddenPartIds,
   isolatedPartId = null,
   initialLabelMode,
-  initialDisplayMode = "shaded-edges",
+  initialDisplayMode = "shaded",
   canUndoHide = false,
   canRedoHide = false,
   onUndoHide,
@@ -153,13 +165,30 @@ export function Studio3DViewer({
   const builtRef = useRef<DirectBuiltScene | null>(null);
   const leaderGroupRef = useRef<THREE.Group | null>(null);
   const wireGroupRef = useRef<THREE.Group | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const rigRef = useRef<{ group: THREE.Group; dispose: () => void } | null>(null);
+  const floorMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const shadowMatRef = useRef<THREE.ShadowMaterial | null>(null);
+  const leaderMatRef = useRef<THREE.LineDashedMaterial | null>(null);
+  const fogBoundsRef = useRef<{ center: THREE.Vector3; size: [number, number, number]; radius: number } | null>(null);
+  const [gizmoBasis, setGizmoBasis] = useState<GizmoMatrix>({
+    x: { sx: 0.72, sy: -0.32, sz: 0.62 },
+    y: { sx: 0, sy: 0.88, sz: 0.47 },
+    z: { sx: -0.7, sy: -0.32, sz: 0.64 },
+  });
+  const lastGizmoSigRef = useRef("");
   const clipPlaneRef = useRef<THREE.Plane>(new THREE.Plane(new THREE.Vector3(0, -1, 0), 5000));
   const userDraggingRef = useRef(false);
   const pendingAutoFrameRef = useRef(false);
   const hoveredPartIdRef = useRef<string | null>(null);
 
-  const defaultLabelMode: LabelMode =
-    initialLabelMode ?? (spec.parts.length > 12 ? "selected" : "all");
+  const defaultLabelMode: LabelMode = initialLabelMode ?? "selected";
+
+  const [studioMode, setStudioMode] = useState<StudioBackdropMode>("light");
+  const studioModeRef = useRef<StudioBackdropMode>(studioMode);
+  useEffect(() => {
+    studioModeRef.current = studioMode;
+  }, [studioMode]);
 
   const [report, setReport] = useState<DirectSceneCheckReport | null>(null);
   const [displayMode, setDisplayMode] = useState<DisplayMode>(initialDisplayMode);
@@ -185,7 +214,55 @@ export function Studio3DViewer({
   const [measureDistanceMm, setMeasureDistanceMm] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showCode, setShowCode] = useState(false);
+  const [showControls, setShowControls] = useState(false);
+  const [jointValues, setJointValues] = useState<Record<string, number>>({});
+  const jointValuesRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    jointValuesRef.current = jointValues;
+  }, [jointValues]);
   const [buildTimeMs, setBuildTimeMs] = useState<number>(0);
+
+  // Detect live controllable joints, servos, turrets, wheels & propellers straight from spec.parts
+  const controllableParts = useMemo(() => {
+    const out: Array<{
+      id: string;
+      label: string;
+      axis: "x" | "y" | "z";
+      min: number;
+      max: number;
+      unit: string;
+      kind: "angle" | "gripper";
+    }> = [];
+    for (const p of spec.parts) {
+      if (p.role === "power" || p.role === "controller" || p.role === "sensor" || p.role === "driver") continue;
+      const k = p.libraryKey.toLowerCase();
+      const lbl = p.label.toLowerCase();
+      if (lbl.includes("battery") || lbl.includes("pack") || lbl.includes("holder") || lbl.includes("driver")) continue;
+      const isGripper = k.includes("gripper") || lbl.includes("gripper") || lbl.includes("jaw");
+      const isServo = k.includes("servo") || lbl.includes("servo") || lbl.includes("joint");
+      const isTurret = lbl.includes("turret") || lbl.includes("waist") || lbl.includes("base") || lbl.includes("pan");
+      const isWheel = k.includes("wheel") || lbl.includes("wheel");
+      const isProp = k.includes("prop") || lbl.includes("propeller");
+      if (!isGripper && !isServo && !isTurret && !isWheel && !isProp) continue;
+      if (isGripper) {
+        out.push({ id: p.id, label: p.label, axis: "y", min: 0, max: 100, unit: "%", kind: "gripper" });
+      } else if (isWheel) {
+        out.push({ id: p.id, label: p.label, axis: "z", min: -180, max: 180, unit: "°", kind: "angle" });
+      } else if (isProp || isTurret) {
+        out.push({ id: p.id, label: p.label, axis: "y", min: -180, max: 180, unit: "°", kind: "angle" });
+      } else if (lbl.includes("shoulder") || lbl.includes("elbow") || lbl.includes("wrist") || lbl.includes("tilt")) {
+        out.push({ id: p.id, label: p.label, axis: "z", min: -90, max: 90, unit: "°", kind: "angle" });
+      } else {
+        out.push({ id: p.id, label: p.label, axis: "y", min: -90, max: 90, unit: "°", kind: "angle" });
+      }
+      if (out.length >= 8) break;
+    }
+    return out;
+  }, [spec.parts]);
+  const controllablePartsRef = useRef(controllableParts);
+  useEffect(() => {
+    controllablePartsRef.current = controllableParts;
+  }, [controllableParts]);
 
   const assemblyMeta = useMemo(() => buildAssemblyMetadata(spec), [spec]);
   const netlist = useMemo(() => buildCheckedNetlist(spec), [spec]);
@@ -275,16 +352,20 @@ export function Studio3DViewer({
     if (!el) return;
 
     const width = el.clientWidth || 760;
-    const height = 520;
+    const height = el.clientHeight || 560;
     const startMs = performance.now();
+    const curStudio = studioModeRef.current;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(theme === "dark" ? "#05070b" : "#eef2f6");
+    sceneRef.current = scene;
+    scene.background =
+      getStudioBackdropTexture(curStudio) ??
+      new THREE.Color(curStudio === "light" ? "#eef2f6" : "#141820");
 
     // Direct deterministic assembly (NO AI required, 100% reliable)
     const built = buildSceneFromSpec(spec, {
       includeEdges: true,
-      edgeAngleDeg: 28,
+      edgeAngleDeg: 32,
     });
     builtRef.current = built;
     scene.add(built.rootGroup);
@@ -327,13 +408,13 @@ export function Studio3DViewer({
 
     const bounds = built.report.bounds;
     const center = new THREE.Vector3(...bounds.center);
-    const frame = computeAutoFrameCamera(bounds, 42, width / height, VIEW_DIRS.iso, 1.32);
+    const frame = computeAutoFrameCamera(bounds, 38, width / height, VIEW_DIRS.iso, 1.24);
 
-    const persp = new THREE.PerspectiveCamera(42, width / height, 1, Math.max(8000, frame.distance * 8));
+    const persp = new THREE.PerspectiveCamera(38, width / height, 1, Math.max(8000, frame.distance * 8));
     persp.position.set(...frame.position);
     perspRef.current = persp;
 
-    const halfH = Math.max(60, Math.hypot(...bounds.size) * 0.68);
+    const halfH = Math.max(60, Math.hypot(...bounds.size) * 0.65);
     const aspect = width / height;
     const ortho = new THREE.OrthographicCamera(
       -halfH * aspect,
@@ -352,12 +433,18 @@ export function Studio3DViewer({
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    configureStudioRenderer(renderer, curStudio);
     renderer.localClippingEnabled = true;
     el.innerHTML = "";
     el.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Image-Based Lighting (RoomEnvironment via PMREM) for photoreal metal & clearcoat reflections
+    const envHandle = createStudioEnvironment(renderer);
+    if (envHandle) {
+      scene.environment = envHandle.envMap;
+      scene.environmentIntensity = curStudio === "light" ? 0.9 : 1.05;
+    }
 
     const controls = new OrbitControls(activeCam, renderer.domElement);
     controls.enableDamping = true;
@@ -372,47 +459,50 @@ export function Studio3DViewer({
     });
     controlsRef.current = controls;
 
-    // Studio lighting
-    scene.add(new THREE.HemisphereLight(0xf8fafc, theme === "dark" ? 0x1e293b : 0xcbd5e1, 0.95));
-    const key = new THREE.DirectionalLight(0xfffbeb, 1.45);
-    key.position.set(center.x + 260, center.y + 380, center.z + 240);
-    key.castShadow = true;
-    key.shadow.mapSize.width = 1024;
-    key.shadow.mapSize.height = 1024;
-    const sh = Math.max(200, Math.max(...bounds.size) * 1.4);
-    key.shadow.camera.left = -sh;
-    key.shadow.camera.right = sh;
-    key.shadow.camera.top = sh;
-    key.shadow.camera.bottom = -sh;
-    scene.add(key);
+    // 3-point softbox studio lighting + subtle atmospheric depth fog
+    const fogRadius = Math.max(620, Math.hypot(...bounds.size) * 2.8);
+    fogBoundsRef.current = { center: center.clone(), size: bounds.size, radius: fogRadius };
+    scene.fog = new THREE.Fog(
+      curStudio === "light" ? 0xe5ebf2 : 0x11151d,
+      fogRadius * 1.1,
+      fogRadius * 2.8
+    );
 
-    const rim = new THREE.DirectionalLight(0x93c5fd, 0.55);
-    rim.position.set(center.x - 240, center.y + 160, center.z - 260);
-    scene.add(rim);
+    const rigHandle = createStudioLightingRig(curStudio, center, bounds.size);
+    rigRef.current = rigHandle;
+    scene.add(rigHandle.group);
 
-    // Subtle ground grid + axes gizmo
-    const gridSpan = Math.max(400, Math.hypot(...bounds.size) * 2.4);
+    // Soft radial studio cyclorama floor disc + crisp grounded contact shadow plane
+    const gridSpan = Math.max(460, Math.hypot(...bounds.size) * 2.8);
     const gridY = Math.min(0, bounds.min[1]);
-    const grid = new THREE.GridHelper(
-      gridSpan,
-      24,
-      theme === "dark" ? 0xe8b04a : 0x3b5bff,
-      theme === "dark" ? 0x22262e : 0xcbd5e1
-    );
-    grid.position.y = gridY;
-    scene.add(grid);
 
-    const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(gridSpan, gridSpan),
-      new THREE.ShadowMaterial({ opacity: theme === "dark" ? 0.35 : 0.16 })
-    );
+    const floorGeo = new THREE.CircleGeometry(gridSpan * 0.65, 64);
+    const floorMat = new THREE.MeshBasicMaterial({
+      map: getStudioFloorTexture(curStudio) ?? undefined,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    floorMatRef.current = floorMat;
+    const floorDisc = new THREE.Mesh(floorGeo, floorMat);
+    floorDisc.rotation.x = -Math.PI / 2;
+    floorDisc.position.set(center.x, gridY, center.z);
+    scene.add(floorDisc);
+
+    const shadowGeo = new THREE.PlaneGeometry(gridSpan * 1.35, gridSpan * 1.35);
+    const shadowMat = new THREE.ShadowMaterial({
+      opacity: curStudio === "light" ? 0.24 : 0.55,
+      side: THREE.FrontSide,
+    });
+    shadowMatRef.current = shadowMat;
+    const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = gridY + 0.05;
+    shadowPlane.position.set(center.x, gridY + 0.06, center.z);
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
 
-    const axes = new THREE.AxesHelper(Math.max(40, Math.min(...bounds.size) * 0.45));
-    axes.position.set(bounds.min[0] - 12, gridY + 0.2, bounds.min[2] - 12);
+    const axes = new THREE.AxesHelper(Math.max(24, Math.min(...bounds.size) * 0.28));
+    axes.position.set(bounds.min[0] - 18, gridY + 0.25, bounds.min[2] - 18);
     scene.add(axes);
 
     // Apply initial visibility
@@ -553,12 +643,13 @@ export function Studio3DViewer({
 
     // Leader line material reused across frames
     const leaderMat = new THREE.LineDashedMaterial({
-      color: theme === "dark" ? 0xe8b04a : 0x2563eb,
+      color: curStudio === "light" ? 0x2563eb : 0xe8b04a,
       dashSize: 6,
       gapSize: 4,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.65,
     });
+    leaderMatRef.current = leaderMat;
     const disposeLeaderLines = () => {
       while (leaderGroup.children.length > 0) {
         const child = leaderGroup.children.pop()!;
@@ -571,18 +662,20 @@ export function Studio3DViewer({
     const disposeWires = () => {
       while (wireGroup.children.length > 0) {
         const child = wireGroup.children.pop()!;
-        if (child instanceof THREE.Mesh) {
-          child.geometry.dispose();
-          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
-          else child.material.dispose();
-        }
+        child.traverse((node) => {
+          if (node instanceof THREE.Mesh) {
+            node.geometry.dispose();
+            if (Array.isArray(node.material)) node.material.forEach((m) => m.dispose());
+            else node.material.dispose();
+          }
+        });
       }
     };
 
     const specPartById = new Map(spec.parts.map((p) => [p.id, p]));
     const electronicIds = new Set(netlist.electronicPartIds);
 
-    // Precompute flat Wiring view layout positions (spread neatly on y = 16 grid)
+    // Precompute flat Wiring view layout positions (spread neatly on y = 26 so draped loops clear the floor cleanly)
     const wiringPositions = new Map<string, THREE.Vector3>();
     const eList = Array.from(electronicIds);
     const wCols = Math.max(2, Math.min(4, Math.ceil(Math.sqrt(Math.max(1, eList.length)))));
@@ -591,13 +684,47 @@ export function Studio3DViewer({
       const row = Math.floor(idx / wCols);
       const x = (col - (wCols - 1) / 2) * 98;
       const z = (row - Math.floor((eList.length - 1) / wCols) / 2) * 84;
-      wiringPositions.set(pid, new THREE.Vector3(x, 16, z));
+      wiringPositions.set(pid, new THREE.Vector3(x, 26, z));
     });
+
+    const isPcbLikeCategory = (cat: string) =>
+      cat === "controller" ||
+      cat === "driver" ||
+      cat === "esc" ||
+      cat === "regulator" ||
+      cat === "receiver" ||
+      cat === "display";
+
+    // Precompute visible solid chassis/deck tops so wires NEVER clip through solid floor plates or table!
+    const getDeckTopBelow = (x: number, z: number, refY: number): number | null => {
+      let bestTop: number | null = null;
+      const bTmp = new THREE.Box3();
+      for (const [pid, obj] of built.partObjects.entries()) {
+        if (!obj.visible) continue;
+        const sp = specPartById.get(pid);
+        if (!sp) continue;
+        if (sp.role !== "structure") continue;
+        bTmp.setFromObject(obj);
+        if (
+          x >= bTmp.min.x - 4 &&
+          x <= bTmp.max.x + 4 &&
+          z >= bTmp.min.z - 4 &&
+          z <= bTmp.max.z + 4 &&
+          bTmp.max.y <= refY + 2 &&
+          bTmp.max.y >= gridY - 2
+        ) {
+          if (bestTop === null || bTmp.max.y > bestTop) bestTop = bTmp.max.y;
+        }
+      }
+      return bestTop;
+    };
 
     const rebuild3DWires = () => {
       disposeWires();
       const selW = selectedWireIdRef.current;
       const selP = selectedPartIdRef2.current;
+      const pairCount = new Map<string, number>();
+
       for (const w of netlist.wires) {
         const fromObj = built.partObjects.get(w.fromPartId);
         const toObj = built.partObjects.get(w.toPartId);
@@ -610,50 +737,122 @@ export function Studio3DViewer({
         const tp = getPartElectricalProfile(toPart.libraryKey, toPart.label, toPart.role);
         const ft = fp.terminals.find((t) => t.name === w.fromTerminal) ?? fp.terminals[0];
         const tt = tp.terminals.find((t) => t.name === w.toTerminal) ?? tp.terminals[0];
-        const fOff = ft ? getTerminalWorldOffset(fromPart.size, ft) : [0, 4, 0];
-        const tOff = tt ? getTerminalWorldOffset(toPart.size, tt) : [0, 4, 0];
+        const fOff = ft ? getTerminalWorldOffset(fromPart.size, ft) : [0, 0, 0];
+        const tOff = tt ? getTerminalWorldOffset(toPart.size, tt) : [0, 0, 0];
+
+        // Deterministic pair lane separation -> ZERO overlapping z-fighting on parallel leads!
+        const pairKey = [w.fromPartId, w.toPartId].sort().join("|");
+        const laneIdx = pairCount.get(pairKey) ?? 0;
+        pairCount.set(pairKey, laneIdx + 1);
+        const laneSigned = (laneIdx % 2 === 0 ? 1 : -1) * Math.ceil(laneIdx / 2);
+
+        const fromIsPcb = isPcbLikeCategory(fp.category);
+        const toIsPcb = isPcbLikeCategory(tp.category);
+        const fromYRaw = fromObj.position.y + (fromIsPcb ? -fromPart.size[1] * 0.5 - 1.2 : fOff[1]);
+        const toYRaw = toObj.position.y + (toIsPcb ? -toPart.size[1] * 0.5 - 1.2 : tOff[1]);
 
         const p0 = new THREE.Vector3(
           fromObj.position.x + fOff[0],
-          fromObj.position.y + fOff[1],
+          Math.max(gridY + 2.4, fromYRaw),
           fromObj.position.z + fOff[2]
         );
         const p3 = new THREE.Vector3(
           toObj.position.x + tOff[0],
-          toObj.position.y + tOff[1],
+          Math.max(gridY + 2.4, toYRaw),
           toObj.position.z + tOff[2]
         );
-        const arch = wiringModeRef.current ? 18 : 22;
-        const p1 = new THREE.Vector3(
-          p0.x + (p3.x - p0.x) * 0.25,
-          Math.max(p0.y, p3.y) + arch,
-          p0.z + (p3.z - p0.z) * 0.25
-        );
-        const p2 = new THREE.Vector3(
-          p0.x + (p3.x - p0.x) * 0.75,
-          Math.max(p0.y, p3.y) + arch,
-          p0.z + (p3.z - p0.z) * 0.75
-        );
-        const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+
+        // Compute perpendicular lane direction in XZ
+        const dx = p3.x - p0.x;
+        const dz = p3.z - p0.z;
+        const distXZ = Math.max(1, Math.hypot(dx, dz));
+        const perpX = (-dz / distXZ) * laneSigned * 2.5;
+        const perpZ = (dx / distXZ) * laneSigned * 2.5;
+
+        const midX = (p0.x + p3.x) / 2;
+        const midZ = (p0.z + p3.z) / 2;
+        const deckY = getDeckTopBelow(midX, midZ, Math.min(p0.y, p3.y));
+        const freeAir = deckY === null || wiringModeRef.current;
+
+        let p1: THREE.Vector3;
+        let p2: THREE.Vector3;
+        let pMid: THREE.Vector3;
+
+        if (freeAir) {
+          // Gravity-draped catenary U-loop beneath the pins (clamped safely above floor!)
+          const minY = Math.min(p0.y, p3.y);
+          const sag = Math.min(26, Math.max(8, distXZ * 0.24)) + laneIdx * 1.9;
+          const bellyY = Math.max(gridY + 2.5, minY - sag);
+          p1 = new THREE.Vector3(
+            p0.x + dx * 0.16 + perpX,
+            Math.max(gridY + 2.5, (p0.y + bellyY) * 0.52),
+            p0.z + dz * 0.16 + perpZ
+          );
+          pMid = new THREE.Vector3(midX + perpX * 1.15, bellyY, midZ + perpZ * 1.15);
+          p2 = new THREE.Vector3(
+            p0.x + dx * 0.84 + perpX,
+            Math.max(gridY + 2.5, (p3.y + bellyY) * 0.52),
+            p0.z + dz * 0.84 + perpZ
+          );
+        } else {
+          // Tucked low-profile harness hugging cleanly above any solid chassis deck
+          const routeY = Math.max(deckY + 1.8 + (laneIdx % 3) * 1.4, gridY + 2.4);
+          p1 = new THREE.Vector3(p0.x + dx * 0.22 + perpX, routeY, p0.z + dz * 0.22 + perpZ);
+          pMid = new THREE.Vector3(midX + perpX * 1.15, routeY, midZ + perpZ * 1.15);
+          p2 = new THREE.Vector3(p0.x + dx * 0.78 + perpX, routeY, p0.z + dz * 0.78 + perpZ);
+        }
+
+        const curve = new THREE.CatmullRomCurve3([p0, p1, pMid, p2, p3]);
         const highlighted =
           selW === w.id ||
           (selP != null && (w.fromPartId === selP || w.toPartId === selP));
         const dimmed = (selW != null || selP != null) && !highlighted;
-        const radius = highlighted ? 1.85 : 1.1;
-        const tubeGeo = new THREE.TubeGeometry(curve, 16, radius, 6, false);
-        const colorHex = w.signalType === "ground" ? "#64748b" : w.colorHex;
+        const radius = highlighted ? 1.42 : 0.72;
+        const tubeGeo = new THREE.TubeGeometry(curve, 22, radius, 8, false);
+        const colorHex = w.signalType === "ground" ? "#2d3440" : w.colorHex;
         const mat = new THREE.MeshStandardMaterial({
           color: colorHex,
           emissive: highlighted ? colorHex : "#000000",
-          emissiveIntensity: highlighted ? 0.55 : 0,
-          roughness: 0.45,
+          emissiveIntensity: highlighted ? 0.5 : 0,
+          roughness: 0.42,
+          metalness: 0.05,
           transparent: dimmed,
-          opacity: dimmed ? 0.22 : 0.96,
+          opacity: dimmed ? 0.22 : 0.98,
         });
+        const wireHolder = new THREE.Group();
         const mesh = new THREE.Mesh(tubeGeo, mat);
+        mesh.castShadow = !dimmed;
         mesh.userData.wireId = w.id;
         mesh.userData.partId = w.fromPartId;
-        wireGroup.add(mesh);
+        wireHolder.add(mesh);
+
+        // Add sleek 1x1 black Dupont housings / motor heat-shrink boots at both wire ends!
+        const bootMat = new THREE.MeshStandardMaterial({
+          color: w.signalType === "motor" ? 0x1e2430 : 0x11151d,
+          roughness: 0.52,
+          metalness: 0.08,
+          transparent: dimmed,
+          opacity: dimmed ? 0.22 : 1,
+        });
+        for (const [endPt, neighbor, isMotorEnd] of [
+          [p0, p1, fp.category === "motor_dc" || fp.category === "motor_brushless"],
+          [p3, p2, tp.category === "motor_dc" || tp.category === "motor_brushless"],
+        ] as const) {
+          const bootGeo = isMotorEnd
+            ? new THREE.CylinderGeometry(1.25, 1.25, 4.2, 10)
+            : new THREE.BoxGeometry(2.15, 4.2, 2.15);
+          const boot = new THREE.Mesh(bootGeo, bootMat.clone());
+          boot.position.copy(endPt);
+          const dir = neighbor.clone().sub(endPt).normalize();
+          if (dir.lengthSq() > 0.1) {
+            boot.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+          }
+          boot.userData.wireId = w.id;
+          boot.userData.partId = w.fromPartId;
+          wireHolder.add(boot);
+        }
+        bootMat.dispose();
+        wireGroup.add(wireHolder);
       }
     };
 
@@ -750,10 +949,10 @@ export function Studio3DViewer({
           const elW = renderer.domElement.clientWidth || width;
           const nextFrame = computeAutoFrameCamera(
             { min: vbMin, max: vbMax, center: vbCenter, size: vbSize },
-            42,
+            38,
             elW / height,
-            [dir.x || 0.76, dir.y || 0.54, dir.z || 0.82],
-            expPct > 0 ? 1.26 : 1.18
+            [dir.x || 0.82, dir.y || 0.48, dir.z || 0.88],
+            expPct > 0 ? 1.28 : 1.2
           );
           cam.position.set(...nextFrame.position);
           controls.target.set(...nextFrame.target);
@@ -761,11 +960,16 @@ export function Studio3DViewer({
         }
       }
 
-      // Animations (world-axis quaternion multiplication prevents gimbal flipping)
+      // Animations + live manual joint/motor sliders (world-axis quaternion prevents gimbal flipping)
+      const manualMap = jointValuesRef.current;
+      const ctrls = controllablePartsRef.current;
+      const manualIds = new Set(Object.keys(manualMap).filter((id) => (manualMap[id] ?? 0) !== 0));
+
       if (playingRef.current) {
         t += dt * speedRef.current;
         for (const anim of built.animations) {
           for (const targetId of anim.targets) {
+            if (manualIds.has(targetId)) continue;
             const obj = built.partObjects.get(targetId);
             const bq = baseQuats.get(targetId);
             if (!obj || !bq) continue;
@@ -785,9 +989,45 @@ export function Studio3DViewer({
         }
       }
 
+      // Apply live user pose sliders immediately (and cleanly restore defaults when cleared)
+      for (const ctrl of ctrls) {
+        const obj = built.partObjects.get(ctrl.id);
+        const bq = baseQuats.get(ctrl.id);
+        if (!obj || !bq) continue;
+        const val = manualMap[ctrl.id];
+        if (val === undefined) {
+          if (ctrl.kind === "gripper") {
+            obj.scale.set(1, 1, 1);
+          }
+          continue;
+        }
+        if (ctrl.kind === "gripper") {
+          const s = 1 - (val / 100) * 0.42;
+          obj.scale.set(s, 1, 1);
+        } else {
+          deltaQuat.setFromAxisAngle(worldAxes[ctrl.axis], THREE.MathUtils.degToRad(val));
+          obj.quaternion.copy(deltaQuat).multiply(bq);
+        }
+      }
+
       const cam = cameraRef.current ?? persp;
       controls.update();
       renderer.render(scene, cam);
+
+      // Update live RGB orientation gizmo only when camera rotates meaningfully
+      const invQ = cam.quaternion.clone().invert();
+      const vx = new THREE.Vector3(1, 0, 0).applyQuaternion(invQ);
+      const vy = new THREE.Vector3(0, 1, 0).applyQuaternion(invQ);
+      const vz = new THREE.Vector3(0, 0, 1).applyQuaternion(invQ);
+      const gSig = `${vx.x.toFixed(2)},${vx.y.toFixed(2)},${vy.x.toFixed(2)},${vy.y.toFixed(2)},${vz.x.toFixed(2)}`;
+      if (gSig !== lastGizmoSigRef.current) {
+        lastGizmoSigRef.current = gSig;
+        setGizmoBasis({
+          x: { sx: vx.x, sy: vx.y, sz: vx.z },
+          y: { sx: vy.x, sy: vy.y, sz: vy.z },
+          z: { sx: vz.x, sy: vz.y, sz: vz.z },
+        });
+      }
 
       // Screen-space decluttered label projection
       if (now - lastLabelUpdate > 90 || planChanged) {
@@ -834,13 +1074,64 @@ export function Studio3DViewer({
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
       renderer.domElement.removeEventListener("click", handleClick);
       disposeLeaderLines();
+      disposeWires();
       leaderMat.dispose();
+      leaderMatRef.current = null;
+      rigRef.current?.dispose();
+      rigRef.current = null;
+      floorGeo.dispose();
+      floorMat.dispose();
+      floorMatRef.current = null;
+      shadowGeo.dispose();
+      shadowMat.dispose();
+      shadowMatRef.current = null;
+      envHandle?.dispose();
+      scene.environment = null;
+      sceneRef.current = null;
       controls.dispose();
       disposeDirectBuiltScene(built);
       renderer.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec, theme, rebuildNonce, effectiveHiddenKey]);
+
+  // Instant Light <-> Dark studio backdrop swap without rebuilding geometry or losing camera angle
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const renderer = rendererRef.current;
+    const fogBounds = fogBoundsRef.current;
+    if (!scene || !renderer || !fogBounds) return;
+
+    scene.background =
+      getStudioBackdropTexture(studioMode) ??
+      new THREE.Color(studioMode === "light" ? "#eef2f6" : "#141820");
+    scene.environmentIntensity = studioMode === "light" ? 0.9 : 1.05;
+    renderer.toneMappingExposure = studioMode === "light" ? 0.9 : 1.02;
+    scene.fog = new THREE.Fog(
+      studioMode === "light" ? 0xe5ebf2 : 0x11151d,
+      fogBounds.radius * 1.1,
+      fogBounds.radius * 2.8
+    );
+
+    if (rigRef.current) {
+      scene.remove(rigRef.current.group);
+      rigRef.current.dispose();
+    }
+    const nextRig = createStudioLightingRig(studioMode, fogBounds.center, fogBounds.size);
+    rigRef.current = nextRig;
+    scene.add(nextRig.group);
+
+    if (floorMatRef.current) {
+      floorMatRef.current.map = getStudioFloorTexture(studioMode) ?? null;
+      floorMatRef.current.needsUpdate = true;
+    }
+    if (shadowMatRef.current) {
+      shadowMatRef.current.opacity = studioMode === "light" ? 0.24 : 0.55;
+    }
+    if (leaderMatRef.current) {
+      leaderMatRef.current.color.setHex(studioMode === "light" ? 0x2563eb : 0xe8b04a);
+    }
+  }, [studioMode]);
 
   // Apply display mode live without rebuilding scene
   useEffect(() => {
@@ -894,8 +1185,8 @@ export function Studio3DViewer({
     const built = builtRef.current;
     if (!cam || !controls || !built) return;
     const el = mountRef.current;
-    const aspect = el ? (el.clientWidth || 760) / 520 : 1.44;
-    const frame = computeAutoFrameCamera(built.report.bounds, 42, aspect, VIEW_DIRS[view], 1.28);
+    const aspect = el ? (el.clientWidth || 760) / (el.clientHeight || 560) : 1.44;
+    const frame = computeAutoFrameCamera(built.report.bounds, 38, aspect, VIEW_DIRS[view], 1.24);
     cam.position.set(...frame.position);
     controls.target.set(...frame.target);
     controls.update();
@@ -941,20 +1232,21 @@ export function Studio3DViewer({
 
   const applyQuickView = (kind: "electronics" | "mechanical" | "wiring" | "xray" | "reset") => {
     if (kind === "reset") {
-      setDisplayMode("shaded-edges");
+      setDisplayMode("shaded");
       setExploded(0);
       setExplodeGroup("all");
       setSectionAxis("off");
       setHideMode(false);
       setWiringMode(false);
       setSelectedWireId(null);
+      setJointValues({});
       onShowAllHidden?.();
       setPresetView("iso");
       return;
     }
     if (kind === "xray") {
       setWiringMode(false);
-      setDisplayMode((m) => (m === "x-ray" ? "shaded-edges" : "x-ray"));
+      setDisplayMode((m) => (m === "x-ray" ? "shaded" : "x-ray"));
       return;
     }
     const built = builtRef.current;
@@ -1097,62 +1389,40 @@ export function Studio3DViewer({
       data-electronic-count={netlist.electronicPartIds.length}
       data-playing={playing ? "true" : "false"}
       data-section-axis={sectionAxis}
+      data-studio-mode={studioMode}
     >
-      {/* Honest status banner */}
-      <div
-        data-testid="studio-3d-status-banner"
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
-          report?.status === "ready"
-            ? "border-green-500/40 bg-green-500/10 text-green-800 dark:text-green-300"
-            : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          {report?.status === "ready" ? (
-            <CheckCircle2 className="h-3.5 w-3.5" />
-          ) : (
-            <AlertTriangle className="h-3.5 w-3.5" />
-          )}
-          <span>
-            {report
-              ? report.status === "ready"
-                ? `Ready — ${report.meshCount} meshes · ${spec.parts.length} parts · ${report.triangleCount.toLocaleString()} tris (built in ${buildTimeMs} ms)`
-                : report.checks.find((c) => !c.passed)?.detail ?? "Some scene checks reported warnings."
-              : "Assembling 3D model…"}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex flex-col rounded-2xl border border-border bg-surface overflow-hidden">
-        {/* Toolbar row 1: views, projection, display mode, export */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1">
-            {(["front", "back", "left", "right", "top", "bottom", "iso"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                data-testid={`studio-3d-view-${v}`}
-                onClick={() => setPresetView(v)}
-                className="min-h-[32px] sm:min-h-[26px] rounded-full border border-border px-2 py-1 text-[11px] capitalize hover:bg-muted/10"
-              >
-                {v}
-              </button>
-            ))}
+      <div className="flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-xl">
+        {/* Clean compact top bar: views, projection, display, studio theme, labels & export */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface/95 px-3 py-2 text-xs backdrop-blur">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center rounded-lg border border-border/70 bg-background/60 p-0.5">
+              {(["front", "back", "left", "right", "top", "bottom", "iso"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  data-testid={`studio-3d-view-${v}`}
+                  onClick={() => setPresetView(v)}
+                  className="min-h-[30px] sm:min-h-[24px] rounded-md px-2 py-0.5 text-[11px] font-medium capitalize text-muted transition-colors hover:bg-surface hover:text-foreground"
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               data-testid="studio-3d-reset"
               title="Zoom to fit (F)"
               onClick={() => setPresetView("iso")}
-              className="rounded-full border border-border p-1.5 hover:bg-muted/10"
+              className="rounded-lg border border-border/70 bg-background/40 p-1.5 text-muted hover:bg-muted/15 hover:text-foreground"
               aria-label="Zoom to fit"
             >
-              <Maximize className="h-3 w-3" />
+              <Maximize className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               data-testid="studio-3d-projection-toggle"
               onClick={() => setProjection((p) => (p === "perspective" ? "ortho" : "perspective"))}
-              className="rounded-full border border-border px-2.5 py-1 text-[11px] hover:bg-muted/10"
+              className="rounded-lg border border-border/70 bg-background/40 px-2 py-1 text-[11px] font-medium text-muted hover:bg-muted/15 hover:text-foreground"
             >
               {projection === "perspective" ? "Persp" : "Ortho"}
             </button>
@@ -1161,14 +1431,25 @@ export function Studio3DViewer({
               data-testid="studio-3d-display-mode"
               value={displayMode}
               onChange={(e) => setDisplayMode(e.target.value as DisplayMode)}
-              className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px]"
+              className="rounded-lg border border-border/70 bg-background/60 px-2 py-1 text-[11px] text-foreground"
             >
-              <option value="shaded-edges">Shaded + edges</option>
-              <option value="shaded">Shaded</option>
+              <option value="shaded">Photo (Studio)</option>
+              <option value="shaded-edges">CAD + edges</option>
               <option value="wireframe">Wireframe</option>
               <option value="hidden-line">Hidden line</option>
               <option value="x-ray">X-ray</option>
             </select>
+            <button
+              type="button"
+              data-testid="studio-3d-studio-theme"
+              title={studioMode === "light" ? "Switch to Dark Graphite studio" : "Switch to Light studio"}
+              aria-label="Toggle studio backdrop"
+              onClick={() => setStudioMode((m) => (m === "light" ? "dark" : "light"))}
+              className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background/40 px-2 py-1 text-[11px] font-medium text-muted hover:bg-muted/15 hover:text-foreground"
+            >
+              {studioMode === "light" ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+              {studioMode === "light" ? "Dark" : "Light"}
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1">
@@ -1178,12 +1459,26 @@ export function Studio3DViewer({
               data-feature-id="studio.3d.label-mode"
               value={labelMode}
               onChange={(e) => setLabelMode(e.target.value as LabelMode)}
-              className="rounded-full border border-border bg-background px-2 py-1 text-[11px]"
+              className="rounded-lg border border-border/70 bg-background/60 px-2 py-1 text-[11px] text-foreground"
             >
-              <option value="all">Labels: All</option>
               <option value="selected">Labels: Selected</option>
+              <option value="all">Labels: All</option>
               <option value="off">Labels: Off</option>
             </select>
+            {controllableParts.length > 0 && (
+              <button
+                type="button"
+                data-testid="studio-3d-controls-toggle"
+                onClick={() => setShowControls((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                  showControls
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-transparent text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" /> Controls
+              </button>
+            )}
             <button
               type="button"
               data-testid="studio-3d-measure-toggle"
@@ -1193,8 +1488,8 @@ export function Studio3DViewer({
                 setMeasurePoints([]);
                 setMeasureDistanceMm(null);
               }}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] ${
-                measureMode ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                measureMode ? "border-primary bg-primary/15 text-foreground" : "border-transparent text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
               }`}
             >
               <Ruler className="h-3 w-3" /> Measure
@@ -1204,7 +1499,7 @@ export function Studio3DViewer({
                 type="button"
                 data-testid="studio-3d-play-toggle"
                 onClick={() => setPlaying((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10"
+                className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
               >
                 {playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
                 {playing ? "Pause" : "Play"}
@@ -1218,29 +1513,30 @@ export function Studio3DViewer({
                   const dataUrl = rendererRef.current?.domElement.toDataURL("image/png");
                   if (dataUrl) onCaptureThumbnail(dataUrl);
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10"
+                className="inline-flex items-center gap-1 rounded-lg border border-transparent px-2 py-1 text-[11px] font-medium text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
               >
                 <Camera className="h-3 w-3" /> Thumb
               </button>
             )}
+            <span className="mx-0.5 h-3.5 w-px bg-border/60" />
             <select
               aria-label="Export scope"
               data-testid="studio-3d-export-scope"
               data-feature-id="studio.3d.export-scope"
               value={exportScope}
               onChange={(e) => setExportScope(e.target.value as "all" | "visible")}
-              className="rounded-full border border-border bg-background px-2 py-1 text-[11px]"
+              className="rounded-lg border border-border/70 bg-background/60 px-2 py-1 text-[11px] text-foreground"
             >
-              <option value="all">Export: Everything</option>
-              <option value="visible">Export: Visible only</option>
+              <option value="all">Export: All</option>
+              <option value="visible">Export: Visible</option>
             </select>
-            <button type="button" data-testid="studio-3d-export-glb" onClick={handleExportGlb} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10">
+            <button type="button" data-testid="studio-3d-export-glb" onClick={handleExportGlb} className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background/40 px-2 py-1 text-[11px] font-medium hover:bg-muted/15">
               <Download className="h-3 w-3" /> GLB
             </button>
-            <button type="button" data-testid="studio-3d-export-stl" onClick={() => handleExportStl(false)} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10">
-              <Download className="h-3 w-3" /> STL
+            <button type="button" data-testid="studio-3d-export-stl" onClick={() => handleExportStl(false)} className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background/40 px-2 py-1 text-[11px] font-medium hover:bg-muted/15">
+              STL
             </button>
-            <button type="button" data-testid="studio-3d-export-obj" onClick={handleExportObj} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10">
+            <button type="button" data-testid="studio-3d-export-obj" onClick={handleExportObj} className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background/40 px-2 py-1 text-[11px] font-medium hover:bg-muted/15">
               OBJ
             </button>
             <button
@@ -1248,15 +1544,15 @@ export function Studio3DViewer({
               data-testid="studio-3d-help-toggle"
               aria-label="Keyboard shortcuts"
               onClick={() => setShowHelp((v) => !v)}
-              className="rounded-full border border-border p-1.5 hover:bg-muted/10"
+              className="rounded-lg border border-transparent p-1.5 text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
             >
-              <HelpCircle className="h-3 w-3" />
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Toolbar row 2: Hide mode, Undo/Redo hide, Show all badge, Quick views */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-background/40 px-3 py-1.5 text-xs">
+        {/* Slim secondary utility strip: Hide mode, Undo/Redo hide, Quick views */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border/50 bg-background/30 px-3 py-1.5 text-xs">
           <button
             type="button"
             data-testid="studio-3d-hide-mode"
@@ -1266,8 +1562,8 @@ export function Studio3DViewer({
               setHideMode((v) => !v);
               setMeasureMode(false);
             }}
-            className={`inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-              hideMode ? "border-red-500/60 bg-red-500/15 text-red-300" : "border-border hover:bg-muted/10"
+            className={`inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              hideMode ? "border-red-500/60 bg-red-500/15 text-red-300" : "border-transparent text-muted hover:border-border/70 hover:bg-muted/10 hover:text-foreground"
             }`}
           >
             <EyeOff className="h-3 w-3" /> Hide mode
@@ -1279,7 +1575,7 @@ export function Studio3DViewer({
             disabled={!canUndoHide}
             onClick={onUndoHide}
             title="Restore last hidden part (Ctrl+Z when viewer focused)"
-            className="inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10 disabled:opacity-40"
+            className="inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted hover:bg-muted/10 hover:text-foreground disabled:opacity-35"
           >
             <Undo2 className="h-3 w-3" />
           </button>
@@ -1290,7 +1586,7 @@ export function Studio3DViewer({
             disabled={!canRedoHide}
             onClick={onRedoHide}
             title="Re-hide last restored part (Ctrl+Shift+Z)"
-            className="inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border border-border px-2 py-1 text-[11px] hover:bg-muted/10 disabled:opacity-40"
+            className="inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted hover:bg-muted/10 hover:text-foreground disabled:opacity-35"
           >
             <Redo2 className="h-3 w-3" />
           </button>
@@ -1300,7 +1596,7 @@ export function Studio3DViewer({
             data-feature-id="studio.3d.show-all"
             disabled={hiddenCount === 0}
             onClick={onShowAllHidden}
-            className="inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] hover:bg-muted/10 disabled:opacity-40"
+            className="inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-muted hover:bg-muted/10 hover:text-foreground disabled:opacity-35"
           >
             <Eye className="h-3 w-3" /> Show all
             {hiddenCount > 0 && (
@@ -1310,14 +1606,14 @@ export function Studio3DViewer({
             )}
           </button>
 
-          <span className="mx-1 h-4 w-px bg-border" />
+          <span className="mx-1 h-3.5 w-px bg-border/60" />
 
           <button
             type="button"
             data-testid="studio-3d-quick-electronics"
             data-feature-id="studio.3d.quick-electronics"
             onClick={() => applyQuickView("electronics")}
-            className="inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] hover:bg-muted/10"
+            className="inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-muted hover:bg-muted/10 hover:text-foreground"
           >
             <Cpu className="h-3 w-3" /> Electronics only
           </button>
@@ -1326,8 +1622,8 @@ export function Studio3DViewer({
             data-testid="studio-3d-quick-wiring"
             data-feature-id="studio.3d.quick-wiring"
             onClick={() => applyQuickView("wiring")}
-            className={`inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
-              wiringMode ? "border-primary bg-primary/15 text-foreground" : "border-border hover:bg-muted/10"
+            className={`inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              wiringMode ? "border-primary/60 bg-primary/15 text-foreground" : "border-transparent text-muted hover:bg-muted/10 hover:text-foreground"
             }`}
           >
             <Cable className="h-3 w-3" /> Wiring view
@@ -1337,7 +1633,7 @@ export function Studio3DViewer({
             data-testid="studio-3d-quick-mechanical"
             data-feature-id="studio.3d.quick-mechanical"
             onClick={() => applyQuickView("mechanical")}
-            className="inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border border-border px-2.5 py-1 text-[11px] hover:bg-muted/10"
+            className="inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-muted hover:bg-muted/10 hover:text-foreground"
           >
             <Wrench className="h-3 w-3" /> Mechanical only
           </button>
@@ -1346,8 +1642,8 @@ export function Studio3DViewer({
             data-testid="studio-3d-quick-xray"
             data-feature-id="studio.3d.quick-xray"
             onClick={() => applyQuickView("xray")}
-            className={`inline-flex min-h-[36px] sm:min-h-[26px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${
-              displayMode === "x-ray" ? "border-primary bg-primary/15 text-foreground" : "border-border hover:bg-muted/10"
+            className={`inline-flex min-h-[36px] sm:min-h-[24px] items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              displayMode === "x-ray" ? "border-primary/60 bg-primary/15 text-foreground" : "border-transparent text-muted hover:bg-muted/10 hover:text-foreground"
             }`}
           >
             <Tag className="h-3 w-3" /> X-ray
@@ -1356,7 +1652,7 @@ export function Studio3DViewer({
 
         {/* Viewport */}
         <div
-          className={`relative h-[520px] w-full overflow-hidden ${hideMode ? "cursor-crosshair" : ""}`}
+          className={`relative h-[460px] sm:h-[560px] w-full overflow-hidden ${hideMode ? "cursor-crosshair" : ""}`}
         >
           <div ref={mountRef} className="h-full w-full" />
 
@@ -1389,6 +1685,74 @@ export function Studio3DViewer({
                   Click {measurePoints.length === 0 ? "first" : "second"} point on the model to measure…
                 </span>
               )}
+            </div>
+          )}
+
+          {showControls && controllableParts.length > 0 && (
+            <div
+              data-testid="studio-3d-controls-panel"
+              className={`absolute left-3 top-3 z-20 w-60 space-y-2.5 rounded-2xl border p-3.5 text-xs shadow-xl backdrop-blur-md ${
+                studioMode === "light"
+                  ? "border-slate-300/80 bg-white/88 text-slate-900"
+                  : "border-slate-700/80 bg-slate-900/86 text-slate-100"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+                  Live Controls
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="studio-3d-controls-reset"
+                    onClick={() => setJointValues({})}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      studioMode === "light"
+                        ? "bg-slate-200/80 text-slate-700 hover:bg-slate-300"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Close controls"
+                    onClick={() => setShowControls(false)}
+                    className="rounded-full p-0.5 opacity-70 hover:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
+                {controllableParts.map((ctrl) => {
+                  const val = jointValues[ctrl.id] ?? 0;
+                  return (
+                    <label key={ctrl.id} className="block space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate font-medium">{ctrl.label}</span>
+                        <span className="font-mono text-[10px] opacity-75">
+                          {val}
+                          {ctrl.unit}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        data-testid={`studio-3d-joint-${ctrl.id}`}
+                        min={ctrl.min}
+                        max={ctrl.max}
+                        value={val}
+                        onChange={(e) => {
+                          const next = Number(e.target.value);
+                          setJointValues((prev) => ({ ...prev, [ctrl.id]: next }));
+                        }}
+                        className="w-full accent-amber-500"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -1426,8 +1790,8 @@ export function Studio3DViewer({
                   y1={l.anchorY}
                   x2={l.x}
                   y2={l.y}
-                  stroke={theme === "dark" ? "rgba(232,176,74,0.55)" : "rgba(37,99,235,0.55)"}
-                  strokeWidth={1}
+                  stroke={studioMode === "light" ? "rgba(37,99,235,0.52)" : "rgba(232,176,74,0.58)"}
+                  strokeWidth={1.1}
                   strokeDasharray="3 2"
                 />
               ))}
@@ -1450,10 +1814,14 @@ export function Studio3DViewer({
                 top: `${l.y}px`,
                 transform: "translate(-50%, -50%)",
               }}
-              className={`absolute rounded-full border px-2 py-0.5 text-[10px] font-medium whitespace-nowrap shadow-sm backdrop-blur transition-colors ${
+              className={`absolute rounded-full border px-2.5 py-0.5 text-[10px] font-medium whitespace-nowrap shadow-sm backdrop-blur-md transition-colors ${
                 selectedPartId === l.partId
-                  ? "border-primary bg-primary text-primary-fg"
-                  : "border-border bg-surface/90 text-foreground hover:border-primary"
+                  ? studioMode === "light"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-primary bg-primary text-primary-fg"
+                  : studioMode === "light"
+                    ? "border-slate-300/80 bg-white/88 text-slate-800 hover:border-slate-900"
+                    : "border-slate-700/80 bg-slate-900/82 text-slate-100 hover:border-primary"
               }`}
             >
               {l.text}
@@ -1541,14 +1909,52 @@ export function Studio3DViewer({
             </div>
           )}
 
-          <div className="pointer-events-none absolute bottom-2 left-3 rounded-full border border-border bg-surface/90 px-2.5 py-1 text-[10px] text-muted">
+          <StudioOrientationGizmo
+            basis={gizmoBasis}
+            studioMode={studioMode}
+            onSelectView={(v) => setPresetView(v)}
+          />
+
+          <div
+            className={`pointer-events-none absolute bottom-2.5 left-3 rounded-full border px-2.5 py-1 text-[10px] font-medium backdrop-blur-md ${
+              studioMode === "light"
+                ? "border-slate-300/70 bg-white/75 text-slate-600"
+                : "border-slate-700/70 bg-slate-900/70 text-slate-300"
+            }`}
+          >
             {CONCEPT_MODEL_LABEL}
+          </div>
+
+          <div
+            data-testid="studio-3d-status-banner"
+            className={`pointer-events-none absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium backdrop-blur-md ${
+              report?.status === "ready"
+                ? studioMode === "light"
+                  ? "border-emerald-600/25 bg-white/78 text-emerald-700"
+                  : "border-emerald-500/35 bg-slate-900/75 text-emerald-300"
+                : studioMode === "light"
+                  ? "border-amber-600/30 bg-white/85 text-amber-800"
+                  : "border-amber-500/40 bg-slate-900/80 text-amber-200"
+            }`}
+          >
+            {report?.status === "ready" ? (
+              <CheckCircle2 className="h-3 w-3" />
+            ) : (
+              <AlertTriangle className="h-3 w-3" />
+            )}
+            <span>
+              {report
+                ? report.status === "ready"
+                  ? `${spec.parts.length} parts · ${report.triangleCount.toLocaleString()} tris · ${buildTimeMs} ms`
+                  : report.checks.find((c) => !c.passed)?.detail ?? "Scene warning"
+                : "Assembling…"}
+            </span>
           </div>
         </div>
 
         {/* Sliders footer: Explode + Group + Leader lines + Section + Speed + Reset */}
-        <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2.5 text-xs">
-          <label className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-border/70 px-3 py-2 text-xs">
+          <label className="flex items-center gap-1.5">
             <span className="text-muted">Explode</span>
             <input
               type="range"
@@ -1557,9 +1963,9 @@ export function Studio3DViewer({
               max={100}
               value={exploded}
               onChange={(e) => setExploded(Number(e.target.value))}
-              className="w-24"
+              className="w-20"
             />
-            <span className="w-8 font-mono text-[11px]">{exploded}%</span>
+            <span className="w-7 font-mono text-[11px]">{exploded}%</span>
           </label>
 
           <select
@@ -1619,7 +2025,7 @@ export function Studio3DViewer({
           </div>
 
           {spec.animations.length > 0 && (
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-1.5">
               <span className="text-muted">Speed</span>
               <input
                 type="range"
@@ -1629,9 +2035,9 @@ export function Studio3DViewer({
                 step={0.1}
                 value={animSpeed}
                 onChange={(e) => setAnimSpeed(Number(e.target.value))}
-                className="w-20"
+                className="w-16"
               />
-              <span className="w-8 font-mono text-[11px]">{animSpeed.toFixed(1)}×</span>
+              <span className="w-7 font-mono text-[11px]">{animSpeed.toFixed(1)}×</span>
             </label>
           )}
           <button

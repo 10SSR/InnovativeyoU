@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Box, ChevronDown, ChevronRight, Sparkles, FolderOpen, ArrowRight } from "lucide-react";
@@ -18,7 +19,22 @@ import { SAMPLE_SPECS } from "@/lib/studio/samples";
 import { CONCEPT_MODEL_LABEL } from "@/lib/studio/config";
 import { StudioPartsTable } from "./parts-table";
 import { StudioDrawingSheet } from "./drawing-sheet";
+import { StudioBuildProgressCard } from "./studio-build-progress-card";
+import { StudioTemplateGallery } from "./studio-template-gallery";
+import { StudioViewerErrorBoundary } from "./viewer-error-boundary";
 import { toast } from "@/components/ui/toast";
+
+const Studio3DViewer = dynamic(
+  () => import("./studio-3d-viewer").then((m) => m.Studio3DViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[520px] items-center justify-center rounded-2xl border border-border bg-surface text-xs text-muted">
+        Loading 3D studio…
+      </div>
+    ),
+  }
+);
 
 const DRAFT_IDEA_STORAGE_KEY = "iyou_studio_draft_idea";
 
@@ -57,6 +73,7 @@ export function ConceptStudioLanding({
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [catalogueByKey, setCatalogueByKey] = useState<Record<string, CatalogueMatch | null>>({});
   const [showJson, setShowJson] = useState(false);
+  const [previewNonce, setPreviewNonce] = useState(0);
 
   // Persist user's typed idea across errors and reloads without clobbering active typing
   useEffect(() => {
@@ -569,10 +586,27 @@ export function ConceptStudioLanding({
               : "Generate concept spec"}
           </button>
         </div>
+
+        {loading && (
+          <StudioBuildProgressCard
+            stageIdx={loadingStageIdx}
+            ideaLabel={idea.trim()}
+            customMessage={statusMessage}
+          />
+        )}
       </form>
 
+      <StudioTemplateGallery
+        disabled={loading}
+        onSelectTemplate={(prompt) => {
+          ideaDirtyRef.current = true;
+          setIdea(prompt);
+          void runPlanRequest({ overrideIdea: prompt });
+        }}
+      />
+
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-muted">Try a sample concept</h2>
+        <h2 className="text-sm font-semibold text-muted">Quick instant samples (no API wait)</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {SAMPLE_SPECS.map((sample, idx) => (
             <button
@@ -638,6 +672,24 @@ export function ConceptStudioLanding({
               {CONCEPT_MODEL_LABEL}
             </span>
           </div>
+
+          <StudioViewerErrorBoundary
+            resetKey={`${draftSpec.title}-${previewNonce}`}
+            onBackToDrawing={() => {
+              document
+                .querySelector('[data-testid="studio-drawing-panel"]')
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+            onRebuild={() => setPreviewNonce((n) => n + 1)}
+          >
+            <Studio3DViewer
+              spec={draftSpec}
+              catalogueByKey={catalogueByKey}
+              initialDisplayMode="shaded"
+              initialLabelMode="selected"
+              rebuildNonce={previewNonce}
+            />
+          </StudioViewerErrorBoundary>
 
           <StudioDrawingSheet spec={draftSpec} version={1} />
 
